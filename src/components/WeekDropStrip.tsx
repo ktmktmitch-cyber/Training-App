@@ -26,7 +26,7 @@ export function WeekDropStrip({ armed, onPlaced }: { armed: DragWorkout | null; 
   const app = useApp();
   const [over, setOver] = useState<ISODate | null>(null);
   const days = Array.from({ length: 14 }, (_, i) => addDays(app.startDate, i));
-  const planned = Object.fromEntries(app.plan.days.map((d) => [d.date, d]));
+  const planned = Object.fromEntries([...(app.nextPlan?.days ?? []), ...app.plan.days].map((d) => [d.date, d]));
 
   const place = (date: ISODate, w: DragWorkout) => {
     const t = WORKOUT_BY_ID[w.id];

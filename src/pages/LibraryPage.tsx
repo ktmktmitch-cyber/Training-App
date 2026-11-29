@@ -14,9 +14,11 @@ import { setDragData, WeekDropStrip, type DragWorkout } from '../components/Week
 import { DifficultyChip } from '../components/insights';
 import { CATEGORY_LABEL, IntensityChip, Seg, useToast, NumberInput } from '../components/ui';
 import { useApp } from '../lib/store';
+import { WorkoutBuilder } from '../components/WorkoutBuilder';
+import { CUSTOM_PREFIX, type CustomWorkout } from '../engine/custom';
 
 const CATS: WorkoutCategory[] = ['recovery', 'endurance', 'tempo', 'sweetspot', 'threshold', 'vo2max', 'anaerobic', 'sprint', 'race_sim', 'durability', 'openers', 'test'];
-const TAG_LABEL: Record<string, string> = { indoor: 'Indoor', outdoor: 'Outdoor', climbing: 'Climbing', race: 'Race-specific', evidence: 'Research-backed', classic: 'Classic', test: 'Test' };
+const TAG_LABEL: Record<string, string> = { custom: 'Yours', indoor: 'Indoor', outdoor: 'Outdoor', climbing: 'Climbing', race: 'Race-specific', evidence: 'Research-backed', classic: 'Classic', test: 'Test' };
 
 function previewDuration(t: WorkoutTemplate) {
   return Math.max(t.minMin, Math.min(t.maxMin, t.minMin >= 120 ? t.minMin : 75));
@@ -34,11 +36,14 @@ export function LibraryPage() {
   const [armed, setArmed] = useState<DragWorkout | null>(null);
   const [toast, showToast] = useToast();
   const detailRef = useRef<HTMLDivElement>(null);
+  const customs = app.settings.customWorkouts;
+  const [building, setBuilding] = useState<CustomWorkout | 'new' | null>(null);
 
   const list = useMemo(
     () =>
       ALL_WORKOUTS.filter((t) => (t.sport ?? 'ride') === sport && (cat === 'all' || t.category === cat) && (tag === 'all' || t.tags?.includes(tag)) && (!maxMin || t.minMin <= maxMin) && (!q || `${t.name} ${t.purpose}`.toLowerCase().includes(q.toLowerCase()))),
-    [cat, tag, maxMin, q, sport],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cat, tag, maxMin, q, sport, customs],
   );
   const previews = useMemo(
     () =>
@@ -48,7 +53,8 @@ export function LibraryPage() {
           return [t.id, instantiate(t, previewDuration(t), lvl, null, undefined, [])];
         }),
       ),
-    [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [customs],
   );
 
   const open = (id: string) => {
@@ -61,6 +67,17 @@ export function LibraryPage() {
       <div className="row">
         <h1>Workout library</h1>
         <span className="chip">{ALL_WORKOUTS.length} workouts</span>
+        <span className="spacer" />
+        <button
+          className="btn primary"
+          onClick={() => {
+            setSel(null);
+            setBuilding('new');
+            setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+          }}
+        >
+          + Build a workout
+        </button>
       </div>
       <p className="small ink2" style={{ marginTop: -8 }}>
         Pick any session, set the level and duration, then add it to your plan on any day or send it straight to intervals.icu / Garmin / Zwift.
@@ -68,7 +85,41 @@ export function LibraryPage() {
 
       <WeekDropStrip armed={sel ? armed : null} onPlaced={showToast} />
       {toast}
-      <div ref={detailRef}>{sel && WORKOUT_BY_ID[sel] && <WorkoutDetail key={sel} t={WORKOUT_BY_ID[sel]} onClose={() => { setSel(null); setArmed(null); }} onSettings={setArmed} />}</div>
+      <div ref={detailRef}>
+        {building ? (
+          <WorkoutBuilder
+            key={building === 'new' ? 'new' : building.id}
+            initial={building === 'new' ? undefined : building}
+            onDone={(saved) => {
+              setBuilding(null);
+              if (saved) {
+                showToast(`Saved “${saved.name}” — it’s in the library under “Yours”.`);
+                setSport(saved.sport);
+                setTimeout(() => open(saved.id), 0);
+              } else setSel(null);
+            }}
+          />
+        ) : (
+          sel &&
+          WORKOUT_BY_ID[sel] && (
+            <WorkoutDetail
+              key={sel}
+              t={WORKOUT_BY_ID[sel]}
+              onClose={() => {
+                setSel(null);
+                setArmed(null);
+              }}
+              onSettings={setArmed}
+              onEdit={sel.startsWith(CUSTOM_PREFIX) ? () => setBuilding((customs ?? []).find((c) => c.id === sel) ?? null) : undefined}
+            />
+          )
+        )}
+      </div>
+      {(customs?.length ?? 0) > 0 && tag !== 'custom' && (
+        <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => { setTag('custom'); setCat('all'); }}>
+          Show your {customs!.length} workout{customs!.length === 1 ? '' : 's'}
+        </button>
+      )}
 
       <div className="card stack">
         <Seg<Sport>
@@ -141,7 +192,7 @@ export function LibraryPage() {
   );
 }
 
-function WorkoutDetail({ t, onClose, onSettings }: { t: WorkoutTemplate; onClose: () => void; onSettings: (w: DragWorkout) => void }) {
+function WorkoutDetail({ t, onClose, onSettings, onEdit }: { t: WorkoutTemplate; onClose: () => void; onSettings: (w: DragWorkout) => void; onEdit?: () => void }) {
   const app = useApp();
   const [toast, showToast] = useToast();
   const zone = TEMPLATE_ZONE[t.id];
@@ -181,6 +232,11 @@ function WorkoutDetail({ t, onClose, onSettings }: { t: WorkoutTemplate; onClose
         <span className="chip drag-handle" draggable onDragStart={(e) => setDragData(e, { id: t.id, durationMin: duration, level })} title="Drag onto a day in the strip above">
           ⠿ Drag to a day
         </span>
+        {onEdit && (
+          <button className="btn sm" onClick={onEdit}>
+            Edit
+          </button>
+        )}
         <button className="btn sm ghost" onClick={onClose} aria-label="Close">
           ✕
         </button>
