@@ -3,7 +3,7 @@ import type { PlannerPrefs, TargetMode } from '../engine/types';
 import { SportCard } from '../components/SportCard';
 import { CloudSyncCard } from '../components/CloudSyncCard';
 import { UsualWeekCard } from '../components/UsualWeekCard';
-import { Field, Seg, useToast } from '../components/ui';
+import { Field, Seg, useToast, NumberInput } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { useApp } from '../lib/store';
 import { stravaDisconnect } from '../lib/strava';
@@ -280,7 +280,7 @@ export function SettingsPage() {
             />
           </div>
           <Field label="Max fitness ramp (CTL / week)" hint="5-8 is a common sustainable range. Lower = safer.">
-            <input className="input num" type="number" min={2} max={12} step={0.5} value={settings.prefs.maxRampPerWeek} onChange={(e) => setPrefs({ maxRampPerWeek: Number(e.target.value) || 6 })} />
+            <NumberInput min={2} max={12} step={0.5} value={settings.prefs.maxRampPerWeek} onChange={(v) => v != null && setPrefs({ maxRampPerWeek: v })} />
           </Field>
           <Field label="FTP override (W)" hint={`From intervals.icu: ${app.data.profile?.ftp ?? '—'} W${app.data.profile?.eftp ? ` · eFTP ${Math.round(app.data.profile.eftp)} W` : ''}`}>
             <input

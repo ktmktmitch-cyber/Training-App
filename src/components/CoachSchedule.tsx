@@ -8,7 +8,7 @@ import { ALL_WORKOUTS, WORKOUT_BY_ID } from '../engine/workouts';
 import { coachError, sendToRiders, type SendResult } from '../lib/coach';
 import { COACH_PREFIX, fetchRiderCalendar, pushEvents } from '../lib/intervals';
 import { useApp } from '../lib/store';
-import { CATEGORY_LABEL, Seg } from './ui';
+import { CATEGORY_LABEL, Seg, NumberInput } from './ui';
 
 const CATS: WorkoutCategory[] = ['recovery', 'endurance', 'tempo', 'sweetspot', 'threshold', 'vo2max', 'anaerobic', 'sprint', 'race_sim', 'durability', 'openers', 'test'];
 const EVERYONE = '__everyone__';
@@ -222,7 +222,7 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <label className="field" style={{ flex: '0 1 120px' }}>
           <span>Minutes</span>
-          <input className="input num" type="number" min={t?.minMin} max={t?.maxMin} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value) || 0)} aria-label="Workout minutes" />
+          <NumberInput min={t?.minMin} max={t?.maxMin} step={5} value={duration} onChange={(v) => v != null && setDuration(v)} aria-label="Workout minutes" />
         </label>
         {t && t.levels > 1 && (
           <label className="field" style={{ flex: '1 1 160px' }}>

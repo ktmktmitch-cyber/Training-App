@@ -3,7 +3,7 @@ import { canChooseRest, EVENT_LABELS, PHASE_LABELS, taperDaysFor } from '../engi
 import { projectSeason } from '../engine/projection';
 import type { EventType, GoalSettings, IntensityModel, LoadPattern, Phase, PeriodizationModel } from '../engine/types';
 import { LineChart } from '../components/charts';
-import { Field, Seg } from '../components/ui';
+import { Field, Seg, NumberInput } from '../components/ui';
 import { toggleRestWeek } from '../lib/restWeeks';
 import { RacesCard } from '../components/RacesCard';
 import { WeeksOffCard } from '../components/WeeksOffCard';
@@ -108,10 +108,10 @@ export function SeasonPage() {
             </select>
           </Field>
           <Field label="Expected event duration (h)">
-            <input className="input num" type="number" min={0.25} max={24} step={0.25} value={g.eventDurationHours} onChange={(e) => set({ eventDurationHours: Number(e.target.value) || 1 })} />
+            <NumberInput min={0.25} max={24} step={0.25} value={g.eventDurationHours} onChange={(v) => v != null && set({ eventDurationHours: v })} />
           </Field>
           <Field label="Typical hours / week" hint="Used for the season projection; you set exact hours each week.">
-            <input className="input num" type="number" min={2} max={30} step={0.5} value={g.typicalWeeklyHours} onChange={(e) => set({ typicalWeeklyHours: Number(e.target.value) || 6 })} />
+            <NumberInput min={2} max={30} step={0.5} value={g.typicalWeeklyHours} onChange={(v) => v != null && set({ typicalWeeklyHours: v })} />
           </Field>
           <Field label="Plan started" hint="Phases are anchored to this date so recovery weeks don’t shift.">
             <div className="row">

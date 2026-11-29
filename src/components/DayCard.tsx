@@ -10,7 +10,7 @@ import { Skyline } from './charts';
 import { ExportBar } from './ExportBar';
 import { MobilityBlock } from './MobilityCard';
 import { DifficultyChip } from './insights';
-import { CATEGORY_LABEL, hrFor, IntensityChip, Seg, watts } from './ui';
+import { CATEGORY_LABEL, hrFor, IntensityChip, Seg, watts, NumberInput } from './ui';
 
 function fmtStep(sec: number) {
   if (sec < 60) return `${sec}s`;
@@ -439,7 +439,7 @@ export function DayCard(props: {
             </label>
             <label className="field" style={{ flex: '0 1 110px' }}>
               <span>Minutes</span>
-              <input className="input num" type="number" min={20} max={420} step={5} value={swapDur} onChange={(e) => setSwapDur(Number(e.target.value))} />
+              <NumberInput min={20} max={420} step={5} value={swapDur} onChange={(v) => v != null && setSwapDur(v)} aria-label="Workout minutes" />
             </label>
             <button className="btn sm" onClick={() => props.onSwap(swapId, swapDur)}>
               Use this

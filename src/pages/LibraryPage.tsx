@@ -12,7 +12,7 @@ import { ExportBar } from '../components/ExportBar';
 import { TeamSend } from '../components/TeamSend';
 import { setDragData, WeekDropStrip, type DragWorkout } from '../components/WeekDropStrip';
 import { DifficultyChip } from '../components/insights';
-import { CATEGORY_LABEL, IntensityChip, Seg, useToast } from '../components/ui';
+import { CATEGORY_LABEL, IntensityChip, Seg, useToast, NumberInput } from '../components/ui';
 import { useApp } from '../lib/store';
 
 const CATS: WorkoutCategory[] = ['recovery', 'endurance', 'tempo', 'sweetspot', 'threshold', 'vo2max', 'anaerobic', 'sprint', 'race_sim', 'durability', 'openers', 'test'];
@@ -200,7 +200,7 @@ function WorkoutDetail({ t, onClose, onSettings }: { t: WorkoutTemplate; onClose
         )}
         <label className="field">
           <span>Duration (min) · {fmtMinutes(w.durationMin)} as built</span>
-          <input className="input num" type="number" min={t.minMin} max={t.maxMin} step={5} value={duration} onChange={(e) => setDuration(Math.max(t.minMin, Math.min(t.maxMin, Number(e.target.value) || t.minMin)))} />
+          <NumberInput min={t.minMin} max={t.maxMin} step={5} value={duration} onChange={(v) => v != null && setDuration(v)} aria-label="Workout minutes" />
         </label>
       </div>
 

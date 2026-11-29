@@ -3,7 +3,7 @@ import { fmtMinutes } from '../engine/dates';
 import type { DayConfig, GroupIntensity } from '../engine/types';
 import { useApp } from '../lib/store';
 import { SecondSessionSelect } from './SecondSessionSelect';
-import { Seg } from './ui';
+import { Seg, NumberInput } from './ui';
 
 const DAYS: [number, string][] = [
   [1, 'Monday'],
@@ -51,16 +51,7 @@ export function UsualWeekCard({ onToast }: { onToast: (m: string) => void }) {
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <label className="field" style={{ flex: '0 1 160px' }}>
           <span>Hours available</span>
-          <input
-            className="input num"
-            type="number"
-            min={1}
-            max={30}
-            step={0.5}
-            value={app.settings.usualHours}
-            onChange={(e) => app.updateSettings((s) => ({ ...s, usualHours: Math.max(1, Math.min(30, Number(e.target.value) || 1)) }))}
-            aria-label="Usual hours per week"
-          />
+          <NumberInput min={1} max={30} step={0.5} value={app.settings.usualHours} onChange={(v) => v != null && app.updateSettings((s) => ({ ...s, usualHours: v }))} aria-label="Usual hours per week" />
         </label>
         <input type="range" style={{ flex: '1 1 200px' }} min={2} max={25} step={0.5} value={app.settings.usualHours} onChange={(e) => app.updateSettings((s) => ({ ...s, usualHours: Number(e.target.value) }))} aria-label="Usual hours slider" />
       </div>

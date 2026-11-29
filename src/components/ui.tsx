@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import React, { useEffect, useState, type ReactNode } from 'react';
 import type { AthleteProfile, Intensity, ReadinessStatus, WorkoutCategory } from '../engine/types';
 
 export function zoneOf(pct: number, zones = [55, 75, 90, 105, 120, 150, 999]): number {
@@ -199,4 +199,77 @@ export function Icon({ name, size = 18 }: { name: 'week' | 'calendar' | 'season'
         </svg>
       );
   }
+}
+
+/**
+ * A number box you can type into freely: limits are applied when you finish (leave the box or press
+ * Enter), not on every keystroke — so typing "90" never jumps through 9 → minimum → 180.
+ */
+export function NumberInput({
+  value,
+  onChange,
+  min,
+  max,
+  step,
+  className = 'input num',
+  allowEmpty,
+  ...rest
+}: {
+  value: number | '' | null | undefined;
+  onChange: (v: number | null) => void;
+  min?: number;
+  max?: number;
+  step?: number;
+  className?: string;
+  allowEmpty?: boolean;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'min' | 'max' | 'step' | 'type'>) {
+  const [text, setText] = React.useState<string>(value == null || value === '' ? '' : String(value));
+  const focused = React.useRef(false);
+  React.useEffect(() => {
+    if (!focused.current) setText(value == null || value === '' ? '' : String(value));
+  }, [value]);
+  const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
+  const commit = () => {
+    focused.current = false;
+    if (text.trim() === '') {
+      if (allowEmpty) onChange(null);
+      else setText(value == null || value === '' ? '' : String(value));
+      return;
+    }
+    const n = Number(text);
+    if (!Number.isFinite(n)) return setText(value == null || value === '' ? '' : String(value));
+    const c = clamp(n);
+    setText(String(c));
+    onChange(c);
+  };
+  return (
+    <input
+      {...rest}
+      className={className}
+      type="number"
+      inputMode="decimal"
+      min={min}
+      max={max}
+      step={step}
+      value={text}
+      onFocus={(e) => {
+        focused.current = true;
+        rest.onFocus?.(e);
+      }}
+      onChange={(e) => {
+        setText(e.target.value);
+        // apply straight away when it's already a valid in-range number (so previews update as you type)
+        const n = Number(e.target.value);
+        if (e.target.value.trim() !== '' && Number.isFinite(n) && n >= (min ?? -Infinity) && n <= (max ?? Infinity)) onChange(n);
+      }}
+      onBlur={(e) => {
+        commit();
+        rest.onBlur?.(e);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        rest.onKeyDown?.(e);
+      }}
+    />
+  );
 }
