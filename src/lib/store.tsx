@@ -8,6 +8,7 @@ import { analyzePerformance, type PerformanceAnalysis } from '../engine/performa
 import { computeStaleness, type Staleness } from '../engine/staleness';
 import { isHardSession } from '../engine/trends';
 import { heatAdaptation, type HeatAdaptation } from '../engine/heat';
+import { registerCustomWorkouts, type CustomWorkout } from '../engine/custom';
 import { applyRideContext, type RideContext, type RideTag } from '../engine/rideContext';
 import { estimateVo2, type Vo2Estimate } from '../engine/vo2max';
 import { powerProfile, type PowerProfile } from '../engine/powerProfile';
@@ -66,6 +67,8 @@ export interface AppSettings {
   usualDays: Partial<Record<number, DayConfig>>;
   startOffset: 0 | 1; // plan from today (0) or tomorrow (1)
   teamUrl: string; // team-dashboard data/team.json
+  /** workouts you built yourself (Library → Build a workout) */
+  customWorkouts?: CustomWorkout[];
   cloudSync?: boolean; // sync settings across devices via intervals.icu (default on)
   shareJournalWithCoach?: boolean; // let coaches see your journal in their Team tab (default off)
 }
@@ -573,6 +576,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // The week always starts today (today's workout is part of the plan and goes to intervals.icu/Garmin)
   const startDate = asOf;
 
+  // Your own workouts join the library before anything plans or renders with it
+  useMemo(() => registerCustomWorkouts(settings.customWorkouts ?? []), [settings.customWorkouts]);
   const usual = useMemo<UsualWeek>(() => ({ hours: settings.usualHours, days: settings.usualDays }), [settings.usualHours, settings.usualDays]);
   /** A calendar week (Mon–Sun) as you'd edit it. */
   const calWeek = useCallback((monday: ISODate) => ({ ...buildWindow(weeks, monday, 7, usual), hours: weekHoursAt(weeks, monday, usual) }), [weeks, usual]);

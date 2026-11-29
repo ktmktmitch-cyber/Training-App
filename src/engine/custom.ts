@@ -1,0 +1,70 @@
+// Your own workouts: built step by step in the Library, saved with your synced settings, and turned
+// into normal library templates so they work everywhere a library workout does (put on a day,
+// pick on a day card, send to intervals.icu / Garmin, export, coach sends, review).
+import type { Block, Intensity, WorkoutCategory } from './types';
+import type { Sport } from './runswim';
+import { ALL_WORKOUTS, blocksLoad, WORKOUT_BY_ID, type WorkoutTemplate } from './workouts';
+
+export interface CustomWorkout {
+  id: string; // 'custom-…'
+  name: string;
+  sport: Sport;
+  blocks: Block[];
+  notes?: string;
+  updatedAt: number;
+}
+
+export const CUSTOM_PREFIX = 'custom-';
+export const newCustomId = () => `${CUSTOM_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+/** Category and intensity from what the workout actually contains. */
+export function classify(blocks: Block[]): { category: WorkoutCategory; intensity: Intensity; key: boolean } {
+  const steps = blocks.flatMap((b) => Array.from({ length: b.reps }, () => b.steps).flat());
+  const total = steps.reduce((a, s) => a + s.durationSec, 0) || 1;
+  const time = (lo: number) => steps.filter((s) => (s.low + s.high) / 2 >= lo).reduce((a, s) => a + s.durationSec, 0);
+  const peak = Math.max(0, ...steps.filter((s) => s.durationSec >= 10).map((s) => (s.low + s.high) / 2));
+  const { ifactor } = blocksLoad(blocks);
+  let category: WorkoutCategory;
+  if (peak >= 150 && time(150) < 120) category = 'sprint';
+  else if (time(121) >= 120) category = 'anaerobic';
+  else if (time(106) >= 300) category = 'vo2max';
+  else if (time(95) >= 480) category = 'threshold';
+  else if (time(84) >= 600) category = 'sweetspot';
+  else if (time(76) >= 600) category = 'tempo';
+  else if (ifactor < 0.6 && total <= 3600) category = 'recovery';
+  else category = 'endurance';
+  const intensity: Intensity = ['sprint', 'anaerobic', 'vo2max', 'threshold'].includes(category) ? 'hard' : ['sweetspot', 'tempo'].includes(category) ? 'moderate' : 'easy';
+  return { category, intensity, key: intensity !== 'easy' };
+}
+
+export function customTemplate(c: CustomWorkout): WorkoutTemplate {
+  const { seconds } = blocksLoad(c.blocks);
+  const min = Math.max(1, Math.round(seconds / 60));
+  const cls = classify(c.blocks);
+  return {
+    id: c.id,
+    name: c.name,
+    category: cls.category,
+    intensity: cls.intensity,
+    key: cls.key,
+    minMin: min,
+    maxMin: min,
+    levels: 1,
+    purpose: c.notes?.trim() || 'Your own workout.',
+    tags: ['custom'],
+    sport: c.sport === 'ride' ? undefined : c.sport,
+    build: () => ({ name: c.name, blocks: c.blocks }),
+  };
+}
+
+/** Make your workouts available as library templates (replacing any previously registered). */
+export function registerCustomWorkouts(list: CustomWorkout[]): void {
+  for (let i = ALL_WORKOUTS.length - 1; i >= 0; i--) if (ALL_WORKOUTS[i].id.startsWith(CUSTOM_PREFIX)) ALL_WORKOUTS.splice(i, 1);
+  for (const k of Object.keys(WORKOUT_BY_ID)) if (k.startsWith(CUSTOM_PREFIX)) delete WORKOUT_BY_ID[k];
+  for (const c of list) {
+    if (!c.blocks.length) continue;
+    const t = customTemplate(c);
+    ALL_WORKOUTS.unshift(t);
+    WORKOUT_BY_ID[t.id] = t;
+  }
+}
