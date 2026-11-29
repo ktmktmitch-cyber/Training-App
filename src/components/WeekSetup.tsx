@@ -3,7 +3,7 @@ import type { DayConfig, DayStatus, GroupIntensity, ISODate, WeekConfig } from '
 import { WORKOUTS } from '../engine/workouts';
 import { SecondSessionSelect } from './SecondSessionSelect';
 import { useApp } from '../lib/store';
-import { Seg } from './ui';
+import { Seg, NumberInput } from './ui';
 
 const CAPS = [null, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360];
 
@@ -33,17 +33,7 @@ export function WeekSetup({ week, onChange, onSaveUsual, onResetUsual }: { week:
             <div className="hours-big num">{week.hours} h</div>
           </div>
           <span className="spacer" />
-          <input
-            className="input num"
-            style={{ width: 90 }}
-            type="number"
-            min={1}
-            max={30}
-            step={0.5}
-            value={week.hours}
-            onChange={(e) => onChange({ ...week, hours: Math.max(1, Math.min(30, Number(e.target.value) || 1)) })}
-            aria-label="Hours available"
-          />
+          <NumberInput style={{ width: 90 }} min={1} max={30} step={0.5} value={week.hours} onChange={(v) => v != null && onChange({ ...week, hours: v })} aria-label="Hours available" />
         </div>
         <input type="range" min={2} max={25} step={0.5} value={week.hours} onChange={(e) => onChange({ ...week, hours: Number(e.target.value) })} aria-label="Hours available slider" />
         <p className="tiny muted">The planner uses up to this much — less in recovery/taper weeks or when your recovery markers are down.</p>
@@ -145,7 +135,7 @@ export function WeekSetup({ week, onChange, onSaveUsual, onResetUsual }: { week:
                         </label>
                         <label className="field" style={{ flex: '0 1 110px' }}>
                           <span>Minutes</span>
-                          <input className="input num" type="number" min={20} max={420} step={5} value={c.pinned.durationMin} onChange={(e) => set(d, { pinned: { ...c.pinned!, durationMin: Number(e.target.value) } })} />
+                          <NumberInput min={20} max={420} step={5} value={c.pinned.durationMin} onChange={(v) => v != null && set(d, { pinned: { ...c.pinned!, durationMin: v } })} aria-label="Workout minutes" />
                         </label>
                       </>
                     )}
