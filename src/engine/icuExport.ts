@@ -95,10 +95,22 @@ export function workoutDescription(w: PlannedWorkout, mode: TargetMode, abs?: Ab
   return parts.join('\n');
 }
 
+/**
+ * Strength session as text for intervals.icu → Garmin. Garmin shows only the start of a long
+ * description on the watch, so the exercise list comes first in a compact numbered form; the
+ * explanation and coaching cues follow.
+ */
 export function strengthDescription(s: StrengthSession): string {
-  const lines = [s.focus, '', ...s.exercises.map((e) => `• ${e.name}: ${e.sets} × ${e.reps} @ ${e.load}, rest ${e.rest}${e.notes ? ` — ${e.notes}` : ''}`)];
-  lines.push('', s.timing);
-  return lines.join('\n');
+  const short = (load: string) => load.split(' — ')[0].replace(/\s*\(([^)]*)\)/, ' $1').trim();
+  const list = s.exercises.map((e, i) => `${i + 1}. ${e.name} — ${e.sets}×${e.reps} · ${short(e.load)} · rest ${e.rest}`);
+  const cues = s.exercises.filter((e) => e.notes || e.load.includes(' — ')).map((e) => `• ${e.name}: ${[e.load.split(' — ')[1], e.notes].filter(Boolean).join('; ')}`);
+  return [...list, '', s.focus, ...(cues.length ? ['', ...cues] : []), ...(s.timing ? ['', s.timing] : [])].join('\n').trim();
+}
+
+/** Mobility session as text: the stretches and holds first (what the watch shows), how-tos after. */
+export function mobilityDescription(m: { title: string; note: string; moves: { name: string; dose: string; how: string }[] }): string {
+  const list = m.moves.map((x, i) => `${i + 1}. ${x.name} — ${x.dose.replace(/\s*\/\s*/g, '/')}`);
+  return [...list, '', `${m.title}. ${m.note}`, '', ...m.moves.map((x) => `• ${x.name}: ${x.how}`)].join('\n');
 }
 
 export interface IcuEvent {
@@ -163,7 +175,7 @@ export function dayToIcuEvents(day: PlannedDay, _profile: AthleteProfile, mode: 
       start_date_local: start,
       type: 'Workout',
       name: `Mobility — ${day.mobility.minutes} min`,
-      description: [day.mobility.title, '', ...day.mobility.moves.map((m) => `• ${m.name}: ${m.dose} — ${m.how}`), '', day.mobility.note].join('\n'),
+      description: mobilityDescription(day.mobility),
       moving_time: day.mobility.minutes * 60,
       external_id: `${EXTERNAL_PREFIX}-${day.date}-mobility`,
     });

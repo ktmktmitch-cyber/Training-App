@@ -365,6 +365,18 @@ function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true }:
                 {a.avgHr != null && <span>HR {Math.round(a.avgHr)}</span>}
                 {a.rpe != null && <span>RPE {a.rpe}</span>}
               </div>
+              {a.lifts && a.lifts.exercises.length > 0 && (
+                <ul className="lift-list tiny">
+                  {a.lifts.exercises.map((e, i) => (
+                    <li key={i}>
+                      <b>{e.title}</b> · {e.sets} set{e.sets === 1 ? '' : 's'}
+                      {e.top?.kg ? ` · top ${e.top.kg} kg × ${e.top.reps}` : e.top?.reps ? ` · ${e.top.reps} reps` : ''}
+                      {e.e1rm ? <span className="muted"> · est. max {e.e1rm} kg</span> : null}
+                    </li>
+                  ))}
+                  <li className="muted">{a.lifts.sets} sets · {Math.round(a.lifts.volumeKg).toLocaleString()} kg volume</li>
+                </ul>
+              )}
               {self && !a.isStrength && a.movingSec >= 600 && <RideContextPicker activityId={a.id} />}
               {self && !a.isStrength && a.movingSec >= 600 && <ReviewToggle activity={a} />}
             </div>

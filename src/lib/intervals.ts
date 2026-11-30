@@ -488,3 +488,33 @@ export async function fetchActivityStreams(conn: Connection, activityId: string)
   const get = (t: string) => (r ?? []).find((s) => s.type === t)?.data.map((v) => v ?? 0) ?? [];
   return { time: get('time'), watts: get('watts'), hr: get('heartrate'), cadence: get('cadence') };
 }
+
+/** The activity's original file (FIT from Garmin), as bytes — gunzipped if intervals.icu stored it compressed. */
+export async function fetchActivityFile(conn: Connection, activityId: string): Promise<Uint8Array> {
+  const headers: Record<string, string> = {};
+  if (conn.apiKey) headers.authorization = 'Basic ' + btoa(`API_KEY:${conn.apiKey}`);
+  if (conn.appPassword) headers['x-app-password'] = conn.appPassword;
+  if (!/^https?:/i.test(conn.base)) headers['x-ta'] = '1';
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await slot(async () => {
+        let res: Response;
+        try {
+          res = await fetch(`${conn.base}/activity/${encodeURIComponent(activityId)}/file`, { headers });
+        } catch (e) {
+          throw new ApiError(0, `Couldn’t reach intervals.icu (${(e as Error).message}).`);
+        }
+        if (!res.ok) throw new ApiError(res.status, res.statusText || `HTTP ${res.status}`);
+        let bytes = new Uint8Array(await res.arrayBuffer());
+        if (bytes[0] === 0x1f && bytes[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
+          const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+          bytes = new Uint8Array(await new Response(ds).arrayBuffer());
+        }
+        return bytes;
+      });
+    } catch (e) {
+      if (attempt >= 2 || !transient(e)) throw e;
+      await sleep(attempt === 0 ? 1000 : 3000);
+    }
+  }
+}
