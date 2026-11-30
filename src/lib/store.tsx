@@ -9,6 +9,7 @@ import { computeStaleness, type Staleness } from '../engine/staleness';
 import { isHardSession } from '../engine/trends';
 import { heatAdaptation, type HeatAdaptation } from '../engine/heat';
 import { registerCustomWorkouts, type CustomWorkout } from '../engine/custom';
+import { clearHevy, getHevyKey, hevyUser, loadHevyStore, mergeHevy, setHevyKey, syncHevy, type HevyStore } from './hevy';
 import { applyRideContext, type RideContext, type RideTag } from '../engine/rideContext';
 import { estimateVo2, type Vo2Estimate } from '../engine/vo2max';
 import { powerProfile, type PowerProfile } from '../engine/powerProfile';
@@ -246,6 +247,7 @@ interface Ctx {
   trends: Trends;
   plan: WeekPlan;
   push: (plan: WeekPlan) => Promise<string>;
+  hevy: { connected: boolean; store: HevyStore; syncing: boolean; error: string | null; sync: () => Promise<void>; connect: (key: string) => Promise<void>; disconnect: () => void };
   /** automatic sending of the week to intervals.icu */
   autoPush: { state: 'idle' | 'saving' | 'saved' | 'error'; at: number | null; error: string | null };
   canPush: boolean;
@@ -396,9 +398,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const updateSettings = useCallback((fn: (s: AppSettings) => AppSettings) => setSettings((s) => fn(s)), []);
 
   const demo = useMemo(() => demoData(asOf), [asOf]);
-  const data: DataState = settings.demo
+  // Hevy: your logged lifts join your activities (attached to the watch-recorded session when there is one)
+  const [hevyStore, setHevyStore] = useState<HevyStore>(() => loadHevyStore());
+  const [hevyKey, setHevyKeyState] = useState(() => getHevyKey());
+  const [hevyState, setHevyState] = useState<{ syncing: boolean; error: string | null }>({ syncing: false, error: null });
+  const baseData: DataState = settings.demo
     ? { ...demo, source: 'demo', lastSync: null, info: 'Demo data — connect intervals.icu in Settings to use your own.' }
     : stored;
+  const data: DataState = useMemo(() => (hevyKey && hevyStore.workouts.length ? { ...baseData, activities: mergeHevy(baseData.activities, hevyStore.workouts) } : baseData), [baseData, hevyKey, hevyStore]);
+  const hevySync = useCallback(async () => {
+    const key = getHevyKey();
+    if (!key) return;
+    setHevyState({ syncing: true, error: null });
+    try {
+      setHevyStore(await syncHevy(key, addDays(asOf, -120)));
+      setHevyState({ syncing: false, error: null });
+    } catch (e) {
+      setHevyState({ syncing: false, error: (e as Error).message });
+    }
+  }, [asOf]);
+  const hevyConnect = useCallback(
+    async (key: string) => {
+      await hevyUser(key.trim()); // throws if the key is wrong
+      setHevyKey(key);
+      setHevyKeyState(key.trim());
+      await hevySync();
+    },
+    [hevySync],
+  );
+  const hevyDisconnect = useCallback(() => {
+    clearHevy();
+    setHevyKeyState('');
+    setHevyStore({ workouts: [], lastSync: null });
+  }, []);
+  // refresh Hevy when the app opens (at most every 30 min)
+  useEffect(() => {
+    if (hevyKey && (!hevyStore.lastSync || Date.now() - new Date(hevyStore.lastSync).getTime() > 30 * 60_000)) hevySync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hevyKey]);
 
   const connection = useCallback((): Connection => {
     // Signed in: the server holds your intervals.icu credentials and injects them
@@ -916,6 +953,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     trends,
     plan,
     push,
+    hevy: { connected: !!hevyKey, store: hevyStore, syncing: hevyState.syncing, error: hevyState.error, sync: hevySync, connect: hevyConnect, disconnect: hevyDisconnect },
     canPush,
     autoPush,
     progression,
