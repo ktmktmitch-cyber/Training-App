@@ -1573,3 +1573,5 @@ button.tl-week:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .builder-block.repeat { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .builder-steps td { padding: 3px 4px; vertical-align: middle; }
 .builder-steps .input { padding: 4px 6px; }
+.lift-list { margin: 4px 0 0; padding-left: 16px; }
+.lift-list li { margin: 1px 0; }

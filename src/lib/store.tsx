@@ -9,6 +9,8 @@ import { computeStaleness, type Staleness } from '../engine/staleness';
 import { isHardSession } from '../engine/trends';
 import { heatAdaptation, type HeatAdaptation } from '../engine/heat';
 import { registerCustomWorkouts, type CustomWorkout } from '../engine/custom';
+import { liftsFromFit } from './fitStrength';
+import { fetchActivityFile } from './intervals';
 import { clearHevy, getHevyKey, hevyUser, loadHevyStore, mergeHevy, setHevyKey, syncHevy, type HevyStore } from './hevy';
 import { applyRideContext, type RideContext, type RideTag } from '../engine/rideContext';
 import { estimateVo2, type Vo2Estimate } from '../engine/vo2max';
@@ -41,6 +43,7 @@ import type {
   WeekConfig,
   WeekPlan,
   Wellness,
+  LiftSummary,
 } from '../engine/types';
 import { useAuth, type PublicUser, type ServerInfo } from './auth';
 import { DEFAULT_PREFS, DEFAULT_STRENGTH, defaultGoal } from './defaults';
@@ -216,6 +219,7 @@ function initialSettings(K: Keys, remote: RemoteState | null, _signedIn: boolean
   return { ...merged, demo: false };
 }
 
+const K_FITLIFTS = 'ta.fitlifts.v1';
 const EMPTY_DATA: DataState = { profile: null, activities: [], wellness: [], events: [], source: 'none', lastSync: null, info: null };
 
 interface Ctx {
@@ -405,7 +409,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const baseData: DataState = settings.demo
     ? { ...demo, source: 'demo', lastSync: null, info: 'Demo data — connect intervals.icu in Settings to use your own.' }
     : stored;
-  const data: DataState = useMemo(() => (hevyKey && hevyStore.workouts.length ? { ...baseData, activities: mergeHevy(baseData.activities, hevyStore.workouts) } : baseData), [baseData, hevyKey, hevyStore]);
+  // Garmin strength sessions: sets read from the activity's FIT file (cached per activity; false = no sets)
+  const [fitLifts, setFitLifts] = useState<Record<string, LiftSummary | false>>(() => load(K_FITLIFTS, {}));
+  const data: DataState = useMemo(() => {
+    let acts = hevyKey && hevyStore.workouts.length ? mergeHevy(baseData.activities, hevyStore.workouts) : baseData.activities;
+    if (Object.keys(fitLifts).length) acts = acts.map((a) => (!a.lifts && fitLifts[a.id] ? { ...a, lifts: fitLifts[a.id] as LiftSummary } : a));
+    return acts === baseData.activities ? baseData : { ...baseData, activities: acts };
+  }, [baseData, hevyKey, hevyStore, fitLifts]);
   const hevySync = useCallback(async () => {
     const key = getHevyKey();
     if (!key) return;
@@ -838,6 +848,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [plan, asOf, settings.demo]);
 
   const canPush = !settings.demo && (Boolean(settings.connection.apiKey) || Boolean(server?.serverIcuKey) || Boolean(account));
+
+  // Read the sets of recent Garmin strength sessions (a few at a time, once per session; cached)
+  useEffect(() => {
+    if (!canPush || stored.source !== 'intervals') return;
+    const todo = stored.activities
+      .filter((a) => a.isStrength && a.source === 'intervals' && !(a.id in fitLifts) && diffDays(asOf, a.date) <= 90 && a.movingSec >= 300)
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, 12);
+    if (!todo.length) return;
+    let cancelled = false;
+    (async () => {
+      const found: Record<string, LiftSummary | false> = {};
+      for (const a of todo) {
+        if (cancelled) return;
+        try {
+          const l = await liftsFromFit(await fetchActivityFile(connection(), a.id));
+          found[a.id] = l ?? false;
+        } catch {
+          /* not a FIT file or not available — try again next time */
+        }
+      }
+      if (!cancelled && Object.keys(found).length)
+        setFitLifts((cur) => {
+          const next = { ...cur, ...found };
+          save(K_FITLIFTS, next);
+          return next;
+        });
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canPush, stored.activities]);
 
   const pushWorkout = useCallback(
     async (date: ISODate, w: PlannedWorkout, targets?: ExportTargets) => {

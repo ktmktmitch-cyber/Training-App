@@ -49,8 +49,8 @@ export function HevyCard() {
     <div className="card stack">
       <div className="card-head">
         <div className="stack" style={{ gap: 2 }}>
-          <h2>Hevy</h2>
-          <span className="small ink2">Log your lifts in Hevy: they count as your strength sessions here, and planned sessions can be sent to Hevy to follow set by set (also on Hevy’s Garmin / Apple Watch apps).</span>
+          <h2>Your lifts</h2>
+          <span className="small ink2">Sets, reps and weights from strength sessions recorded on your Garmin (Strength activity) and from Hevy. Connect Hevy to log lifts there and send planned sessions to Hevy to follow set by set.</span>
         </div>
         {h.connected && (
           <div className="row" style={{ gap: 6 }}>
@@ -86,7 +86,9 @@ export function HevyCard() {
             {h.store.lastSync ? ` · synced ${new Date(h.store.lastSync).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}
           </span>
           {h.error && <div className="callout warn">{h.error}</div>}
-          {progress.length > 0 && (
+        </>
+      )}
+      {progress.length > 0 && (
             <div className="stack" style={{ gap: 4 }}>
               <h3 style={{ margin: 0 }}>Estimated max (last 4 weeks)</h3>
               <div className="table-wrap">
@@ -134,9 +136,7 @@ export function HevyCard() {
               </ul>
             </div>
           )}
-          {!lifts.length && <p className="small muted">No Hevy workouts in the last 4 months yet.</p>}
-        </>
-      )}
+      {!lifts.length && <p className="small muted">No logged sets yet. Record lifts with your Garmin’s Strength activity (sets are read from the activity file) or log them in Hevy.</p>}
     </div>
   );
 }
