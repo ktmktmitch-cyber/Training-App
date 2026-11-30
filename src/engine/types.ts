@@ -46,6 +46,12 @@ export interface AthleteProfile {
   swimCssMps?: number | null; // critical swim speed (m/s)
 }
 
+export interface LiftSummary {
+  exercises: { title: string; sets: number; top: { kg: number | null; reps: number | null } | null; e1rm: number | null; volumeKg: number }[];
+  sets: number;
+  volumeKg: number;
+}
+
 export interface Activity {
   id: string;
   date: ISODate;
@@ -63,7 +69,9 @@ export interface Activity {
   // Seconds per power zone (Z1..Z7) and per HR zone, when available
   powerZoneSecs: number[] | null;
   hrZoneSecs: number[] | null;
-  source: 'intervals' | 'strava' | 'demo';
+  source: 'intervals' | 'strava' | 'demo' | 'hevy';
+  /** lifting details logged in Hevy (exercises, top sets, volume) */
+  lifts?: LiftSummary;
   limited?: boolean; // intervals.icu returned a stub (e.g. Strava-sourced activity)
   stravaId?: string;
   ssSecs?: number | null; // seconds in intervals.icu "sweet spot" band

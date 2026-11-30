@@ -4,6 +4,7 @@ import type { Equipment, Experience, LiftPlacement, StrengthPhase, StrengthGoal,
 import { MobilitySettings } from '../components/MobilityCard';
 import { Seg } from '../components/ui';
 import { useApp } from '../lib/store';
+import { HevyCard, SendToHevy } from '../components/HevyCard';
 
 const PHASES: { id: StrengthPhase; when: string; dose: string }[] = [
   { id: 'AA', when: 'Prep / first weeks back', dose: '2-3×/wk · 2-3 sets × 10-15 · RPE 6-7' },
@@ -111,7 +112,7 @@ export function StrengthPage() {
           <ul className="why">
             {liftDays.map((d) => (
               <li key={d.date}>
-                <b>{dowLong(d.date)}</b> — {d.strength!.title} (~{d.strength!.durationMin} min). {d.strength!.timing}
+                <b>{dowLong(d.date)}</b> — {d.strength!.title} (~{d.strength!.durationMin} min). {d.strength!.timing} <SendToHevy session={d.strength!} />
               </li>
             ))}
           </ul>
@@ -122,6 +123,8 @@ export function StrengthPage() {
           <b>How lift days are chosen.</b> Lifting goes on the same day as your hard rides when possible (ride first, lift later — ideally 6+ hours apart), so easy days stay easy. Heavy leg work is kept away from the day before intervals, long rides, group rides and races, sessions are spaced at least 48 h apart, and nothing heavy happens in the last week before an A race. Mark any day “No lifting” in your week setup.
         </div>
       </div>
+
+      <HevyCard />
 
       <div className="card">
         <div className="card-head">
