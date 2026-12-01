@@ -24,7 +24,7 @@ describe('describeWeek', () => {
     expect(day(0).rest).toBe(true);
   });
   it('Tuesday: two sets of 3x4', () => {
-    expect(shape(day(1).workout!.blocks)).toEqual(['1x600@50', '3x240@100/120@50', '1x360@45', '3x240@100/120@50', '1x600@45']);
+    expect(shape(day(1).workout!.blocks)).toEqual(['1x600@50', '2x240@100/120@50', '1x240@100', '1x360@45', '2x240@100/120@50', '1x240@100', '1x600@45']);
   });
   it('Wednesday: 1 hr recovery', () => {
     expect(day(2).workout!.name).toBe('1h Recovery');
@@ -32,13 +32,13 @@ describe('describeWeek', () => {
   });
   it('Thursday: 6x5 at Z4 with HR in the step name, 3 min between', () => {
     const b = day(3).workout!.blocks;
-    expect(shape(b)).toEqual(['1x900@50', '6x300@95/180@45', '1x600@45']);
+    expect(shape(b)).toEqual(['1x900@50', '5x300@95/180@45', '1x300@95', '1x600@45']);
     expect(b[1].steps[0].label).toMatch(/HR 165-175/);
     expect(day(3).workout!.skipped).toEqual([]);
   });
   it('Saturday: main 3x12 Z3 and a version for Vets, Kyle and Tin', () => {
     const s = day(5);
-    expect(shape(s.workout!.blocks)).toEqual(['1x900@50', '3x720@78/300@45', '1x600@45']);
+    expect(shape(s.workout!.blocks)).toEqual(['1x900@50', '2x720@78/300@45', '1x720@78', '1x600@45']);
     expect(s.variants).toHaveLength(1);
     expect(s.variants[0].names).toEqual(['Vets', 'Kyle', 'Tin']);
     const v = s.variants[0].workout;

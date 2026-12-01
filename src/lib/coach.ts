@@ -71,7 +71,8 @@ export async function sendToRiders(
               external_id: coachExternalId(date, w.templateId, w.level ?? level),
             },
           ],
-          [],
+          // the coach's ride replaces the rider's own app ride that day (no second ride on their Garmin)
+          (t.sport ?? 'ride') === 'ride' ? [`trainingapp-${date}-ride`] : [],
         );
         out.push({ rider: r, ok: true, detail: `targets follow their ${(t.sport ?? 'ride') === 'ride' ? (mode === 'hr' ? `LTHR (${lthr} bpm now)` : `FTP (${ftp} W now)`) : mode === 'hr' ? `LTHR (${lthr} bpm now)` : 'threshold pace'}` });
       } catch (e) {

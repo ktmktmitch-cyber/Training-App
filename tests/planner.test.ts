@@ -196,3 +196,16 @@ describe('steps from a workout description (when the structured steps are missin
     expect(parseIcuDescription('Ride easy with the group, coffee stop')).toBeNull();
   });
 });
+
+describe('coach: everyone view with riders who changed their day', () => {
+  it('a rider’s “you changed this day” note is the same send, marked as changed — not a separate one', () => {
+    const ev = (x: string, name: string, category = 'WORKOUT') => ({ id: x, date: '2026-12-05', category, name, externalId: x }) as any;
+    const g = groupSent([
+      { rider: { id: 'a', rider: 'A' } as any, events: [ev('tacoach-2026-12-05-custom-abc-L0-aaa1', '3×12')] },
+      { rider: { id: 'k', rider: 'Kyle' } as any, events: [ev('tacoach-2026-12-05-custom-abc-L0-kkk2', 'Coach’s plan: 3×12 (you changed this day)', 'NOTE')] },
+    ]);
+    expect(g).toHaveLength(1);
+    expect(g[0].name).toBe('3×12');
+    expect(g[0].items.map((i) => [i.rider.rider, !!i.changed])).toEqual([['A', false], ['Kyle', true]]);
+  });
+});

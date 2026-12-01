@@ -4,6 +4,9 @@ import { totalSeconds } from '../src/engine/workouts';
 
 const FTP = 300;
 const work = (d: ReturnType<typeof describeWorkout>) => d.blocks.filter((b) => b.steps.some((s) => (s.low + s.high) / 2 >= 85));
+/** every step in order, reps expanded: "240@110" … */
+const flat = (d: ReturnType<typeof describeWorkout>) => d.blocks.flatMap((b) => Array.from({ length: b.reps }, () => b.steps.map((s) => `${s.durationSec}@${s.low}`)).flat());
+const count = (d: ReturnType<typeof describeWorkout>, step: string) => flat(d).filter((x) => x === step).length;
 
 describe('parseDuration', () => {
   it('reads common duration styles', () => {
@@ -32,22 +35,16 @@ describe('parseTarget', () => {
 describe('describeWorkout', () => {
   it('warm-up, repeats with rest, cool-down', () => {
     const d = describeWorkout('15 min warm up, 5x4min at 110% with 3 min rest, 10 min cool down', FTP);
-    expect(d.blocks).toHaveLength(3);
-    expect(d.blocks[0].steps[0].durationSec).toBe(900);
-    expect(d.blocks[1]).toMatchObject({ reps: 5 });
-    expect(d.blocks[1].steps[0]).toMatchObject({ durationSec: 240, low: 110, high: 110 });
-    expect(d.blocks[1].steps[1].durationSec).toBe(180);
-    expect(d.blocks[2].steps[0].durationSec).toBe(600);
+    // 5 efforts with 3 min between them; the last goes straight into the cool-down
+    expect(flat(d)).toEqual(['900@50', ...Array(4).fill(['240@110', '180@50']).flat(), '240@110', '600@45']);
     expect(d.skipped).toEqual([]);
     expect(d.name).toMatch(/5×4 min/);
   });
 
   it('sweet spot with recovery written separately, adds warm-up and cool-down', () => {
     const d = describeWorkout('3x15 sweet spot, 5 min easy between', FTP);
-    const ws = work(d);
-    expect(ws).toHaveLength(1);
-    expect(ws[0].reps).toBe(3);
-    expect(ws[0].steps[0]).toMatchObject({ durationSec: 900, low: 88, high: 93 });
+    expect(count(d, '900@88')).toBe(3);
+    expect(work(d)[0].steps[0]).toMatchObject({ durationSec: 900, low: 88, high: 93 });
     expect(d.blocks[0].name).toBe('Warmup');
     expect(d.blocks[d.blocks.length - 1].name).toBe('Cooldown');
   });
@@ -67,17 +64,16 @@ describe('describeWorkout', () => {
 
   it('sets of 30/30s', () => {
     const d = describeWorkout('3 sets of 10 x 30/30 at 120%', FTP);
-    const sets = d.blocks.filter((b) => b.reps === 10);
-    expect(sets).toHaveLength(3);
-    expect(sets[0].steps[0]).toMatchObject({ durationSec: 30, low: 120 });
-    expect(sets[0].steps[1].durationSec).toBe(30);
+    expect(count(d, '30@120')).toBe(30);
+    expect(work(d)[0].steps[0]).toMatchObject({ durationSec: 30, low: 120 });
+    expect(work(d)[0].steps[1].durationSec).toBe(30);
     expect(d.blocks.some((b) => b.name === 'Between sets')).toBe(true);
   });
 
   it('2x20 threshold with nothing else assumes recovery and warm-up', () => {
     const d = describeWorkout('2x20 threshold', FTP);
     const ws = work(d);
-    expect(ws[0]).toMatchObject({ reps: 2 });
+    expect(count(d, '1200@95')).toBe(2);
     expect(ws[0].steps[0]).toMatchObject({ durationSec: 1200, low: 95, high: 100 });
     expect(d.assumed.join(' ')).toMatch(/easy between/);
     expect(d.assumed.join(' ')).toMatch(/warm-up/);
@@ -99,14 +95,14 @@ describe('describeWorkout', () => {
   it('run with strides', () => {
     const d = describeWorkout('easy 45 min run with 6 strides', FTP);
     expect(d.sport).toBe('run');
-    expect(d.blocks.some((b) => b.name === 'Strides' && b.reps === 6)).toBe(true);
+    expect(d.blocks.filter((b) => b.name === 'Strides').reduce((a, b) => a + b.reps, 0)).toBe(6);
     expect(totalSeconds(d.blocks)).toBeLessThan(50 * 60);
   });
 
   it('intervals.icu-style lines', () => {
     const d = describeWorkout('- 10m 50-75%\n- 3x5m 105%, 3m 55%\n- 10m 50%', FTP);
     expect(d.blocks[0].steps[0]).toMatchObject({ durationSec: 600, low: 50, high: 75 });
-    expect(d.blocks.some((b) => b.reps === 3 && b.steps[0].low === 105)).toBe(true);
+    expect(count(d, '300@105')).toBe(3);
   });
 
   it('reports what it could not read', () => {
@@ -121,9 +117,9 @@ describe('describeWorkout extras', () => {
     const d = describeWorkout('swim 400 easy, 8x50 hard with 15s rest', 300);
     expect(d.sport).toBe('swim');
     expect(d.skipped).toEqual([]);
-    const reps = d.blocks.find((b) => b.reps === 8)!;
-    expect(reps.steps[0].durationSec).toBe(55);
+    const reps = d.blocks.find((b) => b.reps > 1 && b.steps[0].durationSec === 55)!;
     expect(reps.steps[1].durationSec).toBe(15);
+    expect(flat(d).filter((x) => x.startsWith('55@')).length).toBe(8);
     expect(d.assumed.join(' ')).toMatch(/per 100 m/);
   });
   it('ramps', () => {
@@ -132,7 +128,7 @@ describe('describeWorkout extras', () => {
   });
   it('recovery on its own line sets the repeat recovery', () => {
     const d = describeWorkout('3x15 sweet spot, 5 min easy between', 300);
-    expect(d.blocks.find((b) => b.reps === 3)!.steps[1].durationSec).toBe(300);
+    expect(d.blocks.find((b) => b.reps > 1)!.steps[1].durationSec).toBe(300);
     expect(d.assumed.join(' ')).not.toMatch(/between efforts/);
   });
 });
@@ -146,14 +142,16 @@ describe('pasted text without line breaks', () => {
       expect(d.name).toBe('6×4');
       expect(d.skipped).toEqual([]);
       const shape = d.blocks.map((b) => `${b.reps}x${b.steps.map((s) => `${s.durationSec}@${s.low}`).join('/')}`);
-      expect(shape).toEqual(['1x600@50', '3x240@100/120@50', '1x360@45', '3x240@100/120@50', '1x600@45']);
-      expect(totalSeconds(d.blocks)).toBe(62 * 60);
+      // each set's last 4 min goes straight into the easy block after it (no extra 2 min rest)
+      expect(shape).toEqual(['1x600@50', '2x240@100/120@50', '1x240@100', '1x360@45', '2x240@100/120@50', '1x240@100', '1x600@45']);
+      expect(totalSeconds(d.blocks)).toBe(58 * 60);
     });
   }
   it('splits a run-on line at each new item but keeps "with 3 min rest" together', () => {
     const d = describeWorkout('15 min warm up 5x4min at 110% with 3 min rest 10 min cool down', 300);
-    expect(d.blocks.map((b) => b.reps)).toEqual([1, 5, 1]);
+    expect(d.blocks.map((b) => b.reps)).toEqual([1, 4, 1, 1]);
     expect(d.blocks[1].steps[1].durationSec).toBe(180);
+    expect(count(d, '240@110')).toBe(5);
     expect(d.assumed).toEqual([]);
   });
   it('zone ranges', () => {

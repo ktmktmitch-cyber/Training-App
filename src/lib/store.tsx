@@ -955,7 +955,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // A coach workout you replaced stays on your calendar as a note (not a second workout for your Garmin)
       const replaced = days
         .filter((d) => d.ride?.fixed !== 'calendar')
-        .flatMap((d) => events.filter((e) => e.date === d.date && ((e.category === 'WORKOUT' && (e.externalId ?? '').startsWith('tacoach-')) || isReplacedCoachNote(e))));
+        .flatMap((d) => events.filter((e) => e.date === d.date && e.category === 'WORKOUT' && (e.externalId ?? '').startsWith('tacoach-')));
+      // (one that's already a note is left alone — re-sending it could bring back a note you deleted)
       // …and back to a real workout when it's the day's workout again (after "Coach's plan")
       for (const d of days) {
         if (d.ride?.fixed !== 'calendar') continue;
