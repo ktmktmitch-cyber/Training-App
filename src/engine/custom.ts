@@ -12,6 +12,8 @@ export interface CustomWorkout {
   blocks: Block[];
   notes?: string;
   updatedAt: number;
+  /** made for one go (e.g. from a description): usable on a day or sent to teammates, but not listed in your library */
+  oneOff?: boolean;
 }
 
 export const CUSTOM_PREFIX = 'custom-';
@@ -51,7 +53,7 @@ export function customTemplate(c: CustomWorkout): WorkoutTemplate {
     maxMin: min,
     levels: 1,
     purpose: c.notes?.trim() || 'Your own workout.',
-    tags: ['custom'],
+    tags: c.oneOff ? ['custom', 'oneoff'] : ['custom'],
     sport: c.sport === 'ride' ? undefined : c.sport,
     build: () => ({ name: c.name, blocks: c.blocks }),
   };
@@ -64,7 +66,13 @@ export function registerCustomWorkouts(list: CustomWorkout[]): void {
   for (const c of list) {
     if (!c.blocks.length) continue;
     const t = customTemplate(c);
-    ALL_WORKOUTS.unshift(t);
+    if (!c.oneOff) ALL_WORKOUTS.unshift(t); // one-offs open and schedule like any workout, but stay out of the lists
     WORKOUT_BY_ID[t.id] = t;
   }
+}
+
+/** One-off workouts you no longer use: older than 3 days and not on any day from today on. */
+export function staleOneOffs(list: CustomWorkout[], scheduledFrom: Record<string, { workoutId: string }>, today: string, now = Date.now()): string[] {
+  const used = new Set(Object.entries(scheduledFrom).filter(([d]) => d >= today).map(([, s]) => s.workoutId));
+  return list.filter((c) => c.oneOff && !used.has(c.id) && now - c.updatedAt > 3 * 86400_000).map((c) => c.id);
 }
