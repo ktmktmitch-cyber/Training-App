@@ -172,6 +172,7 @@ interface RawEvent {
 }
 
 export { parseWorkoutDoc } from '../engine/workoutDoc';
+import { withExercises } from '../engine/liftEdit';
 import type { RawDocStep } from '../engine/workoutDoc';
 
 // ---------- normalisers ----------
@@ -480,4 +481,12 @@ export async function fetchActivityFile(conn: Connection, activityId: string): P
       await sleep(attempt === 0 ? 1000 : 3000);
     }
   }
+}
+
+/** Write your corrected exercises into the activity's description on intervals.icu (in its own
+ * [Exercises] section, replacing an earlier one; anything else you wrote there is kept). */
+export async function writeActivityExercises(conn: Connection, activityId: string, text: string | null): Promise<void> {
+  const a = await call<{ description?: string | null }>(conn, `/activity/${encodeURIComponent(activityId)}`);
+  const description = withExercises(a.description ?? '', text);
+  await call(conn, `/activity/${encodeURIComponent(activityId)}`, { method: 'PUT', body: JSON.stringify({ description }) });
 }

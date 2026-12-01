@@ -73,6 +73,8 @@ export interface AppSettings {
   teamUrl: string; // team-dashboard data/team.json
   /** workouts you built yourself (Library → Build a workout) */
   customWorkouts?: CustomWorkout[];
+  /** strength activities whose exercises you corrected (by activity id) — used instead of what the watch detected */
+  liftEdits?: Record<string, LiftSummary>;
   cloudSync?: boolean; // sync settings across devices via intervals.icu (default on)
   shareJournalWithCoach?: boolean; // let coaches see your journal in their Team tab (default off)
 }
@@ -419,8 +421,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const data: DataState = useMemo(() => {
     let acts = hevyKey && hevyStore.workouts.length ? mergeHevy(baseData.activities, hevyStore.workouts) : baseData.activities;
     if (Object.keys(fitLifts).length) acts = acts.map((a) => (!a.lifts && fitLifts[a.id] ? { ...a, lifts: fitLifts[a.id] as LiftSummary } : a));
+    // exercises you corrected win over what the watch detected (and over Hevy's copy)
+    const edits = settings.liftEdits;
+    if (edits && Object.keys(edits).length) acts = acts.map((a) => (edits[a.id] ? { ...a, lifts: edits[a.id], liftsEdited: true } : a));
     return acts === baseData.activities ? baseData : { ...baseData, activities: acts };
-  }, [baseData, hevyKey, hevyStore, fitLifts]);
+  }, [baseData, hevyKey, hevyStore, fitLifts, settings.liftEdits]);
   const hevySync = useCallback(async () => {
     const key = getHevyKey();
     if (!key) return;
@@ -801,16 +806,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [startDate, asOf, week, settings.goal, macro, settings.prefs, settings.strength, readiness, trends, effProfile, ftp, events, progression, loadFocus, carryOver, limiter],
   );
   const basePlan = useMemo(() => planWeek(planInput), [planInput]);
-  // What the plan itself would recommend on days that have a workout from your coach / calendar
+  // What the plan itself would recommend on days that have a workout from your coach / calendar, or that
+  // you changed (so "↺ Recommended" can say what it goes back to)
   const autoPlan = useMemo(() => {
-    if (!basePlan.days.some((d) => d.ride?.fixed === 'calendar')) return null;
-    return planWeek({ ...planInput, events: planInput.events.filter((e) => !(e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`))) });
+    if (!basePlan.days.some((d) => d.ride?.fixed === 'calendar' || d.ride?.fixed === 'pinned')) return null;
+    const days = Object.fromEntries(
+      Object.entries(planInput.week.days).map(([k, c]) => [k, c.status === 'pinned' || c.skipCalendar ? { ...c, status: 'available' as const, pinned: undefined, skipCalendar: undefined } : c]),
+    );
+    return planWeek({ ...planInput, week: { ...planInput.week, days }, events: planInput.events.filter((e) => !(e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`))) });
   }, [basePlan, planInput]);
   const sportsPlan = useMemo(
     () =>
       applySports({
         plan: autoPlan
-          ? { ...basePlan, days: basePlan.days.map((d) => (d.ride?.fixed === 'calendar' ? { ...d, recommended: autoPlan.days.find((x) => x.date === d.date)?.ride ?? null } : d)) }
+          ? { ...basePlan, days: basePlan.days.map((d) => (d.ride?.fixed === 'calendar' || d.ride?.fixed === 'pinned' ? { ...d, recommended: autoPlan.days.find((x) => x.date === d.date)?.ride ?? null } : d)) }
           : basePlan,
         sport,
         hours: week.hours,

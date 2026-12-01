@@ -1,4 +1,5 @@
 import { RideContextPicker } from '../components/RideContextPicker';
+import { LiftEditor } from '../components/LiftEditor';
 import { ReviewToggle } from '../components/WorkoutReview';
 import { useEffect, useMemo, useState } from 'react';
 import { computeCompliance } from '../engine/compliance';
@@ -377,6 +378,7 @@ function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true }:
                   <li className="muted">{a.lifts.sets} sets · {Math.round(a.lifts.volumeKg).toLocaleString()} kg volume</li>
                 </ul>
               )}
+              {self && a.isStrength && <LiftEditor activity={a} />}
               {self && !a.isStrength && a.movingSec >= 600 && <RideContextPicker activityId={a.id} />}
               {self && !a.isStrength && a.movingSec >= 600 && <ReviewToggle activity={a} />}
             </div>
