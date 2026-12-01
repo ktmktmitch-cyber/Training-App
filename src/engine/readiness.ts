@@ -10,7 +10,7 @@
 //  * Convergent signals (HRV down AND RHR up) carry more weight than either alone.
 import { addDays, diffDays } from './dates';
 import { clamp, mean, round, sd } from './stats';
-import { TAG_BY_KEY, type MorningEffect } from './journal';
+import { JOURNAL_READINESS_PTS, TAG_BY_KEY, type MorningEffect } from './journal';
 import { recentLoad } from './recentLoad';
 import type { Activity, CheckIn, ISODate, PeriodizationModel, Readiness, ReadinessFlag, Wellness } from './types';
 
@@ -289,6 +289,30 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
       flags.push({ id: 'sleep-score', level: 'info', title: 'Poor sleep quality', detail: `Sleep score ${lastScore} last night (under 60 is “poor”).` });
     } else if (lastScore < 70) {
       score -= 2;
+    }
+  }
+
+  // ---------- Journal, when last night wasn't measured ----------
+  // No sleep (and/or no HRV) recorded for last night: what you logged doing yesterday stands in for the
+  // data — e.g. 3+ drinks lowers readiness about as much as a short night would. With HRV recorded the
+  // effect is partly measured already, so it counts half.
+  const night = eff[asOf];
+  const noSleep = lastNightH == null && lastScore == null;
+  const noHrv = !(todayW?.hrv && todayW.hrv > 0);
+  if (night?.tags.length && (noSleep || noHrv)) {
+    const scale = noSleep && noHrv ? 1 : 0.5;
+    const parts = night.tags.map((t) => ({ t, pts: (JOURNAL_READINESS_PTS[t] ?? 0) * (night.later?.includes(t) ? 0.5 : 1) })).filter((x) => x.pts > 0);
+    const pts = Math.min(20, Math.round(parts.reduce((a, x) => a + x.pts, 0) * scale));
+    if (pts > 0) {
+      signals++;
+      score -= pts;
+      const what = parts.map((x) => `${TAG_BY_KEY[x.t].label.toLowerCase()}${night.later?.includes(x.t) ? ' (night before last)' : ''}`).join(', ');
+      flags.push({
+        id: 'journal-no-data',
+        level: pts >= 8 ? 'warn' : 'info',
+        title: noSleep ? 'No sleep data last night — using your journal' : 'No HRV last night — using your journal',
+        detail: `You logged ${what}. ${noSleep && noHrv ? 'With nothing recorded overnight' : 'With part of the night unrecorded'}, readiness is ${pts} lower to reflect its usual effect on sleep and recovery.`,
+      });
     }
   }
 

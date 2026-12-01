@@ -109,3 +109,51 @@ describe('readiness and recent load', () => {
     expect(after.flags.some((f) => f.id === 'recent-load')).toBe(true);
   });
 });
+
+import { affectedMornings } from '../src/engine/journal';
+import { riderTrainingState } from '../src/engine/teamState';
+import { trainingStatus } from '../src/engine/status';
+describe('journal stands in for a night without data', () => {
+  const asOf = '2026-12-01';
+  const night = (i: number, extra: Partial<Wellness> = {}) => ({ date: addDays(asOf, -i), hrv: 60, rhr: 48, sleepSec: 8 * 3600, ctl: 50, atl: 50, ...extra }) as unknown as Wellness;
+  const full = Array.from({ length: 60 }, (_, i) => night(i));
+  const noLastNight = [night(0, { hrv: null, sleepSec: null } as never), ...full.slice(1)];
+  const effects = affectedMornings({ [addDays(asOf, -1)]: ['alcohol_heavy'] });
+  it('3+ drinks lowers readiness by 12 when nothing was recorded overnight', () => {
+    const base = assessReadiness(noLastNight, asOf);
+    const r = assessReadiness(noLastNight, asOf, { effects });
+    expect(base.score! - r.score!).toBe(12);
+    expect(r.flags.find((f) => f.id === 'journal-no-data')?.detail).toMatch(/alcohol \(3\+ drinks\)/);
+  });
+  it('counts half when HRV was recorded, and not at all when the night was fully measured', () => {
+    const hrvOnly = [night(0, { sleepSec: null } as never), ...full.slice(1)];
+    expect(assessReadiness(hrvOnly, asOf).score! - assessReadiness(hrvOnly, asOf, { effects }).score!).toBe(6);
+    expect(assessReadiness(full, asOf, { effects }).flags.some((f) => f.id === 'journal-no-data')).toBe(false);
+  });
+  it('the second morning after heavy drinking counts half', () => {
+    const e2 = affectedMornings({ [addDays(asOf, -2)]: ['alcohol_heavy'] });
+    expect(assessReadiness(noLastNight, asOf).score! - assessReadiness(noLastNight, asOf, { effects: e2 }).score!).toBe(6);
+  });
+});
+
+describe('very low form overrides "improving"', () => {
+  const asOf = '2026-12-01';
+  it('team: fitness rising but form at −40 % of fitness → strained, saying fitness is rising', () => {
+    const trend = Array.from({ length: 42 }, (_, i) => {
+      const fitness = 30 + i * 0.4; // +11 over 4 weeks
+      const form = i === 41 ? -18 : -5;
+      return { date: addDays(asOf, -41 + i), fitness, fatigue: fitness - form, form };
+    });
+    const r = { id: 'x', rider: 'X', trend, weeks: [{ hours: 8 }], prs: [], eftp_watts: 250 } as never;
+    const s = riderTrainingState(r, asOf);
+    expect(s.key).toBe('strained');
+    expect(s.why).toMatch(/Fitness is rising/);
+    expect(s.why).toMatch(/high-risk zone/);
+  });
+  it('your status: form below −30 % of fitness → overreaching even while CTL rises', () => {
+    const w = Array.from({ length: 40 }, (_, i) => ({ date: addDays(asOf, -39 + i), ctl: 40 + i * 0.3, atl: i === 39 ? 70 : 45 }) as unknown as Wellness);
+    const st = trainingStatus(w, assessReadiness(w, asOf), asOf);
+    expect(st.key).toBe('overreaching');
+    expect(st.detail).toMatch(/fitness is rising/);
+  });
+});

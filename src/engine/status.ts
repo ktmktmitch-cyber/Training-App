@@ -54,7 +54,8 @@ export function trainingStatus(
   const hrvLow = readiness.flags.some((f) => f.id === 'hrv-low' || f.id === 'hrv-below');
 
   let key: StatusKey;
-  if (tsb < -30 || (readiness.status === 'red' && ramp > 3)) key = 'overreaching';
+  // intervals.icu's high-risk form zone: below −30 % of fitness (or −30 outright) — even while fitness rises
+  if (tsb < -30 || (ctl >= 20 && tsb / ctl < -0.3) || (readiness.status === 'red' && ramp > 3)) key = 'overreaching';
   else if (hrvLow && ramp <= 3) key = 'strained';
   else if (ctlDelta28 < -0.12 * prev.ctl && tsb > 0) key = 'detraining';
   else if (tsb >= 5 && tsb <= 25 && ctl >= 0.92 * max90) key = 'peaking';
@@ -73,7 +74,7 @@ export function trainingStatus(
     maintaining: `Fitness stable (${ctlDelta28 >= 0 ? '+' : ''}${ctlDelta28} CTL in 4 weeks). Add load to keep improving.${ft}`,
     peaking: `Fresh (form +${round(tsb)}) with fitness near its 90-day high — ideal for racing or testing.`,
     recovery: `Lighter training lately (form +${round(tsb)}). Good for absorbing a block; expect to build again.`,
-    overreaching: `Very high fatigue (form ${round(tsb)}). Recover before adding more load.`,
+    overreaching: `Very high fatigue (form ${round(tsb)}${ctl ? `, ${Math.round((tsb / ctl) * 100)}% of fitness` : ''})${ctlDelta28 > 2 ? ` — fitness is rising (+${ctlDelta28} CTL in 4 weeks) but fatigue is running too far ahead` : ''}. Recover a few days before adding more load.`,
     strained: 'HRV is suppressed without a big jump in load — likely life stress, illness or poor sleep. Keep things easy.',
     unproductive: `Load is rising but performance is falling${eftpDelta28 != null && eftpDelta28 < -2 ? ` (eFTP ${eftpDelta28}%)` : ''} — recovery may not be keeping up.`,
     detraining: `Fitness dropped ${Math.abs(ctlDelta28)} CTL in 4 weeks. Consistency matters more than any single workout.`,
