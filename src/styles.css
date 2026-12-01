@@ -1575,3 +1575,7 @@ button.tl-week:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .builder-steps .input { padding: 4px 6px; }
 .lift-list { margin: 4px 0 0; padding-left: 16px; }
 .lift-list li { margin: 1px 0; }
+.describe-box textarea, .make-own textarea { resize: vertical; min-height: 54px; font: inherit; }
+.describe-result { display: flex; flex-direction: column; gap: 3px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.good-text { color: var(--good-ink); }
+.warn-text { color: var(--warning-ink); }

@@ -38,6 +38,14 @@ export function LibraryPage() {
   const detailRef = useRef<HTMLDivElement>(null);
   const customs = app.settings.customWorkouts;
   const [building, setBuilding] = useState<CustomWorkout | 'new' | null>(null);
+  const [desc, setDesc] = useState('');
+  const [fromDesc, setFromDesc] = useState<string | undefined>(undefined);
+  const startBuild = (text?: string) => {
+    setSel(null);
+    setFromDesc(text?.trim() || undefined);
+    setBuilding('new');
+    setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
 
   const list = useMemo(
     () =>
@@ -68,15 +76,8 @@ export function LibraryPage() {
         <h1>Workout library</h1>
         <span className="chip">{ALL_WORKOUTS.length} workouts</span>
         <span className="spacer" />
-        <button
-          className="btn primary"
-          onClick={() => {
-            setSel(null);
-            setBuilding('new');
-            setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-          }}
-        >
-          + Build a workout
+        <button className="btn primary" onClick={() => startBuild()}>
+          + Make your own
         </button>
       </div>
       <p className="small ink2" style={{ marginTop: -8 }}>
@@ -85,15 +86,45 @@ export function LibraryPage() {
 
       <WeekDropStrip armed={sel ? armed : null} onPlaced={showToast} />
       {toast}
+      {!building && (
+        <div className="card stack make-own" aria-label="Make your own workout">
+          <div className="row" style={{ alignItems: 'baseline' }}>
+            <h3 style={{ margin: 0 }}>Make your own workout</h3>
+            <span className="tiny muted">Describe it in your own words, or build it step by step. Saved workouts can be added to any day of your plan.</span>
+          </div>
+          <textarea
+            className="input"
+            rows={2}
+            value={desc}
+            onChange={(e) => setDesc(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && desc.trim()) startBuild(desc);
+            }}
+            placeholder="e.g. 15 min warm up, 5x4min at 110% with 3 min rest, 10 min cool down — or “90 min zone 2 with 6x10s sprints”, “3x15 sweet spot”, “easy 45 min run with 6 strides”"
+            aria-label="Describe your workout"
+          />
+          <div className="row" style={{ gap: 6 }}>
+            <button className="btn primary sm" disabled={!desc.trim()} onClick={() => startBuild(desc)}>
+              Create from description
+            </button>
+            <button className="btn sm" onClick={() => startBuild()}>
+              Build step by step
+            </button>
+          </div>
+        </div>
+      )}
       <div ref={detailRef}>
         {building ? (
           <WorkoutBuilder
-            key={building === 'new' ? 'new' : building.id}
+            key={building === 'new' ? `new-${fromDesc ?? ''}` : building.id}
             initial={building === 'new' ? undefined : building}
+            description={building === 'new' ? fromDesc : undefined}
             onDone={(saved) => {
               setBuilding(null);
+              setFromDesc(undefined);
               if (saved) {
-                showToast(`Saved “${saved.name}” — it’s in the library under “Yours”.`);
+                setDesc('');
+                showToast(`Saved “${saved.name}” — pick a day below to add it to your plan. It’s also in the library under “Yours”.`);
                 setSport(saved.sport);
                 setTimeout(() => open(saved.id), 0);
               } else setSel(null);
