@@ -9,6 +9,7 @@ import { computeStaleness, type Staleness } from '../engine/staleness';
 import { isHardSession } from '../engine/trends';
 import { heatAdaptation, type HeatAdaptation } from '../engine/heat';
 import { registerCustomWorkouts, staleOneOffs, type CustomWorkout } from '../engine/custom';
+import { DESCRIBE_VERSION, describeWorkout } from '../engine/describe';
 import { liftsFromFit } from './fitStrength';
 import { fetchActivityFile } from './intervals';
 import { clearHevy, getHevyKey, hevyUser, loadHevyStore, mergeHevy, setHevyKey, syncHevy, type HevyStore } from './hevy';
@@ -659,6 +660,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const baseWeek = useMemo(() => buildWindow(weeks, startDate, Math.max(7, horizon), usual), [weeks, startDate, horizon, usual]);
   // Workouts a coach planned as a week (shown as the coach's plan, not your own pick)
   const coachPlanIds = useMemo(() => new Set((settings.customWorkouts ?? []).filter((c) => c.coachPlan).map((c) => c.id)), [settings.customWorkouts]);
+  // Workouts saved from a description by an older parser are rebuilt from their text (one-offs only — ones
+  // you saved to your library may have been edited by hand)
+  useEffect(() => {
+    const old = (settings.customWorkouts ?? []).filter((c) => c.oneOff && c.notes && (c.parsedWith ?? 0) < DESCRIBE_VERSION);
+    if (!old.length) return;
+    updateSettings((st) => ({
+      ...st,
+      customWorkouts: (st.customWorkouts ?? []).map((c) => {
+        if (!c.oneOff || !c.notes || (c.parsedWith ?? 0) >= DESCRIBE_VERSION) return c;
+        const d = describeWorkout(c.notes, ftp);
+        return d.blocks.length ? { ...c, blocks: d.blocks, parsedWith: DESCRIBE_VERSION } : { ...c, parsedWith: DESCRIBE_VERSION };
+      }),
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.customWorkouts]);
   // Weeks added before that was recorded: their one-off workouts were all saved together in one go
   useEffect(() => {
     const list = settings.customWorkouts ?? [];
