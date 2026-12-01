@@ -396,6 +396,17 @@ export function describeWorkout(input: string, ftp: number): Described {
     const lab = x.label && !/warm|cool/i.test(x.label) ? x.label : (x.low + x.high) / 2 < 58 ? 'Recovery' : 'Endurance';
     mainName = `${secs >= 3600 ? `${Math.floor(secs / 3600)}h${secs % 3600 ? String(Math.round((secs % 3600) / 60)).padStart(2, '0') : ''}` : `${Math.round(secs / 60)} min`} ${lab === 'Easy' ? 'Recovery' : lab}`;
   }
+  // A set's last rep goes straight into the easy block after it (recovery between sets, or the cool-down):
+  // its own rest would just add to that, so it's dropped — 3×(4′ on, 2′ off) + 6′ easy → 2×(4′/2′) + 4′ + 6′ easy
+  const easy = (x: Step) => (x.low + x.high) / 2 < 62;
+  for (let i = 0; i < blocks.length - 1; i++) {
+    const b = blocks[i];
+    const last = b.steps[b.steps.length - 1];
+    if (b.reps > 1 && b.steps.length >= 2 && easy(last) && !easy(b.steps[0]) && easy(blocks[i + 1].steps[0])) {
+      blocks.splice(i, 1, { ...b, reps: b.reps - 1 }, { name: b.name, reps: 1, steps: b.steps.slice(0, -1) });
+      i++;
+    }
+  }
   const name = (mainName || (sport === 'run' ? 'Run' : sport === 'swim' ? 'Swim' : 'Ride')).replace(/^\w/, (c) => c.toUpperCase());
   return { name: sport !== 'ride' && !/run|swim/i.test(name) ? `${name} (${sport})` : name, sport, blocks, assumed: [...new Set(assumed)], skipped };
 }

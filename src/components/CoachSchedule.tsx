@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, fmtLong, fmtMinutes, fmtShort } from '../engine/dates';
-import { instantiate } from '../engine/planner';
+import { coachWorkoutName, instantiate, isReplacedCoachNote } from '../engine/planner';
 import type { ExportMode } from '../engine/targets';
 import type { TeamRider } from '../engine/team';
 import type { AthleteProfile, CalendarEvent, ISODate, WorkoutCategory } from '../engine/types';
@@ -18,7 +18,8 @@ export interface SentGroup {
   date: ISODate;
   name: string;
   plannedSec?: number | null;
-  items: { rider: TeamRider; event: CalendarEvent }[];
+  /** changed: the rider swapped it for something else (it's kept on their calendar as a note) */
+  items: { rider: TeamRider; event: CalendarEvent; changed?: boolean }[];
 }
 
 /** Group the coach's sends across riders: one send to many riders = one group (same date, workout and level). */
@@ -28,10 +29,12 @@ export function groupSent(cals: { rider: TeamRider; events: CalendarEvent[] }[])
     for (const e of events) {
       const x = e.externalId ?? '';
       if (!x.startsWith(`${COACH_PREFIX}-`)) continue;
-      const base = x.replace(/-[a-z0-9]+$/, '');
-      const key = `${base}|${e.name}`;
-      const g: SentGroup = map.get(key) ?? { key, date: e.date, name: e.name, plannedSec: e.plannedSec, items: [] };
-      if (!g.items.some((i) => i.rider.id === rider.id)) g.items.push({ rider, event: e });
+      // one send = one group, whether the rider kept it or changed their day (then it's a note)
+      const key = x.replace(/-[a-z0-9]+$/, '');
+      const changed = isReplacedCoachNote(e);
+      const g: SentGroup = map.get(key) ?? { key, date: e.date, name: coachWorkoutName(e.name), plannedSec: e.plannedSec, items: [] };
+      if (!changed) g.plannedSec ??= e.plannedSec;
+      if (!g.items.some((i) => i.rider.id === rider.id)) g.items.push({ rider, event: e, changed });
       map.set(key, g);
     }
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
@@ -82,6 +85,25 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
           .catch(() => ({ r, events: null as CalendarEvent[] | null })),
       ),
     );
+    // A coach workout replaces the rider's own app ride that day: clear any left over (the rider's app
+    // would do it next time they open it) so their calendar — and Garmin — doesn't show two rides
+    let cleaned = 0;
+    await Promise.all(
+      res.map(async (x) => {
+        if (!x.events || x.r.id === app.data.profile?.id) return;
+        const coachDays = new Set(x.events.filter((e) => e.category === 'WORKOUT' && (e.externalId ?? '').startsWith(`${COACH_PREFIX}-`) && (!e.type || /ride/i.test(e.type))).map((e) => e.date));
+        const dupes = x.events.filter((e) => coachDays.has(e.date) && e.externalId === `trainingapp-${e.date}-ride`);
+        if (!dupes.length) return;
+        try {
+          await pushEvents({ ...conn, athleteId: x.r.id }, [], dupes.map((e) => e.externalId!));
+          x.events = x.events.filter((e) => !dupes.includes(e));
+          cleaned += dupes.length;
+        } catch {
+          /* no edit access to this rider's calendar */
+        }
+      }),
+    );
+    if (cleaned) onToast(`Removed ${cleaned} duplicate ride${cleaned === 1 ? '' : 's'} from riders’ calendars (their own plan’s ride on a day you sent a workout).`);
     setAllSent({ groups: groupSent(res.filter((x) => x.events).map((x) => ({ rider: x.r, events: x.events! }))), failed: res.filter((x) => !x.events).map((x) => x.r.rider) });
   };
   const load = () => {
@@ -318,11 +340,12 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
                           {removing === g.key ? 'Cancelling…' : g.items.length > 1 ? 'Cancel for all' : 'Cancel'}
                         </button>
                       </div>
-                      {g.items.length > 1 && (
+                      {(g.items.length > 1 || g.items.some((i) => i.changed)) && (
                         <div className="row" style={{ gap: 6 }}>
                           {g.items.map((i) => (
-                            <span key={i.rider.id} className="chip tiny">
+                            <span key={i.rider.id} className={`chip tiny ${i.changed ? 'muted' : ''}`} title={i.changed ? `${i.rider.rider} swapped it for something else on their plan` : undefined}>
                               {i.rider.rider}
+                              {i.changed ? ' · changed it' : ''}
                               <button className="chip-x" title={`Cancel for ${i.rider.rider} only`} aria-label={`Cancel for ${i.rider.rider} only`} disabled={removing != null} onClick={() => cancelGroup(g, i.rider)}>
                                 ×
                               </button>
