@@ -162,12 +162,21 @@ export function DayCard(props: {
   const paceFor = (sp: Sport) => (sp === 'run' ? (app.settings.prefs.runPaceMps ?? profile?.runThresholdMps ?? null) : sp === 'swim' ? (app.settings.prefs.swimCssMps ?? profile?.swimCssMps ?? null) : null);
   const extras = day.extras ?? [];
   // The coach's workout for this day, if the rider has replaced it (kept on their calendar as a note)
-  const coachEv = r?.fixed !== 'calendar' ? app.events.find((e) => e.date === day.date && (e.externalId ?? '').startsWith('tacoach-')) : undefined;
-  const coachTpl = coachEv ? parseCoachId(coachEv.externalId) : null;
+  const coachEv0 = r?.fixed !== 'calendar' ? app.events.find((e) => e.date === day.date && (e.externalId ?? '').startsWith('tacoach-')) : undefined;
   const hasRec = r?.fixed === 'calendar' && day.recommended !== undefined;
   const rec = hasRec ? day.recommended : null;
   const off = day.status === 'off';
-  const fromCoach = !!r?.why[0]?.startsWith('From your coach');
+  // Your coach's workout for this day — also when it reached your plan as a pick (e.g. after switching back to it)
+  const coachAny = app.events.find((e) => e.date === day.date && e.category === 'WORKOUT' && (e.externalId ?? '').startsWith('tacoach-'));
+  const coachAnyTpl = coachAny ? parseCoachId(coachAny.externalId) : null;
+  const cleanCoachName = (n: string) => n.replace(/^Coach’s plan: /, '').replace(/ \(you changed this day\)$/, '');
+  const isCoachsPick = !!r && r.fixed === 'pinned' && !!coachAny && (r.name === cleanCoachName(coachAny.name) || (!!coachAnyTpl && coachAnyTpl.templateId === r.templateId && (coachAnyTpl.level == null || coachAnyTpl.level === r.level) && (!coachAny.plannedSec || Math.abs(coachAny.plannedSec / 60 - r.durationMin) <= Math.max(10, coachAny.plannedSec / 60 * 0.15))));
+  const fromCoach = !!r?.why[0]?.startsWith('From your coach') || isCoachsPick;
+  // what "↺ Recommended" goes back to
+  const recName = day.recommended ? `${day.recommended.name} · ${fmtMinutes(day.recommended.durationMin)}` : day.recommended === null ? 'Rest' : null;
+  // the coach's workout as an alternative — not when it's what you're already doing
+  const coachEv = isCoachsPick ? undefined : coachEv0;
+  const coachTpl = coachEv ? parseCoachId(coachEv.externalId) : null;
   const [moveTo, setMoveTo] = useState<ISODate>('');
   const title = r ? r.name : extras[0] ? extras[0].name : off ? 'Unavailable' : 'Rest day';
   const allMin = (r?.durationMin ?? 0) + extras.reduce((a, x) => a + x.durationMin, 0);
@@ -193,7 +202,7 @@ export function DayCard(props: {
             {fromCoach && (
               <span className="chip coach-chip">
                 <span className="coach-dot" />
-                From your coach
+                {isCoachsPick ? 'Coach’s pick' : 'From your coach'}
               </span>
             )}
             {r?.fixed === 'calendar' && !fromCoach && <span className="chip">On your calendar</span>}
@@ -360,7 +369,7 @@ export function DayCard(props: {
           <div className="divider" />
           {(r || customized || coachEv) && (() => {
             const alts = r ? workoutAlternatives(r, props.progression, profile?.weightKg ?? null) : [];
-            const coachBtns = (coachEv && props.onBackToCoach && !props.movedTo) || ((fromCoach || hasRec) && props.onUseRecommended);
+            const coachBtns = (coachEv && props.onBackToCoach && !props.movedTo) || ((fromCoach || hasRec || coachEv) && props.onUseRecommended);
             return alts.length || customized || coachBtns ? (
               <div className="stack">
                 <h3>Swap</h3>
@@ -372,17 +381,17 @@ export function DayCard(props: {
                       <span className="muted">What your coach scheduled for this day</span>
                     </button>
                   )}
-                  {(fromCoach || hasRec) && props.onUseRecommended && (
+                  {(fromCoach || hasRec || (coachEv && !props.movedTo)) && props.onUseRecommended && (
                     <button className="alt alt-reset" onClick={props.onUseRecommended}>
                       <b>↺ Recommended</b>
-                      <span>The app’s pick for this day</span>
-                      <span className="muted">{fromCoach ? 'Instead of your coach’s workout' : 'Instead of the workout on your calendar'}</span>
+                      <span>{recName ?? 'The app’s pick for this day'}</span>
+                      <span className="muted">{fromCoach || coachEv ? 'The app’s pick, not your coach’s' : 'Instead of the workout on your calendar'}</span>
                     </button>
                   )}
-                  {customized && !(coachEv && props.onBackToCoach) && (
+                  {customized && !(coachEv && props.onBackToCoach) && !((fromCoach || coachEv) && props.onUseRecommended) && (
                     <button className="alt alt-reset" onClick={props.onReset}>
                       <b>↺ Recommended</b>
-                      <span>Back to the plan’s pick</span>
+                      <span>{recName ?? 'Back to the plan’s pick'}</span>
                       <span className="muted">Undo your changes to this day</span>
                     </button>
                   )}

@@ -3,6 +3,7 @@ import { diffDays, fmtShort } from '../engine/dates';
 import type { StrengthSession } from '../engine/types';
 import { sendSessionToHevy, getHevyKey } from '../lib/hevy';
 import { useApp } from '../lib/store';
+import { LiftEditor } from './LiftEditor';
 
 /** Connect Hevy, see your logged lifts and strength progress (Strength page). */
 export function HevyCard() {
@@ -131,6 +132,7 @@ export function HevyCard() {
                         .map((e) => `${e.title}${e.top?.kg ? ` ${e.top.kg} kg×${e.top.reps}` : e.top?.reps ? ` ×${e.top.reps}` : ''}`)
                         .join(' · ')}
                     </span>
+                    {a.source !== 'hevy' && <LiftEditor activity={a} />}
                   </li>
                 ))}
               </ul>

@@ -72,6 +72,8 @@ export interface Activity {
   source: 'intervals' | 'strava' | 'demo' | 'hevy';
   /** lifting details logged in Hevy (exercises, top sets, volume) */
   lifts?: LiftSummary;
+  /** you corrected the exercises (the watch's auto-detected sets were wrong) */
+  liftsEdited?: boolean;
   limited?: boolean; // intervals.icu returned a stub (e.g. Strava-sourced activity)
   stravaId?: string;
   ssSecs?: number | null; // seconds in intervals.icu "sweet spot" band
