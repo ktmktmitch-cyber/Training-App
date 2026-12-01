@@ -157,3 +157,50 @@ describe('very low form overrides "improving"', () => {
     expect(st.detail).toMatch(/fitness is rising/);
   });
 });
+
+import { planStrength } from '../src/engine/strength';
+import { withJournalContext, hrConfounders, applyRideContext } from '../src/engine/rideContext';
+import { DEFAULT_STRENGTH } from '../src/lib/defaults';
+describe('strength is never back to back with a lift you did', () => {
+  const asOf = '2026-12-01';
+  const days = Array.from({ length: 7 }, (_, i) => ({ date: addDays(asOf, i), ride: i % 2 ? null : ({ category: 'endurance', intensity: 'easy', key: false, durationMin: 60, tss: 40 } as never) }) as never);
+  const run = (daysSinceStrength: number | null) =>
+    Object.keys(
+      planStrength({
+        days,
+        settings: { ...DEFAULT_STRENGTH, frequency: 2, goal: 'build' },
+        trends: { daysSinceStrength, strengthSessions28: 8 } as never,
+        readiness: { easyDays: 0 } as never,
+        dayCfg: () => ({ status: 'available', maxMinutes: null }),
+        aRaceDates: [],
+        raceDates: [],
+        basePhase: 'MS',
+      }).sessions,
+    ).sort();
+  it('lifted yesterday → nothing today, first one 2+ days after', () => {
+    const s = run(1);
+    expect(s.length).toBeGreaterThan(0);
+    expect(s).not.toContain(asOf);
+    expect(s[0] >= addDays(asOf, 1)).toBe(true);
+  });
+  it('lifted today already → not again today or tomorrow', () => {
+    const s = run(0);
+    expect(s).not.toContain(asOf);
+    expect(s).not.toContain(addDays(asOf, 1));
+  });
+});
+
+describe('drank the night before', () => {
+  const r = { ...ride('2026-12-01', 80, 0.7), id: 'r1' };
+  it('rides the day after drinks in your journal are tagged automatically', () => {
+    expect(withJournalContext([r], {}, { '2026-11-30': ['alcohol_heavy'] })).toEqual({ r1: ['alcohol'] });
+    expect(withJournalContext([r], {}, { '2026-11-29': ['alcohol_heavy'] })).toEqual({});
+  });
+  it('your own tags win once you edit the ride', () => {
+    expect(withJournalContext([r], { r1: ['caffeine'] }, { '2026-11-30': ['alcohol_light'] })).toEqual({ r1: ['caffeine'] });
+  });
+  it('keeps the ride out of heart-rate fitness numbers until its effect is learned', () => {
+    const [t] = applyRideContext([r], { r1: ['alcohol'] });
+    expect(hrConfounders(t)).toEqual(['alcohol']);
+  });
+});

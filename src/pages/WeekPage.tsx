@@ -106,6 +106,20 @@ export function WeekPage() {
         app.setWeek({ ...week, days });
         showToast(`Moved “${r.name}” to ${dowLong(to)} — the rest of the week re-planned around it.`);
       }}
+      onBackToCoach={() => {
+        const days = { ...week.days };
+        delete days[d.date];
+        // if you'd moved the coach's workout from here to another day, take it off that day too
+        for (const [k, c] of Object.entries(days)) if (c.pinned?.fromCoach && c.pinned.movedFrom === d.date) delete days[k];
+        app.setWeek({ ...week, days });
+        app.schedule(d.date, null);
+        showToast('Back to your coach’s workout.');
+      }}
+      onUseRecommended={() => {
+        setDay(d.date, { ...(week.days[d.date] ?? { maxMinutes: null }), status: 'available', skipCalendar: true, pinned: undefined });
+        app.schedule(d.date, null);
+        showToast('Using the app’s recommendation for this day — “Coach’s plan” brings your coach’s workout back.');
+      }}
       onReset={() => {
         const mf = week.days[d.date]?.pinned?.movedFrom;
         if (mf) {

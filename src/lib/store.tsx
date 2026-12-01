@@ -12,7 +12,7 @@ import { registerCustomWorkouts, staleOneOffs, type CustomWorkout } from '../eng
 import { liftsFromFit } from './fitStrength';
 import { fetchActivityFile } from './intervals';
 import { clearHevy, getHevyKey, hevyUser, loadHevyStore, mergeHevy, setHevyKey, syncHevy, type HevyStore } from './hevy';
-import { applyRideContext, type RideContext, type RideTag } from '../engine/rideContext';
+import { applyRideContext, withJournalContext, type RideContext, type RideTag } from '../engine/rideContext';
 import { estimateVo2, type Vo2Estimate } from '../engine/vo2max';
 import { powerProfile, type PowerProfile } from '../engine/powerProfile';
 import { computeProgression, type Feedback, type Progression } from '../engine/progression';
@@ -708,7 +708,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [data.wellness, asOf, effectiveCheckIn, settings.goal.model, effects, data.activities],
   );
   // Activities with the context you logged (indoor/no fan, caffeine, stimulant…) for the heart-rate based analyses
-  const tagged = useMemo(() => applyRideContext(data.activities, rideContext), [data.activities, rideContext]);
+  // …plus "drank the night before" from your journal on rides you haven't tagged yourself
+  const rideCtx = useMemo(() => withJournalContext(data.activities, rideContext, journalState), [data.activities, rideContext, journalState]);
+  const tagged = useMemo(() => applyRideContext(data.activities, rideCtx), [data.activities, rideCtx]);
   const trends = useMemo(() => computeTrends(tagged, data.wellness, asOf), [tagged, data.wellness, asOf]);
   const progression = useMemo(() => computeProgression(data.activities, feedback, asOf), [data.activities, feedback, asOf]);
   const loadFocus = useMemo(() => {
@@ -1018,7 +1020,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     impacts,
     performance,
     scheduled,
-    rideContext,
+    rideContext: rideCtx,
     setRideContext,
     schedule,
     pushWorkout,
