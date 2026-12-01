@@ -137,6 +137,10 @@ export function DayCard(props: {
   onSwap: (templateId: string, durationMin: number, level?: number) => void;
   onRest: () => void;
   onReset: () => void;
+  /** restore what your coach scheduled on this day (when you've changed it) */
+  onBackToCoach?: () => void;
+  /** use the app's own pick instead of a workout on your calendar (e.g. your coach's) */
+  onUseRecommended?: () => void;
   onGroup: (g: { name?: string; durationMin: number; intensity: GroupIntensity }) => void;
   groupCfg?: { name?: string; durationMin: number; intensity: GroupIntensity } | null;
   onToast?: (msg: string) => void;
@@ -267,14 +271,17 @@ export function DayCard(props: {
               )}
             </div>
           )}
-          {coachEv && coachTpl && !props.movedTo && (
+          {coachEv && !props.movedTo && (
             <div className="callout row" style={{ alignItems: 'center' }}>
               <span className="small">
                 <b>Your coach planned:</b> {coachEv.name.replace(/^Coach’s plan: /, '').replace(/ \(you changed this day\)$/, '')}
                 {coachEv.plannedSec ? ` · ${fmtMinutes(Math.round(coachEv.plannedSec / 60))}` : ''}
               </span>
               <span className="spacer" />
-              <button className="btn sm" onClick={() => props.onSwap(coachTpl.templateId, coachEv.plannedSec ? Math.round(coachEv.plannedSec / 60) : 60, coachTpl.level ?? undefined)}>
+              <button
+                className="btn sm"
+                onClick={() => (props.onBackToCoach ? props.onBackToCoach() : coachTpl && props.onSwap(coachTpl.templateId, coachEv.plannedSec ? Math.round(coachEv.plannedSec / 60) : 60, coachTpl.level ?? undefined))}
+              >
                 Switch back to coach’s workout
               </button>
             </div>
@@ -351,13 +358,28 @@ export function DayCard(props: {
           {day.mobility && <MobilityBlock session={day.mobility} />}
 
           <div className="divider" />
-          {(r || customized) && (() => {
+          {(r || customized || coachEv) && (() => {
             const alts = r ? workoutAlternatives(r, props.progression, profile?.weightKg ?? null) : [];
-            return alts.length || customized ? (
+            const coachBtns = (coachEv && props.onBackToCoach && !props.movedTo) || ((fromCoach || hasRec) && props.onUseRecommended);
+            return alts.length || customized || coachBtns ? (
               <div className="stack">
                 <h3>Swap</h3>
                 <div className="alts">
-                  {customized && (
+                  {coachEv && props.onBackToCoach && !props.movedTo && (
+                    <button className="alt alt-reset" onClick={props.onBackToCoach}>
+                      <b>↺ Coach’s plan</b>
+                      <span>Back to {coachEv.name.replace(/^Coach’s plan: /, '').replace(/ \(you changed this day\)$/, '')}</span>
+                      <span className="muted">What your coach scheduled for this day</span>
+                    </button>
+                  )}
+                  {(fromCoach || hasRec) && props.onUseRecommended && (
+                    <button className="alt alt-reset" onClick={props.onUseRecommended}>
+                      <b>↺ Recommended</b>
+                      <span>The app’s pick for this day</span>
+                      <span className="muted">{fromCoach ? 'Instead of your coach’s workout' : 'Instead of the workout on your calendar'}</span>
+                    </button>
+                  )}
+                  {customized && !(coachEv && props.onBackToCoach) && (
                     <button className="alt alt-reset" onClick={props.onReset}>
                       <b>↺ Recommended</b>
                       <span>Back to the plan’s pick</span>

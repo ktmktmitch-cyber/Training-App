@@ -290,7 +290,9 @@ export function planStrength(args: StrengthPlanArgs): { sessions: Record<ISODate
       reasons.push('tomorrow is easy, so heavy legs won’t cost a key session');
     }
     if (i < readiness.easyDays) score -= 4;
-    if (i === 0 && trends.daysSinceStrength === 0) score -= 5;
+    // Keep ≥ 48 h after your last lift (counting ones you've already done): strength and power stay down
+    // and soreness peaks 24-72 h after heavy work, so a back-to-back session mostly adds fatigue
+    if (trends.daysSinceStrength != null && trends.daysSinceStrength + i < 2) return;
     cands.push({ i, date: d.date, score, reasons });
   });
 

@@ -16,9 +16,10 @@
 //  * Indoor without a fan: no convective cooling → core temperature and HR climb steadily (cardiac drift).
 //  * Dehydration: ~+3-5 bpm per 1 % of body mass lost; fasted/under-fuelled riding raises drift late on.
 //  * Illness, short sleep and altitude raise HR at a given power.
+import { addDays } from './dates';
 import type { Activity } from './types';
 
-export type RideTag = 'caffeine' | 'stimulant' | 'fan' | 'no_fan' | 'fasted' | 'underfuelled' | 'hot' | 'unwell' | 'short_sleep' | 'altitude';
+export type RideTag = 'caffeine' | 'stimulant' | 'alcohol' | 'fan' | 'no_fan' | 'fasted' | 'underfuelled' | 'hot' | 'unwell' | 'short_sleep' | 'altitude';
 
 export interface RideTagDef {
   key: RideTag;
@@ -35,6 +36,7 @@ export interface RideTagDef {
 export const RIDE_TAGS: RideTagDef[] = [
   { key: 'caffeine', label: 'Caffeine', short: 'Caffeine', effect: 'mild', learn: true, why: 'Usually little change in heart rate at the same power (0-5 bpm), but it lowers how hard the effort feels.' },
   { key: 'stimulant', label: 'Stimulant medication (Vyvanse, Adderall, Ritalin…)', short: 'Stimulant', effect: 'strong', learn: true, why: 'Prescription stimulants commonly raise heart rate by ~5-10 bpm at rest and during exercise.' },
+  { key: 'alcohol', label: 'Drank the night before', short: 'Drank last night', effect: 'strong', learn: true, why: 'Alcohol the evening before typically raises heart rate ~3-8 bpm at the same power (dehydration, disturbed sleep, lower HRV) and makes hard efforts feel harder and fall short. Ticked automatically when your journal has drinks the day before.' },
   { key: 'fan', label: 'Indoor, with fan', short: 'Indoor + fan', effect: 'none', learn: false, indoor: true, why: 'Marks the ride as indoor (the normal indoor case).' },
   { key: 'no_fan', label: 'Indoor, no fan', short: 'Indoor, no fan', effect: 'strong', learn: true, indoor: true, why: 'Without airflow you can’t shed heat, so core temperature and heart rate climb through the ride. Counts as heat exposure.' },
   { key: 'fasted', label: 'Fasted', short: 'Fasted', effect: 'mild', learn: true, why: 'Can raise heart-rate drift late in longer rides as glycogen runs low.' },
@@ -47,6 +49,18 @@ export const RIDE_TAGS: RideTagDef[] = [
 export const RIDE_TAG_BY_KEY = Object.fromEntries(RIDE_TAGS.map((t) => [t.key, t])) as Record<RideTag, RideTagDef>;
 
 export type RideContext = Record<string, RideTag[]>;
+
+/** Your logged context, plus "drank the night before" for rides the day after drinks in your journal
+ * (only for rides you haven't tagged yourself — once you edit a ride's tags, yours are used as they are). */
+export function withJournalContext(activities: Activity[], ctx: RideContext, journal: Record<string, readonly string[]>): RideContext {
+  const out: RideContext = { ...ctx };
+  for (const a of activities) {
+    if (out[a.id] || a.isStrength) continue;
+    const prev = journal[addDays(a.date, -1)] ?? [];
+    if (prev.some((t) => t === 'alcohol_light' || t === 'alcohol_heavy')) out[a.id] = ['alcohol'];
+  }
+  return out;
+}
 
 /** Attach your logged context to activities (and mark fan / no-fan rides as indoor). */
 export function applyRideContext(activities: Activity[], ctx: RideContext): Activity[] {

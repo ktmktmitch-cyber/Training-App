@@ -101,6 +101,9 @@ export function WorkoutReview({ activity: a }: { activity: Activity }) {
               {n}
             </span>
           ))}
+          {app.rideContext[a.id]?.includes('alcohol') && (
+            <span className="tiny warn-text">You drank the night before — heart rate usually runs a few bpm higher and hard efforts feel harder and fade sooner, so judge this one gently.</span>
+          )}
         </div>
       </div>
 
