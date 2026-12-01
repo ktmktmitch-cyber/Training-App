@@ -670,7 +670,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       customWorkouts: (st.customWorkouts ?? []).map((c) => {
         if (!c.oneOff || !c.notes || (c.parsedWith ?? 0) >= DESCRIBE_VERSION) return c;
         const d = describeWorkout(c.notes, ftp);
-        return d.blocks.length ? { ...c, blocks: d.blocks, parsedWith: DESCRIBE_VERSION } : { ...c, parsedWith: DESCRIBE_VERSION };
+        // (a week's workouts keep the title the coach wrote; others take the rebuilt name)
+        return d.blocks.length ? { ...c, blocks: d.blocks, name: c.coachPlan ? c.name : d.name, parsedWith: DESCRIBE_VERSION } : { ...c, parsedWith: DESCRIBE_VERSION };
       }),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps

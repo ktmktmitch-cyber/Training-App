@@ -173,3 +173,29 @@ describe('text pasted from a phone notes app (U+2028 line separators)', () => {
     expect(flat(d)).toEqual(['600@50', '240@100', '120@50', '240@100', '120@50', '240@100', '360@45', '240@100', '120@50', '240@100', '120@50', '240@100', '600@45']);
   });
 });
+
+describe('names keep the real length', () => {
+  it('3x 4:30 z2-3 + :30 z6 is not called "3×5 min"', () => {
+    const d = describeWorkout(['15 mins warm up 3x 4:30 z2-3', ':30 z6', '5 mins reco', '3x 4:30 z2-3', ':30 z6', '10 mins cool down'].join('\n'), 290);
+    expect(d.name).toBe('3×(4:30 Z2-3 + 30s Z6)');
+    expect(flat(d).slice(0, 7)).toEqual(['900@50', '270@62', '30@122', '270@62', '30@122', '270@62', '30@122']);
+  });
+});
+
+describe('bracketed (nested) repeats', () => {
+  it('3x (3x (4:30 z2-3 then 30s z6) 5 min reco)', () => {
+    const d = describeWorkout('15 minute warmup 3x (3x (4:30 z2-3 then 30s z6) 5 min reco) 10 min cool down', 290);
+    const set = [...Array(3).fill(['270@62', '30@122']).flat(), '300@50'];
+    expect(flat(d)).toEqual(['900@50', ...set, ...set, ...set, '600@45']);
+    expect(d.name).toBe('3×(4:30 Z2-3 + 30s Z6)');
+  });
+  it('2x (4x 30/30 at 120%, 5 min easy) keeps the easy block between the sets', () => {
+    const d = describeWorkout('10 min warm up, 2x (4x 30/30 at 120%, 5 min easy), 10 min cool down', 290);
+    expect(count(d, '30@120')).toBe(8);
+    expect(flat(d).filter((x) => x.startsWith('300@')).length).toBe(2);
+  });
+  it('a simple bracket: 3x (5 min tempo + 1 min z5)', () => {
+    const d = describeWorkout('3x (5 min tempo + 1 min z5), 10 min cool down', 290);
+    expect(flat(d).slice(0, 6)).toEqual(['300@78', '60@108', '300@78', '60@108', '300@78', '60@108']);
+  });
+});
