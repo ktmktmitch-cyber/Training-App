@@ -88,6 +88,18 @@ export function parseCoachId(externalId: string | null | undefined): { templateI
   return m && WORKOUT_BY_ID[m[1]] ? { templateId: m[1], level: m[2] != null ? Number(m[2]) : null } : null;
 }
 
+/** A calendar workout's description without the step list and fueling line (those are shown as the chart and table). */
+export function calendarPurpose(desc: string | null | undefined, hasSteps: boolean): string {
+  if (!desc) return '';
+  if (!hasSteps) return desc.trim();
+  return desc
+    .split(/\n\s*\n/)
+    .filter((p) => !/^\s*-\s/m.test(p) && !/^\s*fueling:/i.test(p))
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 export function effectiveDayConfig(date: ISODate, week: WeekConfig, events: CalendarEvent[], goalDate: ISODate | null, campDay?: (d: ISODate) => DayConfig['camp'] | null): DayConfig {
   const user = week.days[date];
   if (user && user.status !== 'available') return user;
@@ -103,7 +115,7 @@ export function effectiveDayConfig(date: ISODate, week: WeekConfig, events: Cale
   const cal = evs.find((e) => e.category === 'WORKOUT' && (!e.type || CAL_TYPES.has(e.type)) && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`) && e.date === date);
   if (cal && !user?.skipCalendar) {
     const coach = parseCoachId(cal.externalId);
-    return { ...base, status: 'scheduled', scheduled: { name: cal.name, durationMin: cal.plannedSec ? Math.round(cal.plannedSec / 60) : 60, tss: cal.plannedTss ?? null, description: cal.description ?? null, type: cal.type ?? null, templateId: coach?.templateId ?? null, level: coach?.level ?? null, externalId: cal.externalId ?? null } };
+    return { ...base, status: 'scheduled', scheduled: { name: cal.name, durationMin: cal.plannedSec ? Math.round(cal.plannedSec / 60) : 60, tss: cal.plannedTss ?? null, description: cal.description ?? null, type: cal.type ?? null, templateId: coach?.templateId ?? null, level: coach?.level ?? null, externalId: cal.externalId ?? null, blocks: parseWorkoutDoc(cal.workoutDoc, null) } };
   }
   if (evs.some((e) => ['SICK', 'INJURED', 'HOLIDAY'].includes(e.category))) return { ...base, status: 'off' };
   const camp = campDay?.(date);
@@ -113,6 +125,8 @@ export function effectiveDayConfig(date: ISODate, week: WeekConfig, events: Cale
 
 export { campDayOf, campMinutes, campSession } from './camps';
 import { campDayOf, campSession } from './camps';
+import { classify } from './custom';
+import { parseWorkoutDoc } from './workoutDoc';
 
 function raceIf(min: number): number {
   if (min <= 60) return 0.95;
@@ -329,17 +343,22 @@ export function planWeek(input: PlanInput): WeekPlan {
       if (w.key) fixedHard++;
     } else if (c.status === 'scheduled' && c.scheduled) {
       const sc = c.scheduled;
-      const ifac = sc.tss && sc.durationMin ? Math.min(1.1, Math.max(0.5, Math.sqrt(sc.tss / ((sc.durationMin / 60) * 100)))) : 0.72;
+      // The steps intervals.icu stored for it: show the chart and step table like any other workout
+      const blocks = sc.blocks?.length ? sc.blocks : [];
+      const powered = blocks.length > 0 && blocks.every((b) => b.steps.every((x) => x.high > 0));
+      const bl = powered ? blocksLoad(blocks) : null;
+      const ifac = bl ? bl.ifactor : sc.tss && sc.durationMin ? Math.min(1.1, Math.max(0.5, Math.sqrt(sc.tss / ((sc.durationMin / 60) * 100)))) : 0.72;
+      const cls = powered ? classify(blocks) : null;
       const w: PlannedWorkout = {
         templateId: 'calendar',
         name: sc.name,
-        category: ifac >= 0.88 ? 'threshold' : ifac >= 0.8 ? 'sweetspot' : ifac >= 0.75 ? 'tempo' : 'endurance',
-        intensity: ifac >= 0.82 ? 'hard' : ifac >= 0.75 ? 'moderate' : 'easy',
+        category: cls?.category ?? (ifac >= 0.88 ? 'threshold' : ifac >= 0.8 ? 'sweetspot' : ifac >= 0.75 ? 'tempo' : 'endurance'),
+        intensity: cls?.intensity ?? (ifac >= 0.82 ? 'hard' : ifac >= 0.75 ? 'moderate' : 'easy'),
         durationMin: sc.durationMin,
-        tss: sc.tss ?? tssFromIf(sc.durationMin, ifac),
+        tss: sc.tss ?? (bl ? bl.tss : tssFromIf(sc.durationMin, ifac)),
         ifactor: Math.round(ifac * 100) / 100,
-        blocks: [],
-        purpose: sc.description?.trim() || 'Scheduled on your intervals.icu calendar.',
+        blocks,
+        purpose: calendarPurpose(sc.description, blocks.length > 0) || 'Scheduled on your intervals.icu calendar.',
         why: [(sc.externalId ?? '').startsWith('tacoach-') ? 'From your coach — the rest of the week is planned around it. Pick another workout here to override it.' : 'Already on your intervals.icu calendar (e.g. from your coach), so the rest of the week is planned around it. Pick another workout here to override it.'],
         fueling: '',
         key: ifac >= 0.82,
