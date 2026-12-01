@@ -8,7 +8,13 @@ import type { Block, Step } from './types';
 import { blocksLoad, totalSeconds } from './workouts';
 
 /** Bumped when the parser improves: workouts saved from a description are rebuilt from their text. */
-export const DESCRIBE_VERSION = 3;
+export const DESCRIBE_VERSION = 4;
+
+/** 270 s → "4:30", 300 s → "5 min", 30 s → "30s" (names keep the real length, never rounded). */
+function fmtDur(secs: number): string {
+  if (secs < 60) return `${secs}s`;
+  return secs % 60 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : `${secs / 60} min`;
+}
 
 export interface Described {
   name: string;
@@ -99,6 +105,40 @@ function normalize(text: string): string {
     .replace(/\bseconds?\b/g, 'sec');
 }
 
+/**
+ * Bracketed repeats, innermost first: "3x (4:30 z2-3 then 30s z6)" (one or two steps) becomes a normal repeat
+ * "3x4:30 z2-3 30s z6"; a bracket holding more ("3x (3x (…) 5 min reco)") is written out that many times.
+ */
+function expandGroups(text: string): string {
+  const open = /(\d+)\s*x\s*\(/g;
+  for (let guard = 0; guard < 30; guard++) {
+    let best: { start: number; inner: number; end: number; n: number } | null = null;
+    for (const m of text.matchAll(open)) {
+      const inner = m.index! + m[0].length;
+      let depth = 1;
+      let i = inner;
+      for (; i < text.length && depth; i++) {
+        if (text[i] === '(') depth++;
+        else if (text[i] === ')') depth--;
+      }
+      if (depth) continue; // unbalanced: leave it
+      const content = text.slice(inner, i - 1);
+      if (/\d+\s*x\s*\(/.test(content)) continue; // not innermost yet
+      best = { start: m.index!, inner, end: i, n: Number(m[1]) };
+      break;
+    }
+    if (!best) return text;
+    const content = text.slice(best.inner, best.end - 1).trim();
+    const flatC = content.replace(/\bthen\b|[,;+]/g, ' ').replace(/\s+/g, ' ').trim();
+    const steps = (flatC.match(new RegExp(DUR, 'g')) ?? []).length;
+    const simple = steps <= 2 && !/\d\s*x\s*\d/.test(flatC);
+    const n = Math.max(1, Math.min(best.n, 30));
+    const out = simple ? `${n}x${flatC}` : Array.from({ length: n }, () => content).join(', ');
+    text = `${text.slice(0, best.start)}${out}${text.slice(best.end)}`;
+  }
+  return text;
+}
+
 /** Split the description into parts (commas, new lines, "then", "followed by"). Brackets stay together. */
 function parts(text: string): string[] {
   const out: string[] = [];
@@ -150,6 +190,7 @@ const durAll = new RegExp(DUR, 'g');
 function joinsRepeat(before: string, next: string): boolean {
   const r = before.match(new RegExp(`(\\d+)\\s*x\\s*${DUR}`)) ?? before.match(/(\d+)\s*x\s*(\d+)/);
   if (!r || (before.match(durAll) ?? []).length > 1) return false;
+  if (/\d\s*\/\s*\d/.test(before)) return false; // on/off sets ("4x 30/30") carry their own rest
   if (/^\d+\s*x\s*\d/.test(next)) return false;
   const on = parseDuration(r[2]) ?? Number(r[2]) * 60;
   const nm = next.match(durRe);
@@ -197,7 +238,7 @@ export function describeWorkout(input: string, ftp: number): Described {
   const assumed: string[] = [];
   const skipped: string[] = [];
   const blocks: Block[] = [];
-  let text = normalize(input);
+  let text = expandGroups(normalize(input));
   const sport: Sport = /\b(run|runs|running|jog|strides?|tempo run|track)\b/.test(text) && !/\b(ride|bike|cycling)\b/.test(text) ? 'run' : /\b(swim|swims|swimming|pool|laps)\b/.test(text) ? 'swim' : 'ride';
   // Swims are usually written in metres ("400 easy, 8x50 hard"): turn distances into time at about 1:50 / 100 m
   if (sport === 'swim') {
@@ -333,7 +374,10 @@ export function describeWorkout(input: string, ftp: number): Described {
         reps,
         steps: second ? [st(on, tgt, workLabel), second] : [st(on, tgt, workLabel), st(rec, easy2, 'Recovery')],
       });
-      mainName ||= `${reps}×${on >= 60 ? `${Math.round(on / 60)} min` : `${on}s`}${tgt.label ? ` ${/%|W$/.test(tgt.label) ? `@ ${tgt.label}` : tgt.label}` : ''}`;
+      const lab = (x: Target) => (x.label ? (/%|W$/.test(x.label) ? `@ ${x.label}` : x.label) : '');
+      mainName ||= second
+        ? `${reps}×(${fmtDur(on)} ${lab(tgt)} + ${fmtDur(d2!)} ${lab(t2!)})`.replace(/ \)/g, ')').replace(/  +/g, ' ')
+        : `${reps}×${fmtDur(on)}${tgt.label ? ` ${lab(tgt)}` : ''}`;
       lastWork = tgt;
       continue;
     }
