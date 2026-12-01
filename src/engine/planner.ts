@@ -88,6 +88,12 @@ export function parseCoachId(externalId: string | null | undefined): { templateI
   return m && WORKOUT_BY_ID[m[1]] ? { templateId: m[1], level: m[2] != null ? Number(m[2]) : null } : null;
 }
 
+/** A coach workout you replaced, kept on your calendar as a note ("Coach’s plan: … (you changed this day)"). */
+export function isReplacedCoachNote(e: CalendarEvent): boolean {
+  return e.category === 'NOTE' && (e.externalId ?? '').startsWith('tacoach-') && /^Coach’s plan: /.test(e.name);
+}
+export const coachWorkoutName = (n: string) => n.replace(/^Coach’s plan: /, '').replace(/ \(you changed this day\)$/, '');
+
 /** A calendar workout's description without the step list and fueling line (those are shown as the chart and table). */
 export function calendarPurpose(desc: string | null | undefined, hasSteps: boolean): string {
   if (!desc) return '';
@@ -112,10 +118,14 @@ export function effectiveDayConfig(date: ISODate, week: WeekConfig, events: Cale
   }
   if (goalDate === date) return { ...base, status: 'race', race: { name: 'Goal event', durationMin: 180, priority: 'A' } };
   // A ride already on the intervals.icu calendar (coach, TrainerRoad, …) — not one this app sent
-  const cal = evs.find((e) => e.category === 'WORKOUT' && (!e.type || CAL_TYPES.has(e.type)) && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`) && e.date === date);
+  // (a coach workout you'd replaced is kept on the calendar as a note — with no change of yours on the day
+  // any more, e.g. after "Coach's plan", it's the coach's workout again)
+  const cal = evs.find((e) => (e.category === 'WORKOUT' || isReplacedCoachNote(e)) && (!e.type || CAL_TYPES.has(e.type)) && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`) && e.date === date);
   if (cal && !user?.skipCalendar) {
     const coach = parseCoachId(cal.externalId);
-    return { ...base, status: 'scheduled', scheduled: { name: cal.name, durationMin: cal.plannedSec ? Math.round(cal.plannedSec / 60) : 60, tss: cal.plannedTss ?? null, description: cal.description ?? null, type: cal.type ?? null, templateId: coach?.templateId ?? null, level: coach?.level ?? null, externalId: cal.externalId ?? null, blocks: parseWorkoutDoc(cal.workoutDoc, null) } };
+    const calBlocks = parseWorkoutDoc(cal.workoutDoc, null);
+    const calSecs = cal.plannedSec ?? (calBlocks ? calBlocks.reduce((a, b) => a + b.reps * b.steps.reduce((x, st) => x + st.durationSec, 0), 0) : null);
+    return { ...base, status: 'scheduled', scheduled: { name: coachWorkoutName(cal.name), durationMin: calSecs ? Math.round(calSecs / 60) : 60, tss: cal.plannedTss ?? null, description: cal.description ?? null, type: cal.type ?? null, templateId: coach?.templateId ?? null, level: coach?.level ?? null, externalId: cal.externalId ?? null, blocks: calBlocks } };
   }
   if (evs.some((e) => ['SICK', 'INJURED', 'HOLIDAY'].includes(e.category))) return { ...base, status: 'off' };
   const camp = campDay?.(date);
