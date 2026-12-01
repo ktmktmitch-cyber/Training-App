@@ -1584,3 +1584,4 @@ button.tl-week:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .week-day-row.past { opacity: .55; }
 .week-day-name { display: flex; flex-direction: column; width: 64px; flex: none; }
 .week-variant { border-left: 3px solid var(--accent); padding-left: 10px; }
+.update-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 60; display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--card, #fff); border: 1px solid var(--line, rgba(127,127,127,.3)); box-shadow: 0 6px 24px rgba(0,0,0,.18); font-size: 14px; }

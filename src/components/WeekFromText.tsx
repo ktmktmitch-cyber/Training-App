@@ -114,7 +114,8 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
       d.variants.forEach((v, k) => jobs.push({ name: `${v.workout.name} (${v.names.join(', ')})`, w: v.workout, text: v.text, who: riders.filter((r) => variantRiders(d, k).includes(r.id) && sel.has(r.id)) }));
       for (const j of jobs) {
         if (!j.who.length) continue;
-        const t = customTemplate(toCustom(j.w, j.text));
+        // a version for named riders says so in its name, so it can't be mistaken for the main workout
+        const t = customTemplate({ ...toCustom(j.w, j.text), name: j.name });
         setBusy(`${DAY_NAMES[d.dow]}: ${j.name}`);
         const res = await sendToRiders(app.getConnection(), j.who, t, t.minMin, 0, date, mode, note);
         out.push({ day: `${DAY_NAMES[d.dow]} ${fmtLong(date)}`, name: j.name, res });
