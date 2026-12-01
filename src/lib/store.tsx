@@ -505,11 +505,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const test = useCallback(async () => testConnection(connection()), [connection]);
 
-  // Auto-sync once per session if connected and data is stale (> 3 h)
+  // Auto-sync when the app opens — and whenever you come back to it — if the data is over 3 h old, so
+  // the plan (and what's sent to intervals.icu) never works from a stale calendar
+  const lastSyncRef = useRef(stored.lastSync);
+  lastSyncRef.current = stored.lastSync;
+  const syncRef = useRef(sync);
+  syncRef.current = sync;
+  const canSyncRef = useRef(false);
+  canSyncRef.current = !!(settings.connection.apiKey || server?.serverIcuKey || account);
   useEffect(() => {
     if (settings.demo) return;
-    const age = stored.lastSync ? Date.now() - new Date(stored.lastSync).getTime() : Infinity;
-    if (age > 3 * 3600_000 && (settings.connection.apiKey || server?.serverIcuKey || account)) sync().catch(() => {});
+    const check = () => {
+      if (document.visibilityState === 'hidden') return;
+      const ls = lastSyncRef.current;
+      const age = ls ? Date.now() - new Date(ls).getTime() : Infinity;
+      if (age > 3 * 3600_000 && canSyncRef.current) syncRef.current().catch(() => {});
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server, settings.demo]);
 
@@ -970,6 +984,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return null;
     }
   }, [canPush, fresh, effProfile, stored.source, syncing, buildPush, plan]);
+  // A failed send retries by itself (30 s, 2 min, then every 5 min) and as soon as you're back online or
+  // return to the app — there's no "send" button to press.
+  const [retry, setRetry] = useState(0);
+  const failures = useRef(0);
+  useEffect(() => {
+    if (autoPush.state !== 'error') return;
+    const wait = [30_000, 120_000][failures.current - 1] ?? 300_000;
+    const t = setTimeout(() => setRetry((n) => n + 1), wait);
+    const again = () => document.visibilityState !== 'hidden' && setRetry((n) => n + 1);
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('online', again);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [autoPush.state, autoPush.at]);
   useEffect(() => {
     if (!pushSig || pushSig === load<string | null>(K.pushed, null)) return;
     const t = setTimeout(() => {
@@ -978,12 +1009,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       pushEvents(connection(), outgoing, stale)
         .then(() => {
           save(K.pushed, pushSig);
+          failures.current = 0;
           setAutoPush({ state: 'saved', at: Date.now(), error: null });
         })
-        .catch((e) => setAutoPush({ state: 'error', at: Date.now(), error: (e as Error).message }));
+        .catch((e) => {
+          failures.current++;
+          setAutoPush({ state: 'error', at: Date.now(), error: (e as Error).message });
+        });
     }, 3000);
     return () => clearTimeout(t);
-  }, [pushSig, K, connection]);
+  }, [pushSig, K, connection, retry]);
 
   const value: Ctx = {
     settings,
