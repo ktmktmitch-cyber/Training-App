@@ -306,7 +306,7 @@ export function normalizeEvent(e: RawEvent): CalendarEvent {
     plannedSec: e.moving_time ?? null,
     plannedTss: e.icu_training_load ?? null,
     description: e.description ?? null,
-    workoutDoc: e.category === 'WORKOUT' && e.workout_doc?.steps?.length ? e.workout_doc : undefined,
+    workoutDoc: (e.category === 'WORKOUT' || (e.category === 'NOTE' && (e.external_id ?? '').startsWith('tacoach-'))) && e.workout_doc?.steps?.length ? e.workout_doc : undefined,
     pairedActivityId: e.paired_activity_id != null ? String(e.paired_activity_id) : null,
   };
 }

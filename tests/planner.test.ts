@@ -152,3 +152,27 @@ describe('workouts on your calendar that the app doesn’t know (e.g. a coach-se
     expect(calendarPurpose('Ride easy with the group', false)).toBe('Ride easy with the group');
   });
 });
+
+import { isReplacedCoachNote } from '../src/engine/planner';
+describe('switching back to a coach workout you had replaced', () => {
+  const doc = { steps: [{ text: 'Warm-up', power: { start: 50, end: 72, units: '%ftp' }, warmup: true, duration: 600 }, { reps: 3, text: 'Intervals 3x', steps: [{ text: 'Work', power: { value: 100, units: '%ftp' }, duration: 240 }, { text: 'Recovery', power: { start: 50, end: 55, units: '%ftp' }, duration: 120 }] }, { text: 'Cool-down', power: { start: 45, end: 55, units: '%ftp' }, cooldown: true, duration: 600 }] };
+  // what intervals.icu holds after you replaced it: a note (no planned time), same coach id
+  const note = { id: 'n1', date: '2026-12-01', category: 'NOTE', type: null, name: 'Coach’s plan: 6×4 (you changed this day)', plannedSec: null, workoutDoc: doc, externalId: 'tacoach-2026-12-01-custom-abc-L0-xyz' } as any;
+  const week = { startDate: '2026-11-30', hours: 8, days: {} } as any;
+  it('with no change of yours on the day, it is the coach’s workout again (name, steps, length)', () => {
+    expect(isReplacedCoachNote(note)).toBe(true);
+    const c = edc('2026-12-01', week, [note], null);
+    expect(c.status).toBe('scheduled');
+    expect(c.scheduled?.name).toBe('6×4');
+    expect(c.scheduled?.durationMin).toBe(38);
+    expect(c.scheduled?.blocks?.length).toBe(3);
+  });
+  it('stays replaced while you have your own pick or chose the app’s recommendation', () => {
+    expect(edc('2026-12-01', { ...week, days: { '2026-12-01': { status: 'available', maxMinutes: null, skipCalendar: true } } }, [note], null).status).toBe('available');
+    expect(edc('2026-12-01', { ...week, days: { '2026-12-01': { status: 'pinned', maxMinutes: null, pinned: { workoutId: 'endurance', durationMin: 90 } } } }, [note], null).status).toBe('pinned');
+  });
+  it('ordinary notes are not workouts', () => {
+    expect(isReplacedCoachNote({ ...note, name: 'Dentist' })).toBe(false);
+    expect(isReplacedCoachNote({ ...note, externalId: 'x' })).toBe(false);
+  });
+});

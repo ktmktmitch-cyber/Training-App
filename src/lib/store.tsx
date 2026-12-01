@@ -19,7 +19,7 @@ import { computeProgression, type Feedback, type Progression } from '../engine/p
 import { trainingStatus, type TrainingStatus } from '../engine/status';
 import { buildMacroPlan, macroWeekFor, withAppRaces, withAwayWeeks } from '../engine/periodization';
 import { deviceName, flatten, mergeDocs, readDoc, restamp, syncRaces, trim, unflatten, writeDoc, type SyncState } from './cloudSync';
-import { planWeek } from '../engine/planner';
+import { coachWorkoutName, isReplacedCoachNote, planWeek } from '../engine/planner';
 import { applySecondSessions, applySports, bikeHoursFor } from '../engine/multisport';
 import { targetsLabel, type ExportTargets } from '../engine/targets';
 import { assessReadiness } from '../engine/readiness';
@@ -943,13 +943,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // A coach workout you replaced stays on your calendar as a note (not a second workout for your Garmin)
       const replaced = days
         .filter((d) => d.ride?.fixed !== 'calendar')
-        .flatMap((d) => events.filter((e) => e.date === d.date && e.category === 'WORKOUT' && (e.externalId ?? '').startsWith('tacoach-')));
+        .flatMap((d) => events.filter((e) => e.date === d.date && ((e.category === 'WORKOUT' && (e.externalId ?? '').startsWith('tacoach-')) || isReplacedCoachNote(e))));
+      // …and back to a real workout when it's the day's workout again (after "Coach's plan")
+      for (const d of days) {
+        if (d.ride?.fixed !== 'calendar') continue;
+        for (const e of events.filter((x) => x.date === d.date && isReplacedCoachNote(x)))
+          outgoing.push({
+            category: 'WORKOUT',
+            start_date_local: `${e.date}T00:00:00`,
+            type: e.type ?? 'Ride',
+            name: coachWorkoutName(e.name),
+            description: e.description ?? '',
+            moving_time: d.ride.durationMin * 60,
+            icu_training_load: d.ride.tss,
+            external_id: e.externalId as string,
+          });
+      }
       for (const e of replaced)
         outgoing.push({
           category: 'NOTE',
           start_date_local: `${e.date}T00:00:00`,
           type: e.type ?? 'Ride',
-          name: `Coach’s plan: ${e.name} (you changed this day)`,
+          name: `Coach’s plan: ${coachWorkoutName(e.name)} (you changed this day)`,
           description: e.description ?? '',
           moving_time: e.plannedSec ?? undefined,
           external_id: e.externalId as string,
