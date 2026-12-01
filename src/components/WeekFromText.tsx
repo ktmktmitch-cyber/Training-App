@@ -91,7 +91,7 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
         app.schedule(date, null);
         rests++;
       } else if (d.workout) {
-        const c = toCustom(d.workout, d.text);
+        const c = { ...toCustom(d.workout, d.text), ...(coach ? { coachPlan: true } : {}) };
         made.push(c);
         if (days[date]?.status === 'off') days[date] = { ...days[date], status: 'available' };
         app.schedule(date, { workoutId: c.id, durationMin: Math.round(blocksLoad(c.blocks).seconds / 60), level: 0 });

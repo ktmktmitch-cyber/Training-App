@@ -657,15 +657,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // The planning window: today through the end of next week (planned as two 7-day windows)
   const horizon = 7 + diffDays(addDays(mondayOf(startDate), 13), addDays(startDate, 6));
   const baseWeek = useMemo(() => buildWindow(weeks, startDate, Math.max(7, horizon), usual), [weeks, startDate, horizon, usual]);
+  // Workouts a coach planned as a week (shown as the coach's plan, not your own pick)
+  const coachPlanIds = useMemo(() => new Set((settings.customWorkouts ?? []).filter((c) => c.coachPlan).map((c) => c.id)), [settings.customWorkouts]);
+  // Weeks added before that was recorded: their one-off workouts were all saved together in one go
+  useEffect(() => {
+    const list = settings.customWorkouts ?? [];
+    const batch = new Map<number, number>();
+    for (const c of list) if (c.oneOff && !c.coachPlan) batch.set(c.updatedAt, (batch.get(c.updatedAt) ?? 0) + 1);
+    const ts = new Set([...batch].filter(([, n]) => n >= 2).map(([t]) => t));
+    if (ts.size) updateSettings((st) => ({ ...st, customWorkouts: (st.customWorkouts ?? []).map((c) => (c.oneOff && !c.coachPlan && ts.has(c.updatedAt) ? { ...c, coachPlan: true } : c)) }));
+  }, [settings.customWorkouts, updateSettings]);
   const week = useMemo<WeekConfig>(() => {
     const days = { ...baseWeek.days };
     for (const d of range(startDate, baseWeek.span ?? 7)) {
       const sc = scheduled[d];
       if (sc && (!days[d] || days[d].status === 'available'))
-        days[d] = { ...(days[d] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: sc.workoutId, durationMin: sc.durationMin, level: sc.level } };
+        days[d] = { ...(days[d] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: sc.workoutId, durationMin: sc.durationMin, level: sc.level, ...(coachPlanIds.has(sc.workoutId) ? { coachPlan: true } : {}) } };
     }
     return { ...baseWeek, days };
-  }, [baseWeek, scheduled, startDate]);
+  }, [baseWeek, scheduled, startDate, coachPlanIds]);
   /** Save day changes (from the week or a calendar week). Hours are saved only for a Monday-start calendar week. */
   const setWeek = useCallback((w: WeekConfig) => setWeeks((all) => writeWindow(all, w, usual, w.startDate === mondayOf(w.startDate))), [usual]);
   /** Back to your usual week for the calendar week starting `monday` (default: this week). */

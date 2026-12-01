@@ -388,7 +388,9 @@ export function planWeek(input: PlanInput): WeekPlan {
     } else if (c.status === 'pinned' && c.pinned && WORKOUT_BY_ID[c.pinned.workoutId]) {
       const t = getTemplate(c.pinned.workoutId);
       const lvl = c.pinned.level ?? levelFor(t, ctx, c.pinned.durationMin);
-      const why = c.pinned.fromCoach
+      const why = c.pinned.coachPlan
+        ? ['From your coach — part of the week your coach planned. Targets use your own FTP and zones; the rest of the week is planned around it.']
+        : c.pinned.fromCoach
         ? [`From your coach — you moved it here from ${dowLong(c.pinned.movedFrom ?? d)}. Targets use your own FTP and zones; the rest of the week is planned around it.`]
         : c.pinned.movedFrom
           ? [`Moved here from ${dowLong(c.pinned.movedFrom)} — the rest of the week is planned around it.`]

@@ -14,6 +14,8 @@ export interface CustomWorkout {
   updatedAt: number;
   /** made for one go (e.g. from a description): usable on a day or sent to teammates, but not listed in your library */
   oneOff?: boolean;
+  /** made by a coach as part of a planned week (shown as the coach's plan, not your own pick) */
+  coachPlan?: boolean;
 }
 
 export const CUSTOM_PREFIX = 'custom-';
