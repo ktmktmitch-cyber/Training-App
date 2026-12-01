@@ -173,6 +173,10 @@ export interface GoalSettings {
   planStart: ISODate | null; // null = from this week
   useCalendarRaces: boolean; // read RACE_A/B/C from intervals.icu
   restWeeks?: ISODate[]; // Mondays of weeks you chose to make rest weeks
+  /** Mondays of planned recovery weeks you chose to train through (the recovery moves a week later) */
+  skipRestWeeks?: ISODate[];
+  /** Mondays of past weeks that looked like rest weeks but you don't want counted as one */
+  ignoreDetectedRest?: ISODate[];
   awayWeeks?: ISODate[]; // Mondays of weeks you can't train at all (travel, vacation)
   offRanges?: { id: string; start: ISODate; end: ISODate; note?: string }[]; // exact days off (e.g. back mid-week)
   races?: PlannedRace[]; // races you added in the app
@@ -404,6 +408,10 @@ export interface MacroWeek {
   races: CalendarEvent[];
   estTssPerHour: number;
   userRest?: boolean; // a rest week you chose (vs one the plan scheduled)
+  /** a past loading week your training made a rest week (counted as one, so the loading cycle restarted) */
+  detectedRest?: { tss: number; usual: number; hard: number };
+  /** a planned recovery week you chose to train through */
+  skippedRest?: boolean;
   userAway?: boolean; // a week you can't train at all
   /** a training camp falls in this week: its name, camp days this week and total camp riding (min) */
   camp?: { name: string; days: number; minutes: number };

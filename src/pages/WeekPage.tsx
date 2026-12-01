@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { addDays, diffDays, dowLong, dowShort, fmtMinutes, fmtShort, mondayOf, range } from '../engine/dates';
 import { workoutDescription } from '../engine/icuExport';
-import { canChooseRest, PHASE_LABELS } from '../engine/periodization';
+import { canChooseRest, canSkipRest, PHASE_LABELS } from '../engine/periodization';
 import type { DayConfig } from '../engine/types';
 import { DayCard } from '../components/DayCard';
 import { PastDay } from '../components/PastDay';
@@ -11,7 +11,7 @@ import { ReadinessCard } from '../components/ReadinessCard';
 import { useToast } from '../components/ui';
 import { WeekSetup } from '../components/WeekSetup';
 import { DataGapNotes } from '../components/EmptyStates';
-import { toggleRestWeek } from '../lib/restWeeks';
+import { toggleIgnoreDetectedRest, toggleRestWeek, toggleSkipRest } from '../lib/restWeeks';
 import { useApp } from '../lib/store';
 
 export function WeekPage() {
@@ -145,26 +145,73 @@ export function WeekPage() {
               {mw.postCamp && <span className="chip">Recovery after {mw.postCamp}</span>}
               {mw.weekType !== 'load' && !mw.postCamp && <span className="chip">{mw.weekType === 'hit_block' ? 'HIT block' : `${mw.weekType} week`}</span>}
               <span>{mw.focus}</span>
-              <label className={`switch ${canChooseRest(mw) ? '' : 'disabled'}`} title={canChooseRest(mw) ? 'Easy riding only, ~40% less volume; the loading cycle restarts after it' : mw.weekType === 'recovery' ? 'The plan already has this as a recovery week' : 'Taper and race weeks can’t be rest weeks'}>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={mw.weekType === 'recovery' || !!mw.userRest}
-                  disabled={!canChooseRest(mw)}
-                  onChange={() => {
-                    toggleRestWeek(app, mw.start);
-                    showToast(mw.userRest ? 'Back to the normal plan for this week.' : 'Rest week on — easy riding only. Your next recovery week moves later.');
-                  }}
-                  aria-label="Rest week"
-                />
-                <span className="switch-track" aria-hidden />
-                Rest week{mw.weekType === 'recovery' && !mw.userRest ? ' (planned)' : ''}
-              </label>
+              {(() => {
+                const skip = canSkipRest(mw);
+                const can = canChooseRest(mw) || skip || !!mw.skippedRest;
+                return (
+                  <label
+                    className={`switch ${can ? '' : 'disabled'}`}
+                    title={
+                      skip
+                        ? 'Planned recovery week — switch off to train through it (the recovery moves to next week)'
+                        : mw.skippedRest
+                          ? 'You’re training through this planned recovery week — switch on to rest after all'
+                          : canChooseRest(mw)
+                            ? 'Easy riding only, ~40% less volume; the loading cycle restarts after it'
+                            : 'Taper and race weeks can’t be rest weeks'
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={mw.weekType === 'recovery' || !!mw.userRest}
+                      disabled={!can}
+                      onChange={() => {
+                        if (skip || mw.skippedRest) {
+                          toggleSkipRest(app, mw.start);
+                          showToast(skip ? 'Training through this recovery week — it moves to next week.' : 'Recovery week back on — easy riding this week.');
+                        } else {
+                          toggleRestWeek(app, mw.start);
+                          showToast(mw.userRest ? 'Back to the normal plan for this week.' : 'Rest week on — easy riding only. Your next recovery week moves later.');
+                        }
+                      }}
+                      aria-label="Rest week"
+                    />
+                    <span className="switch-track" aria-hidden />
+                    Rest week{skip ? ' (planned)' : mw.skippedRest ? ' (planned — skipped)' : ''}
+                  </label>
+                );
+              })()}
             </div>
           )}
         </div>
       </div>
 
+      {(() => {
+        // Last week (or the one before) was a rest week in practice: say so, and let you not count it
+        const recent = app.macro.weeks.filter((w) => w.start < monday && w.start >= addDays(monday, -14));
+        const det = [...recent].reverse().find((w) => w.detectedRest);
+        const ignored = (app.settings.goal.ignoreDetectedRest ?? []).find((d) => d < monday && d >= addDays(monday, -14));
+        if (det?.detectedRest)
+          return (
+            <div className="callout detected-rest" role="status">
+              <b>{det.start === addDays(monday, -7) ? 'Last week' : `The week of ${fmtShort(det.start)}`} was a rest week in practice</b> — {det.detectedRest.tss} TSS vs ~{det.detectedRest.usual} in a usual week{det.detectedRest.hard ? '' : ', no hard sessions'}. It counts as a recovery week, so you keep building now and your next planned recovery week moves later.{' '}
+              <button className="btn sm ghost" onClick={() => toggleIgnoreDetectedRest(app, det.start)}>
+                Don’t count it
+              </button>
+            </div>
+          );
+        if (ignored)
+          return (
+            <div className="callout muted small">
+              The week of {fmtShort(ignored)} looked like a rest week, but you chose not to count it.{' '}
+              <button className="btn sm ghost" onClick={() => toggleIgnoreDetectedRest(app, ignored)}>
+                Count it
+              </button>
+            </div>
+          );
+        return null;
+      })()}
       {app.data.info && <div className="callout">{app.data.info}</div>}
       <DataGapNotes only={['hrv', 'rhr', 'sleep', 'stravaHidden']} />
 

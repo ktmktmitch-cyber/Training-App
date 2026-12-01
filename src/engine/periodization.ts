@@ -16,6 +16,8 @@ import type {
 } from './types';
 import type { TrainingCamp } from './types';
 import { campMinutes, campSession } from './camps';
+import { isHardSession } from './trends';
+import type { Activity } from './types';
 import { eventProfile } from './goals';
 
 export const EVENT_LABELS: Record<EventType, string> = {
@@ -307,7 +309,36 @@ export function resolveGoalDate(goal: GoalSettings, events: CalendarEvent[], asO
   return { date: null, name: goal.eventName || 'General fitness' };
 }
 
-export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate): MacroPlan {
+export interface DetectedRest {
+  start: ISODate;
+  tss: number;
+  usual: number;
+  hard: number;
+}
+
+/**
+ * Past weeks that were rest weeks in practice: total load under 60 % of the previous three weeks'
+ * average, or under 75 % with no hard sessions (an easy week at near-normal volume still lets you
+ * absorb a block — intensity is what drives most of the fatigue). Only recent weeks (default 6).
+ */
+export function detectRestWeeks(activities: Activity[], asOf: ISODate, lookback = 6): DetectedRest[] {
+  const cur = mondayOf(asOf);
+  const week = (m: ISODate) => {
+    const acts = activities.filter((a) => a.date >= m && a.date <= addDays(m, 6));
+    return { tss: acts.reduce((s, a) => s + (a.tss ?? 0), 0), hard: acts.filter(isHardSession).length };
+  };
+  const out: DetectedRest[] = [];
+  for (let k = 1; k <= lookback; k++) {
+    const m = addDays(cur, -7 * k);
+    const w = week(m);
+    const usual = (week(addDays(m, -7)).tss + week(addDays(m, -14)).tss + week(addDays(m, -21)).tss) / 3;
+    if (usual < 150) continue; // too little history (or training) to tell
+    if (w.tss <= 0.6 * usual || (w.tss <= 0.75 * usual && w.hard === 0)) out.push({ start: m, tss: Math.round(w.tss), usual: Math.round(usual), hard: w.hard });
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate, activities?: Activity[]): MacroPlan {
   const { date: goalDate, name } = resolveGoalDate(goal, events, asOf);
   const cycleLen = cycleLength(goal.loadPattern);
   const currentMonday = mondayOf(addDays(asOf, 1));
@@ -423,7 +454,21 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
   });
 
   const away = [...(goal.awayWeeks ?? []), ...awayWeeksFromRanges(goal.offRanges)];
-  applyRestWeeks(weeks, [...(goal.restWeeks ?? []), ...away], cycleLen, segs[0]?.phase ?? null, away);
+  // Past loading weeks that were rest weeks in practice count as rest weeks (the loading cycle restarts
+  // from them, so an unplanned easy week isn't followed by another planned one soon after)
+  const mine = new Set([...(goal.restWeeks ?? []), ...away].map(mondayOf));
+  const ignored = new Set(goal.ignoreDetectedRest ?? []);
+  const detected = (activities ? detectRestWeeks(activities, asOf) : []).filter((d) => {
+    const w = weeks.find((x) => x.start === d.start);
+    return w && !ignored.has(d.start) && !mine.has(d.start) && w.weekType === 'load' && !w.camp && RESTABLE.includes(w.phase);
+  });
+  applyRestWeeks(weeks, [...(goal.restWeeks ?? []), ...away, ...detected.map((d) => d.start)], cycleLen, segs[0]?.phase ?? null, away);
+  for (const d of detected) {
+    const i = weeks.findIndex((w) => w.start === d.start);
+    if (i >= 0)
+      weeks[i] = { ...weeks[i], userRest: undefined, detectedRest: { tss: d.tss, usual: d.usual, hard: d.hard }, focus: `Was a rest week in practice (${d.tss} TSS vs ~${d.usual} usual${d.hard ? '' : ', no hard sessions'}) — counted as one, so the loading cycle restarted from it` };
+  }
+  applySkipRest(weeks, new Set(goal.skipRestWeeks ?? []), cycleLen, segs[0]?.phase ?? null);
   applyCamps(weeks, goal.camps ?? [], goal.typicalWeeklyHours || 8, cycleLen, segs[0]?.phase ?? null);
   for (const c of (goal.camps ?? []).filter((x) => diffDays(x.end, asOf) >= 0))
     summary.push(`${c.name} (${c.start} → ${c.end}): camp weeks are big Zone 2 loading weeks; a planned recovery week just before is moved, and the week after is a recovery week so the gains land — the loading cycle restarts from there.`);
@@ -482,6 +527,42 @@ export function applyCamps(weeks: MacroWeek[], camps: TrainingCamp[], typicalHou
     if (weeks[pi].weekType === 'recovery')
       weeks[pi] = { ...weeks[pi], userRest: undefined, postCamp: c.name, focus: `Recovery after ${c.name} — easy riding while the camp’s fitness gains land; normal training resumes after` };
   }
+}
+
+/**
+ * Planned recovery weeks you chose to train through: that week becomes a loading week and the recovery
+ * moves to the week after (unless you skip that one too), then the loading cycle carries on from there.
+ */
+export function applySkipRest(weeks: MacroWeek[], skip: Set<ISODate>, cycleLen: number, firstPhase: Phase | null): void {
+  if (!skip.size) return;
+  for (let i = 0; i < weeks.length; i++) {
+    const w = weeks[i];
+    if (!skip.has(w.start) || !canSkipRest(w)) continue;
+    let run = 0;
+    for (let j = i - 1; j >= 0 && weeks[j].weekType === 'load'; j--) run++;
+    const arr = VOLUME[w.phase] ?? [0.9];
+    const long = run + 1 >= cycleLen;
+    weeks[i] = {
+      ...w,
+      weekType: 'load',
+      loadStep: run + 1,
+      volumeFactor: arr[Math.min(arr.length - 1, run)],
+      estTssPerHour: TSS_PER_HOUR[w.phase],
+      strengthPhase: strengthPhaseFor(w.phase, 'load', w.weekInPhase, w.phaseWeeks, w.phase === firstPhase),
+      skippedRest: true,
+      focus: `${FOCUS[w.phase]} (you’re training through the planned recovery week${long ? ` — that’s ${run + 1} loading weeks in a row, so keep an eye on fatigue` : ''})`,
+    };
+    const n = weeks[i + 1];
+    if (n && n.weekType === 'load' && !n.camp && !skip.has(n.start) && RESTABLE.includes(n.phase) && !n.races.some((r) => r.category === 'RACE_A')) {
+      applyRestWeeks(weeks, [n.start], cycleLen, firstPhase);
+      weeks[i + 1] = { ...weeks[i + 1], userRest: undefined, focus: 'Recovery week (moved from last week, which you trained through) — ~40% less volume, light intensity' };
+    }
+  }
+}
+
+/** A recovery week the plan scheduled that you can choose to train through. */
+export function canSkipRest(w: MacroWeek): boolean {
+  return w.weekType === 'recovery' && !w.userRest && !w.userAway && !w.postCamp && !w.detectedRest && RESTABLE.includes(w.phase);
 }
 
 /** Phases where a chosen rest week is allowed (not peak/taper/race weeks). */

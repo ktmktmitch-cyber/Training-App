@@ -11,13 +11,16 @@
 import { addDays, diffDays } from './dates';
 import { clamp, mean, round, sd } from './stats';
 import { TAG_BY_KEY, type MorningEffect } from './journal';
-import type { CheckIn, ISODate, PeriodizationModel, Readiness, ReadinessFlag, Wellness } from './types';
+import { recentLoad } from './recentLoad';
+import type { Activity, CheckIn, ISODate, PeriodizationModel, Readiness, ReadinessFlag, Wellness } from './types';
 
 interface Opts {
   checkIn?: CheckIn | null;
   model?: PeriodizationModel;
   /** Journal effects keyed by morning date (see journal.ts) */
   effects?: Record<ISODate, MorningEffect>;
+  /** your recent activities: the last 48 h of hard sessions and lifts lower readiness */
+  activities?: Activity[];
 }
 
 function inWindow(w: Wellness, from: ISODate, to: ISODate) {
@@ -323,6 +326,21 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
     if (v != null && v >= 3) {
       score -= v >= 4 ? 12 : 6;
       flags.push({ id: `subj-${k}`, level: 'warn', title: `${label} reported ${v >= 4 ? 'very high' : 'high'}`, detail: `From today's intervals.icu wellness entry.` });
+    }
+  }
+
+  // ---------- Recent load (last 48 h) ----------
+  // HRV/RHR can lag a hard day and barely register a lift: count what you actually did.
+  if (opts.activities?.length) {
+    const rl = recentLoad(opts.activities, asOf, ctl);
+    if (rl.points > 0) {
+      score -= rl.points;
+      flags.push({
+        id: 'recent-load',
+        level: rl.points >= 8 ? 'warn' : 'info',
+        title: rl.points >= 8 ? 'Recovering from recent training' : 'Some recent load',
+        detail: `${rl.reasons.join('. ')}. Muscles and glycogen need ~24-48 h after hard or heavy work, so readiness is ${rl.points} lower.`,
+      });
     }
   }
 
