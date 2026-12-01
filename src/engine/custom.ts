@@ -16,6 +16,10 @@ export interface CustomWorkout {
   oneOff?: boolean;
   /** made by a coach as part of a planned week (shown as the coach's plan, not your own pick) */
   coachPlan?: boolean;
+  /** the builder's nested layout (repeat groups), so it reopens the way it was built; blocks are its flattened form */
+  tree?: import('./builderTree').Unit[];
+  /** you changed it in the builder: never rebuilt from its description */
+  edited?: boolean;
   /** built from its description by this parser version (rebuilt when the parser improves) */
   parsedWith?: number;
 }

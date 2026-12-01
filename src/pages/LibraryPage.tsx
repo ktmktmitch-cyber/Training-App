@@ -185,7 +185,7 @@ export function LibraryPage() {
                   {d && d.assumed.length > 0 && <span className="tiny ink2"><b>Assumed:</b> {d.assumed.join(' · ')}</span>}
                   {d && d.skipped.length > 0 && <span className="tiny warn-text"><b>Didn’t understand:</b> {d.skipped.map((x) => `“${x}”`).join(', ')}</span>}
                   <div className="row" style={{ gap: 6 }}>
-                    <button className="btn sm" onClick={() => setBuilding(one)}>Edit steps</button>
+                    <button className="btn sm primary" onClick={() => setBuilding(one)}>Edit it step by step</button>
                     <button
                       className="btn sm ghost"
                       onClick={() => {
@@ -207,7 +207,7 @@ export function LibraryPage() {
                 setArmed(null);
               }}
               onSettings={setArmed}
-              onEdit={sel.startsWith(CUSTOM_PREFIX) && !allCustoms?.find((c) => c.id === sel)?.oneOff ? () => setBuilding((customs ?? []).find((c) => c.id === sel) ?? null) : undefined}
+              onEdit={sel.startsWith(CUSTOM_PREFIX) ? () => setBuilding((allCustoms ?? []).find((c) => c.id === sel) ?? null) : undefined}
             />
             </>
           )

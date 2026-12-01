@@ -663,15 +663,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Workouts saved from a description by an older parser are rebuilt from their text (one-offs only — ones
   // you saved to your library may have been edited by hand)
   useEffect(() => {
-    const old = (settings.customWorkouts ?? []).filter((c) => c.oneOff && c.notes && (c.parsedWith ?? 0) < DESCRIBE_VERSION);
+    const old = (settings.customWorkouts ?? []).filter((c) => c.oneOff && !c.edited && c.notes && (c.parsedWith ?? 0) < DESCRIBE_VERSION);
     if (!old.length) return;
     updateSettings((st) => ({
       ...st,
       customWorkouts: (st.customWorkouts ?? []).map((c) => {
-        if (!c.oneOff || !c.notes || (c.parsedWith ?? 0) >= DESCRIBE_VERSION) return c;
+        if (!c.oneOff || c.edited || !c.notes || (c.parsedWith ?? 0) >= DESCRIBE_VERSION) return c;
         const d = describeWorkout(c.notes, ftp);
         // (a week's workouts keep the title the coach wrote; others take the rebuilt name)
-        return d.blocks.length ? { ...c, blocks: d.blocks, name: c.coachPlan ? c.name : d.name, parsedWith: DESCRIBE_VERSION } : { ...c, parsedWith: DESCRIBE_VERSION };
+        return d.blocks.length ? { ...c, blocks: d.blocks, name: c.coachPlan ? c.name : d.name, tree: undefined, parsedWith: DESCRIBE_VERSION } : { ...c, parsedWith: DESCRIBE_VERSION };
       }),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
