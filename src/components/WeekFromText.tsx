@@ -125,6 +125,27 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
     if (out.some((o) => o.res.some((x) => x.ok && x.rider.id === app.data.profile?.id))) app.sync().catch(() => {});
   };
 
+  const addRow = (
+    <>
+      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <button className={`btn ${coach ? '' : 'primary'}`} disabled={!usable.some((d) => d.workout || d.rest)} onClick={addToPlan}>
+          {coach ? 'Add it to my own plan only' : 'Add the week to my plan'}
+        </button>
+        <span className="tiny muted">
+          {coach
+            ? 'Puts the week on your own plan — it doesn’t send anything to the team. If you ticked yourself above, you already get it as your coach’s plan.'
+            : 'Each workout goes on its day (and to intervals.icu / Garmin); rest days become days off. Nothing is added to your library.'}
+        </span>
+      </div>
+      {toast && (
+        <p className="small good-text" role="status">
+          ✓ {toast}
+          {coach && !results ? ' Nothing has been sent to the team yet — use “Send the week” above.' : ''}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <div className="card stack-lg hero week-from-text" aria-label="Week from your description">
       <div className="row" style={{ alignItems: 'center' }}>
@@ -191,22 +212,12 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
         })}
       </div>
 
-      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-        <button className="btn primary" disabled={!usable.some((d) => d.workout || d.rest)} onClick={addToPlan}>
-          Add the week to my plan
-        </button>
-        <span className="tiny muted">Each workout goes on its day (and to intervals.icu / Garmin); rest days become days off. Nothing is added to your library.</span>
-      </div>
-      {toast && (
-        <p className="small good-text" role="status">
-          ✓ {toast}
-        </p>
-      )}
+      {!coach && addRow}
 
       {coach && (
         <details className="more team-send" open>
           <summary>
-            <b>Coach: send the week to riders</b> <span className="tiny muted">— each day’s workout on its day, scaled to each rider</span>
+            <b>Send the week to the team</b> <span className="tiny muted">— each day’s workout on its day, scaled to each rider. Tick yourself to get it too.</span>
           </summary>
           <div className="stack" style={{ marginTop: 10 }}>
             <div className="rider-checklist" role="group" aria-label="Riders">
@@ -267,6 +278,7 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
           </div>
         </details>
       )}
+      {coach && addRow}
     </div>
   );
 }
