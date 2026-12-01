@@ -159,3 +159,17 @@ describe('pasted text without line breaks', () => {
     expect(d.blocks[1].steps[0]).toMatchObject({ durationSec: 1200, low: 95, high: 118 });
   });
 });
+
+describe('text pasted from a phone notes app (U+2028 line separators)', () => {
+  // the exact text from the sent event, with its invisible line separators
+  const surge = "3x12\t\n15 mins warm up \n3x\t4:30 z2-3\u2028\t:30 z6\u20285 mins reco\u20283x\t4:30 z2-3\u2028\t:30 z6\u20285 mins reco\u20283x\t4:30 z2-3\u2028\t:30 z6\u202810 mins cool down";
+  it('the :30 Z6 line belongs to the 3x 4:30 line before it', () => {
+    const d = describeWorkout(surge, 290);
+    expect(flat(d)).toEqual(['900@50', ...Array(3).fill(['270@62', '30@122']).flat(), '300@50', ...Array(3).fill(['270@62', '30@122']).flat(), '300@50', ...Array(3).fill(['270@62', '30@122']).flat(), '600@45']);
+    expect(d.assumed).toEqual([]);
+  });
+  it('a rest line after a repeat is its recovery (6x4 written line by line with separators)', () => {
+    const d = describeWorkout('6x4\u202810 mins warm up\u20283x 4 mins z4-5 (100%)\u20282 mins rest\u20286 mins recovery\u20283x 4 mins z4-5 (100%)\u20282 mins rest\u202810 mins cool down', 290);
+    expect(flat(d)).toEqual(['600@50', '240@100', '120@50', '240@100', '120@50', '240@100', '360@45', '240@100', '120@50', '240@100', '120@50', '240@100', '600@45']);
+  });
+});

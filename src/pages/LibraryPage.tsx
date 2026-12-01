@@ -16,7 +16,7 @@ import { CATEGORY_LABEL, IntensityChip, Seg, useToast, NumberInput } from '../co
 import { useApp } from '../lib/store';
 import { WorkoutBuilder } from '../components/WorkoutBuilder';
 import { CUSTOM_PREFIX, newCustomId, type CustomWorkout } from '../engine/custom';
-import { describeWorkout, type Described } from '../engine/describe';
+import { DESCRIBE_VERSION, describeWorkout, type Described } from '../engine/describe';
 import { looksLikeWeek } from '../engine/describeWeek';
 import { WeekFromText } from '../components/WeekFromText';
 
@@ -54,7 +54,7 @@ export function LibraryPage() {
     const d = describeWorkout(desc, app.ftp);
     setDescResult(d);
     if (!d.blocks.length) return;
-    const w: CustomWorkout = { id: newCustomId(), name: d.name, sport: d.sport, blocks: d.blocks, notes: desc.trim(), updatedAt: Date.now(), oneOff: true };
+    const w: CustomWorkout = { id: newCustomId(), name: d.name, sport: d.sport, blocks: d.blocks, notes: desc.trim(), updatedAt: Date.now(), oneOff: true, parsedWith: DESCRIBE_VERSION };
     app.updateSettings((s) => ({ ...s, customWorkouts: [...(s.customWorkouts ?? []), w] }));
     setSport(d.sport);
     setBuilding(null);

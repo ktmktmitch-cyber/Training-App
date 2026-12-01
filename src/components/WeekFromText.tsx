@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { customTemplate, newCustomId, type CustomWorkout } from '../engine/custom';
 import { addDays, fmtLong, fmtMinutes, mondayOf } from '../engine/dates';
-import type { Described } from '../engine/describe';
+import { DESCRIBE_VERSION, type Described } from '../engine/describe';
 import { DAY_NAMES, describeWeek, type WeekDay } from '../engine/describeWeek';
 import type { ExportMode } from '../engine/targets';
 import type { TeamRider } from '../engine/team';
@@ -13,7 +13,7 @@ import { useTeam } from '../lib/team';
 import { Skyline } from './charts';
 import { Seg } from './ui';
 
-const toCustom = (d: Described, notes: string): CustomWorkout => ({ id: newCustomId(), name: d.name, sport: d.sport, blocks: d.blocks, notes: notes.trim(), updatedAt: Date.now(), oneOff: true });
+const toCustom = (d: Described, notes: string): CustomWorkout => ({ id: newCustomId(), name: d.name, sport: d.sport, blocks: d.blocks, notes: notes.trim(), updatedAt: Date.now(), oneOff: true, parsedWith: DESCRIBE_VERSION });
 
 /** Match written names ("Kyle", "Tin") to team riders by first name or full name. */
 export function matchRiders(names: string[], riders: TeamRider[]): { ids: string[]; unmatched: string[] } {
@@ -117,7 +117,7 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
         // a version for named riders says so in its name, so it can't be mistaken for the main workout
         const t = customTemplate({ ...toCustom(j.w, j.text), name: j.name });
         setBusy(`${DAY_NAMES[d.dow]}: ${j.name}`);
-        const res = await sendToRiders(app.getConnection(), j.who, t, t.minMin, 0, date, mode, note);
+        const res = await sendToRiders(app.getConnection(), j.who, t, t.minMin, 0, date, mode, note, undefined, true);
         out.push({ day: `${DAY_NAMES[d.dow]} ${fmtLong(date)}`, name: j.name, res });
       }
     }

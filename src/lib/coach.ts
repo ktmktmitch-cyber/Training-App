@@ -40,6 +40,8 @@ export async function sendToRiders(
   mode: ExportMode,
   note: string,
   onProgress?: (done: number) => void,
+  /** a resend of a planned week: replaces the coach workout already on that day (no second copy) */
+  replaceDay = false,
 ): Promise<SendResult[]> {
   const out: SendResult[] = [];
   const queue = [...riders];
@@ -48,7 +50,9 @@ export async function sendToRiders(
     while (queue.length) {
       const r = queue.shift()!;
       try {
-        const profile: AthleteProfile | null = (await fetchRiderCalendar(conn, r.id, date, date)).profile;
+        const cal = await fetchRiderCalendar(conn, r.id, date, date);
+        const profile: AthleteProfile | null = cal.profile;
+        const earlier = replaceDay ? cal.events.filter((e) => e.date === date && (e.externalId ?? '').startsWith(`${COACH_PREFIX}-`)).map((e) => e.externalId!) : [];
         const ftp = Math.round(profile?.ftp ?? profile?.eftp ?? r.eftp_watts ?? 0);
         const lthr = (t.sport === 'run' ? profile?.runLthr : null) ?? profile?.lthr ?? null;
         if ((t.sport ?? 'ride') === 'ride' && mode === 'power' && !ftp) throw new Error(`no FTP for ${r.rider} — set one in intervals.icu`);
@@ -72,7 +76,7 @@ export async function sendToRiders(
             },
           ],
           // the coach's ride replaces the rider's own app ride that day (no second ride on their Garmin)
-          (t.sport ?? 'ride') === 'ride' ? [`trainingapp-${date}-ride`] : [],
+          [...((t.sport ?? 'ride') === 'ride' ? [`trainingapp-${date}-ride`] : []), ...earlier],
         );
         out.push({ rider: r, ok: true, detail: `targets follow their ${(t.sport ?? 'ride') === 'ride' ? (mode === 'hr' ? `LTHR (${lthr} bpm now)` : `FTP (${ftp} W now)`) : mode === 'hr' ? `LTHR (${lthr} bpm now)` : 'threshold pace'}` });
       } catch (e) {

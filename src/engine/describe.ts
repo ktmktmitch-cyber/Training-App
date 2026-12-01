@@ -7,6 +7,9 @@ import type { Sport } from './runswim';
 import type { Block, Step } from './types';
 import { blocksLoad, totalSeconds } from './workouts';
 
+/** Bumped when the parser improves: workouts saved from a description are rebuilt from their text. */
+export const DESCRIBE_VERSION = 3;
+
 export interface Described {
   name: string;
   sport: Sport;
@@ -117,6 +120,14 @@ function parts(text: string): string[] {
     .flatMap((p) => p.split(/\u2028|\u2029/))
     .flatMap((p) => p.split(/\b(?:then|followed by|and then|after that)\b/))
     .flatMap(splitRunOn)
+    // a line that's the second step of the repeat on the line before ("3x 4:30 z2-3" ⏎ ":30 z6", or ⏎ "2 min rest")
+    // belongs to that repeat, however the lines were broken (new lines, tabs, phone line separators)
+    .reduce<string[]>((acc, p) => {
+      const prev = acc[acc.length - 1];
+      if (prev !== undefined && joinsRepeat(prev.trim(), p.trim())) acc[acc.length - 1] = `${prev.trim()} ${p.trim()}`;
+      else acc.push(p);
+      return acc;
+    }, [])
     .flatMap((p) => {
       // "90 min zone 2 with 6x10s sprints" / "45 min easy with 6 strides": a steady block with efforts inside it
       const w = p.match(/^(.*?)\b(?:with|incl(?:uding)?|w\/)\b(.*)$/);
