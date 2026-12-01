@@ -175,7 +175,13 @@ export function DayCard(props: {
   // what "↺ Recommended" goes back to
   const recName = day.recommended ? `${day.recommended.name} · ${fmtMinutes(day.recommended.durationMin)}` : day.recommended === null ? 'Rest' : null;
   // the coach's workout as an alternative — not when it's what you're already doing
-  const coachEv = isCoachsPick ? undefined : coachEv0;
+  // already doing your coach's workout (by name): no "back to coach" button
+  const onCoachsWorkout = !!r && !!coachEv0 && r.name === cleanCoachName(coachEv0.name);
+  const coachEv = isCoachsPick || onCoachsWorkout ? undefined : coachEv0;
+  // "↺ Recommended" only when it leads somewhere new: not what you're already doing, and not the same as the coach's workout
+  const recSameAsNow = !!r && !!day.recommended && day.recommended.name === r.name && day.recommended.templateId === r.templateId;
+  const recSameAsCoach = !!day.recommended && !!coachEv0 && day.recommended.name === cleanCoachName(coachEv0.name);
+  const showRec = !recSameAsNow && !recSameAsCoach;
   const coachTpl = coachEv ? parseCoachId(coachEv.externalId) : null;
   const [moveTo, setMoveTo] = useState<ISODate>('');
   const title = r ? r.name : extras[0] ? extras[0].name : off ? 'Unavailable' : 'Rest day';
@@ -267,7 +273,7 @@ export function DayCard(props: {
               )}
             </div>
           )}
-          {hasRec && (
+          {hasRec && !recSameAsCoach && (
             <div className="callout row" style={{ alignItems: 'center' }}>
               <span className="small">
                 <b>Plan’s recommendation</b> for this day: {rec ? `${rec.name} · ${fmtMinutes(rec.durationMin)} · ${rec.tss} TSS` : 'rest'}
@@ -369,7 +375,7 @@ export function DayCard(props: {
           <div className="divider" />
           {(r || customized || coachEv) && (() => {
             const alts = r ? workoutAlternatives(r, props.progression, profile?.weightKg ?? null) : [];
-            const coachBtns = (coachEv && props.onBackToCoach && !props.movedTo) || ((fromCoach || hasRec || coachEv) && props.onUseRecommended);
+            const coachBtns = (coachEv && props.onBackToCoach && !props.movedTo) || (showRec && (fromCoach || hasRec || coachEv) && props.onUseRecommended);
             return alts.length || customized || coachBtns ? (
               <div className="stack">
                 <h3>Swap</h3>
@@ -381,14 +387,14 @@ export function DayCard(props: {
                       <span className="muted">What your coach scheduled for this day</span>
                     </button>
                   )}
-                  {(fromCoach || hasRec || (coachEv && !props.movedTo)) && props.onUseRecommended && (
+                  {showRec && (fromCoach || hasRec || (coachEv && !props.movedTo)) && props.onUseRecommended && (
                     <button className="alt alt-reset" onClick={props.onUseRecommended}>
                       <b>↺ Recommended</b>
                       <span>{recName ?? 'The app’s pick for this day'}</span>
                       <span className="muted">{fromCoach || coachEv ? 'The app’s pick, not your coach’s' : 'Instead of the workout on your calendar'}</span>
                     </button>
                   )}
-                  {customized && !(coachEv && props.onBackToCoach) && !((fromCoach || coachEv) && props.onUseRecommended) && (
+                  {showRec && customized && !(coachEv && props.onBackToCoach) && !((fromCoach || coachEv) && props.onUseRecommended) && (
                     <button className="alt alt-reset" onClick={props.onReset}>
                       <b>↺ Recommended</b>
                       <span>{recName ?? 'Back to the plan’s pick'}</span>
