@@ -46,6 +46,28 @@ export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   not_recommended: 'Not recommended',
 };
 
+/** What each rating means, in plain words. */
+export const DIFFICULTY_DESC: Record<Difficulty, string> = {
+  recovery: 'Well below your current level — easy for you; good for a lighter day.',
+  achievable: 'Within your current ability — you should finish it with some room to spare.',
+  productive: 'Right at your level — the sweet spot for steady progress without digging too deep.',
+  stretch: 'A step above your level — hard but doable; expect to dig deep in the last efforts.',
+  breakthrough: 'Well above your current level — a big ask; save it for a day you’re fresh.',
+  not_recommended: 'Too far above your current level for now — pick an easier version and build up to it.',
+};
+
+/** The energy system a workout category trains (for workouts you build: their zone comes from what's in them). */
+export const CATEGORY_ZONE: Record<string, ProgZone | null> = {
+  recovery: null,
+  endurance: 'endurance',
+  tempo: 'tempo',
+  sweetspot: 'sweetspot',
+  threshold: 'threshold',
+  vo2max: 'vo2max',
+  anaerobic: 'anaerobic',
+  sprint: 'anaerobic',
+};
+
 /** Which energy system each template primarily trains. */
 export const TEMPLATE_ZONE: Record<string, ProgZone | null> = {
   recovery: null,
@@ -226,6 +248,11 @@ const capable = new Map<string, boolean>();
  * templates are levelled by progression and get difficulty labels.
  */
 export function progressionCapable(t: { id: string; levels: number; minMin: number; maxMin: number; build: (d: number, l: number) => { blocks: Block[] } }): boolean {
+  // a workout you built has one fixed version: it gets a rating when it's a real session in its zone
+  if (t.id.startsWith('custom-')) {
+    const z = TEMPLATE_ZONE[t.id];
+    return !!z && z !== 'endurance' && (workoutLevel(t.id, t.build(t.minMin, 0).blocks)?.level ?? 0) >= 1;
+  }
   if (capable.has(t.id)) return capable.get(t.id)!;
   const zone = TEMPLATE_ZONE[t.id];
   let ok = false;

@@ -11,6 +11,7 @@ import { sendToRiders, type SendResult } from '../lib/coach';
 import { useApp } from '../lib/store';
 import { useTeam } from '../lib/team';
 import { Skyline } from './charts';
+import { BlocksDifficulty } from './insights';
 import { Seg } from './ui';
 
 const toCustom = (d: Described, notes: string): CustomWorkout => ({ id: newCustomId(), name: d.name, sport: d.sport, blocks: d.blocks, notes: notes.trim(), updatedAt: Date.now(), oneOff: true, parsedWith: DESCRIBE_VERSION });
@@ -46,6 +47,7 @@ function WorkoutLine({ w, onOpen }: { w: Described; onOpen?: () => void }) {
         )}
       </div>
       <Skyline blocks={w.blocks} />
+      <BlocksDifficulty blocks={w.blocks} sport={w.sport} />
       {w.assumed.length > 0 && <span className="tiny ink2">Assumed: {w.assumed.join(' · ')}</span>}
       {w.skipped.length > 0 && <span className="tiny warn-text">Didn’t understand: {w.skipped.map((x) => `“${x}”`).join(', ')}</span>}
     </div>

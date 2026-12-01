@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, fmtLong, fmtMinutes } from '../engine/dates';
 import { instantiate, levelForTarget } from '../engine/planner';
-import { DIFFICULTY_LABEL, PROG_LABEL, progressionCapable, TEMPLATE_ZONE, type Difficulty } from '../engine/progression';
+import { DIFFICULTY_DESC, DIFFICULTY_LABEL, PROG_LABEL, progressionCapable, TEMPLATE_ZONE, type Difficulty } from '../engine/progression';
 import { lthrZones, type ExportMode, type ExportTargets } from '../engine/targets';
 import type { WorkoutCategory } from '../engine/types';
 import { ALL_WORKOUTS, WORKOUT_BY_ID, type WorkoutTemplate } from '../engine/workouts';
@@ -326,6 +326,7 @@ function WorkoutDetail({ t, onClose, onSettings, onEdit }: { t: WorkoutTemplate;
             {w.progression?.difficulty && <DifficultyChip difficulty={w.progression.difficulty} level={w.progression.workoutLevel} />}
             {pl != null && zone && <span className="chip">Your {PROG_LABEL[zone]} level {pl.toFixed(1)}</span>}
           </div>
+          {w.progression?.difficulty && w.progression.athleteLevel != null && <span className="tiny ink2">{DIFFICULTY_DESC[w.progression.difficulty as Difficulty]}</span>}
         </div>
         <span className="chip drag-handle" draggable onDragStart={(e) => setDragData(e, { id: t.id, durationMin: duration, level })} title="Drag onto a day in the strip above">
           ⠿ Drag to a day
