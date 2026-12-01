@@ -50,3 +50,30 @@ describe('one-off workouts (made from a description)', () => {
     registerCustomWorkouts([]);
   });
 });
+
+import { DIFFICULTY_DESC, type Progression } from '../src/engine/progression';
+import { blocksZoneLevel } from '../src/engine/custom';
+describe('custom workouts get a level and a difficulty rating', () => {
+  const thr: Block[] = [
+    { name: 'Warmup', reps: 1, steps: [{ durationSec: 600, low: 50, high: 72, ramp: true }] },
+    { reps: 6, steps: [{ durationSec: 300, low: 95, high: 103 }, { durationSec: 180, low: 45, high: 55 }] },
+    { name: 'Cooldown', reps: 1, steps: [{ durationSec: 600, low: 45, high: 55 }] },
+  ];
+  const prog = (thrLevel: number) => ({ endurance: { level: 5, date: null, source: 'history' }, tempo: { level: 4, date: null, source: 'history' }, sweetspot: { level: 4, date: null, source: 'history' }, threshold: { level: thrLevel, date: null, source: 'history' }, vo2max: { level: 3, date: null, source: 'history' }, anaerobic: { level: 3, date: null, source: 'history' } }) as Progression;
+  it('a custom threshold workout is rated against your threshold level', () => {
+    registerCustomWorkouts([{ id: 'custom-thr', name: '6×5', sport: 'ride', blocks: thr, updatedAt: 0 }]);
+    const zl = blocksZoneLevel(thr)!;
+    expect(zl.zone).toBe('threshold');
+    const easyForMe = instantiate(WORKOUT_BY_ID['custom-thr'], 70, 0, null, prog(zl.level + 3), []);
+    expect(easyForMe.progression?.difficulty).toBe('recovery');
+    const atLevel = instantiate(WORKOUT_BY_ID['custom-thr'], 70, 0, null, prog(zl.level), []);
+    expect(atLevel.progression?.difficulty).toBe('productive');
+    expect(atLevel.why.join(' ')).toContain(DIFFICULTY_DESC.productive);
+    const hard = instantiate(WORKOUT_BY_ID['custom-thr'], 70, 0, null, prog(zl.level - 1.5), []);
+    expect(hard.progression?.difficulty).toBe('stretch');
+    registerCustomWorkouts([]);
+  });
+  it('easy rides and runs get no rating', () => {
+    expect(blocksZoneLevel([{ reps: 1, steps: [{ durationSec: 3600, low: 62, high: 72 }] }])?.zone ?? 'endurance').toBe('endurance');
+  });
+});

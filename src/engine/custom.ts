@@ -4,6 +4,7 @@
 import type { Block, Intensity, WorkoutCategory } from './types';
 import type { Sport } from './runswim';
 import { ALL_WORKOUTS, blocksLoad, WORKOUT_BY_ID, type WorkoutTemplate } from './workouts';
+import { CATEGORY_ZONE, TEMPLATE_ZONE, workoutZoneMinutes, zoneScore, type ProgZone } from './progression';
 
 export interface CustomWorkout {
   id: string; // 'custom-…'
@@ -71,11 +72,14 @@ export function customTemplate(c: CustomWorkout): WorkoutTemplate {
 export function registerCustomWorkouts(list: CustomWorkout[]): void {
   for (let i = ALL_WORKOUTS.length - 1; i >= 0; i--) if (ALL_WORKOUTS[i].id.startsWith(CUSTOM_PREFIX)) ALL_WORKOUTS.splice(i, 1);
   for (const k of Object.keys(WORKOUT_BY_ID)) if (k.startsWith(CUSTOM_PREFIX)) delete WORKOUT_BY_ID[k];
+  for (const k of Object.keys(TEMPLATE_ZONE)) if (k.startsWith(CUSTOM_PREFIX)) delete TEMPLATE_ZONE[k];
   for (const c of list) {
     if (!c.blocks.length) continue;
     const t = customTemplate(c);
     if (!c.oneOff) ALL_WORKOUTS.unshift(t); // one-offs open and schedule like any workout, but stay out of the lists
     WORKOUT_BY_ID[t.id] = t;
+    // its training zone (from what's in it), so it gets a level and an Achievable / Productive / Stretch… rating
+    TEMPLATE_ZONE[t.id] = (c.sport ?? 'ride') === 'ride' ? CATEGORY_ZONE[t.category] ?? null : null;
   }
 }
 
@@ -83,4 +87,12 @@ export function registerCustomWorkouts(list: CustomWorkout[]): void {
 export function staleOneOffs(list: CustomWorkout[], scheduledFrom: Record<string, { workoutId: string }>, today: string, now = Date.now()): string[] {
   const used = new Set(Object.entries(scheduledFrom).filter(([d]) => d >= today).map(([, s]) => s.workoutId));
   return list.filter((c) => c.oneOff && !used.has(c.id) && now - c.updatedAt > 3 * 86400_000).map((c) => c.id);
+}
+
+/** Level (1-10) of any set of blocks in the zone they mainly train — for workouts that arrive on your calendar. */
+export function blocksZoneLevel(blocks: Block[]): { zone: ProgZone; level: number } | null {
+  if (!blocks.length || !blocks.every((b) => b.steps.every((s) => s.high > 0))) return null;
+  const zone = CATEGORY_ZONE[classify(blocks).category];
+  if (!zone) return null;
+  return { zone, level: Math.round(Math.max(1, zoneScore(zone, workoutZoneMinutes(blocks)[zone])) * 10) / 10 };
 }

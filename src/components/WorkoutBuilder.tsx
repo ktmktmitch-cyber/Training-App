@@ -8,6 +8,7 @@ import { blocksLoad } from '../engine/workouts';
 import { cloneUnit, flatten, fromBlocks, uid, type Unit } from '../engine/builderTree';
 import { useApp } from '../lib/store';
 import { Skyline } from './charts';
+import { BlocksDifficulty } from './insights';
 import { CATEGORY_LABEL, NumberInput, Seg } from './ui';
 
 const step = (min: number, low: number, high = low, extra: Partial<Step> = {}): Step => ({ durationSec: Math.round(min * 60), low, high, ...extra });
@@ -139,6 +140,7 @@ export function WorkoutBuilder({ initial, description, onDone }: { initial?: Cus
           <span>IF {load.ifactor.toFixed(2)}</span>
           <span className="chip tiny">{CATEGORY_LABEL[cls.category]}</span>
         </div>
+        <BlocksDifficulty blocks={blocks} sport={sport} />
       </div>
 
       <UnitList units={tree} onChange={setTree} sport={sport} ftp={ftp} clip={clip} setClip={setClip} depth={0} />

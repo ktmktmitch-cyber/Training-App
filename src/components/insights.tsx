@@ -1,3 +1,4 @@
+import { useApp } from '../lib/store';
 import { RideContextPicker } from './RideContextPicker';
 import { ReviewToggle } from './WorkoutReview';
 import { useMemo, useState } from 'react';
@@ -6,9 +7,10 @@ import { dowShort, fmtLong, fmtMinutes, fmtShort, fromISO } from '../engine/date
 import { FOCUS_LABEL, type FocusKey, type LoadFocus } from '../engine/loadFocus';
 import { workoutAlternatives } from '../engine/planner';
 import { POWER_LABEL, POWER_SECS, powerProfile, type PowerKey } from '../engine/powerProfile';
-import { DIFFICULTY_LABEL, FEEDBACK_LABEL, PROG_LABEL, PROG_ZONES, rpeToFeedback, type Difficulty, type Feedback, type Progression } from '../engine/progression';
+import { DIFFICULTY_DESC, DIFFICULTY_LABEL, difficultyOf, FEEDBACK_LABEL, PROG_LABEL, PROG_ZONES, rpeToFeedback, type Difficulty, type Feedback, type ProgZone, type Progression } from '../engine/progression';
+import { blocksZoneLevel } from '../engine/custom';
 import type { TrainingStatus } from '../engine/status';
-import type { AthleteProfile, CurvePoint, PlannedDay, PowerCurve, Readiness, Trends } from '../engine/types';
+import type { AthleteProfile, Block, CurvePoint, PlannedDay, PowerCurve, Readiness, Trends } from '../engine/types';
 import { Skyline } from './charts';
 import { ExportBar } from './ExportBar';
 import { CATEGORY_LABEL, IntensityChip, Seg, STATUS, StatusIcon } from './ui';
@@ -555,4 +557,37 @@ export function AerobicCard({ trends }: { trends: Trends }) {
       </p>
     </div>
   );
+}
+
+/** "Productive · 4.2" plus what it means and the numbers behind it (workout level vs your level in that zone). */
+export function DifficultyNote({ p }: { p: { zone: string; workoutLevel: number; athleteLevel: number | null; difficulty: string | null } | null | undefined }) {
+  if (!p) return null;
+  const zl = PROG_LABEL[p.zone as ProgZone] ?? p.zone;
+  if (!p.difficulty || p.athleteLevel == null)
+    return (
+      <p className="tiny muted" style={{ margin: 0 }}>
+        {zl} workout level {p.workoutLevel.toFixed(1)}. Ride a few {zl.toLowerCase()} sessions and it’ll say how hard it is for you.
+      </p>
+    );
+  return (
+    <div className="stack difficulty-note" style={{ gap: 2 }}>
+      <span className="row" style={{ gap: 6, alignItems: 'center' }}>
+        <DifficultyChip difficulty={p.difficulty} level={p.workoutLevel} />
+        <span className="tiny muted">
+          {zl} level {p.workoutLevel.toFixed(1)} vs yours {p.athleteLevel.toFixed(1)}
+        </span>
+      </span>
+      <span className="tiny ink2">{DIFFICULTY_DESC[p.difficulty as Difficulty]}</span>
+    </div>
+  );
+}
+
+/** The rating for a workout you're building or that came from a description. */
+export function BlocksDifficulty({ blocks, sport }: { blocks: Block[]; sport?: string }) {
+  const app = useApp();
+  if ((sport ?? 'ride') !== 'ride') return null;
+  const zl = blocksZoneLevel(blocks);
+  if (!zl || zl.zone === 'endurance') return null;
+  const apl = app.progression[zl.zone]?.source === 'history' ? app.progression[zl.zone].level : null;
+  return <DifficultyNote p={{ zone: zl.zone, workoutLevel: zl.level, athleteLevel: apl, difficulty: apl != null ? difficultyOf(zl.level, apl) : null }} />;
 }

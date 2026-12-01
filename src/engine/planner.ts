@@ -37,7 +37,7 @@ import type {
   WeekPlan,
 } from './types';
 import type { LoadFocus } from './loadFocus';
-import { DIFFICULTY_LABEL, difficultyOf, PROG_LABEL, progressionCapable, TEMPLATE_ZONE, workoutLevel, type Difficulty, type ProgZone, type Progression } from './progression';
+import { DIFFICULTY_DESC, DIFFICULTY_LABEL, difficultyOf, PROG_LABEL, progressionCapable, TEMPLATE_ZONE, workoutLevel, type Difficulty, type ProgZone, type Progression } from './progression';
 import { blocksLoad, getTemplate, GROUP_IF, tssFromIf, WORKOUT_BY_ID, type WorkoutTemplate } from './workouts';
 
 export interface PlanInput {
@@ -137,7 +137,7 @@ export function effectiveDayConfig(date: ISODate, week: WeekConfig, events: Cale
 
 export { campDayOf, campMinutes, campSession } from './camps';
 import { campDayOf, campSession } from './camps';
-import { classify } from './custom';
+import { blocksZoneLevel, classify } from './custom';
 import { parseIcuDescription, parseWorkoutDoc } from './workoutDoc';
 
 function raceIf(min: number): number {
@@ -182,7 +182,7 @@ export function instantiate(
   const difficulty: Difficulty | null = wl && pl != null && t.key && progressionCapable(t) ? difficultyOf(wl.level, pl) : null;
   const progWhy =
     wl && pl != null && difficulty && TEMPLATE_ZONE[t.id] !== 'endurance'
-      ? [`${DIFFICULTY_LABEL[difficulty!]} for you: workout level ${wl.level.toFixed(1)} vs your ${PROG_LABEL[wl.zone]} level ${pl.toFixed(1)}.`]
+      ? [`${DIFFICULTY_LABEL[difficulty!]} for you: workout level ${wl.level.toFixed(1)} vs your ${PROG_LABEL[wl.zone]} level ${pl.toFixed(1)}. ${DIFFICULTY_DESC[difficulty!]}`]
       : [];
   const w: PlannedWorkout = {
     templateId: t.id,
@@ -373,9 +373,17 @@ export function planWeek(input: PlanInput): WeekPlan {
         purpose: calendarPurpose(sc.description, blocks.length > 0) || 'Scheduled on your intervals.icu calendar.',
         why: [(sc.externalId ?? '').startsWith('tacoach-') ? 'From your coach — the rest of the week is planned around it. Pick another workout here to override it.' : 'Already on your intervals.icu calendar (e.g. from your coach), so the rest of the week is planned around it. Pick another workout here to override it.'],
         fueling: '',
-        key: ifac >= 0.82,
+        key: cls ? cls.key : ifac >= 0.82,
         fixed: 'calendar',
       };
+      // its level and how hard it is for you (Achievable / Productive / Stretch …), like any library workout
+      const zl = blocksZoneLevel(blocks);
+      if (zl && zl.zone !== 'endurance') {
+        const apl = input.progression?.[zl.zone]?.source === 'history' ? input.progression[zl.zone].level : null;
+        const diff = apl != null ? difficultyOf(zl.level, apl) : null;
+        w.progression = { zone: zl.zone, workoutLevel: zl.level, athleteLevel: apl, difficulty: diff };
+        if (diff && apl != null) w.why.push(`${DIFFICULTY_LABEL[diff]} for you: workout level ${zl.level.toFixed(1)} vs your ${PROG_LABEL[zl.zone]} level ${apl.toFixed(1)}. ${DIFFICULTY_DESC[diff]}`);
+      }
       w.fueling = fuelingFor(w, input.profile.weightKg);
       ctx.rides[d] = w;
       ctx.locked.add(d);
@@ -917,7 +925,7 @@ export function workoutAlternatives(w: PlannedWorkout, progression: Progression 
     add('Shorter', 'Same session, less time', t.id, cur, Math.max(t.minMin, w.durationMin - 30));
     const SIMILAR: Record<string, string[]> = { sweetspot: ['tempo', 'over_under'], tempo: ['sweetspot'], durability: ['gravel_sim'], gravel_sim: ['durability'] };
     const same = [
-      ...Object.keys(TEMPLATE_ZONE).filter((id) => id !== t.id && TEMPLATE_ZONE[id] === zone && WORKOUT_BY_ID[id].key),
+      ...Object.keys(TEMPLATE_ZONE).filter((id) => id !== t.id && !id.startsWith('custom-') && TEMPLATE_ZONE[id] === zone && WORKOUT_BY_ID[id]?.key),
       ...(SIMILAR[t.id] ?? []),
     ].filter((id, i, arr) => arr.indexOf(id) === i && id !== t.id && WORKOUT_BY_ID[id].minMin <= w.durationMin + 5);
     for (const id of same.slice(0, 2)) {
