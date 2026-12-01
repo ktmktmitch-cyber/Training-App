@@ -18,7 +18,6 @@ export function WeekPage() {
   const app = useApp();
   const { plan, week, settings } = app;
   const [editing, setEditing] = useState<'this' | 'next' | null>(null);
-  const [pushing, setPushing] = useState(false);
   const [toast, showToast] = useToast();
 
   const setDay = (date: string, cfg: DayConfig | null) => {
@@ -31,17 +30,6 @@ export function WeekPage() {
   const blocked = plan.days.filter((d) => d.status === 'off').map((d) => dowShort(d.date));
   const groups = plan.days.filter((d) => d.status === 'group').map((d) => dowShort(d.date));
   const mw = plan.macroWeek;
-
-  const doPush = async () => {
-    setPushing(true);
-    try {
-      showToast(await app.push(plan));
-    } catch (e) {
-      showToast(`Couldn’t send: ${(e as Error).message}`);
-    } finally {
-      setPushing(false);
-    }
-  };
 
   const copyText = async () => {
     const lines = plan.days.map((d) => {
@@ -319,9 +307,6 @@ export function WeekPage() {
             <button className="btn sm ghost" onClick={copyText}>
               Copy as text
             </button>
-            <button className="btn sm primary" disabled={!app.canPush || pushing} onClick={doPush} title={app.canPush ? '' : 'Connect intervals.icu in Settings to send workouts'}>
-              {pushing ? 'Sending…' : 'Send now'}
-            </button>
           </div>
         </div>
         {app.canPush && (
@@ -329,7 +314,7 @@ export function WeekPage() {
             {app.autoPush.state === 'saving'
               ? 'Updating your intervals.icu calendar…'
               : app.autoPush.state === 'error'
-                ? `Couldn’t update intervals.icu (${app.autoPush.error}) — it tries again on the next change, or tap Send now.`
+                ? `Couldn’t update intervals.icu (${app.autoPush.error}) — trying again automatically.`
                 : `This week stays in sync with your intervals.icu calendar (and Garmin) automatically${app.autoPush.at ? ` · updated ${new Date(app.autoPush.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : ''}.`}
           </p>
         )}
