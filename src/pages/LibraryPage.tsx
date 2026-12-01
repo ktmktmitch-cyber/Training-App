@@ -17,6 +17,8 @@ import { useApp } from '../lib/store';
 import { WorkoutBuilder } from '../components/WorkoutBuilder';
 import { CUSTOM_PREFIX, newCustomId, type CustomWorkout } from '../engine/custom';
 import { describeWorkout, type Described } from '../engine/describe';
+import { looksLikeWeek } from '../engine/describeWeek';
+import { WeekFromText } from '../components/WeekFromText';
 
 const CATS: WorkoutCategory[] = ['recovery', 'endurance', 'tempo', 'sweetspot', 'threshold', 'vo2max', 'anaerobic', 'sprint', 'race_sim', 'durability', 'openers', 'test'];
 const TAG_LABEL: Record<string, string> = { custom: 'Yours', indoor: 'Indoor', outdoor: 'Outdoor', climbing: 'Climbing', race: 'Race-specific', evidence: 'Research-backed', classic: 'Classic', test: 'Test' };
@@ -41,7 +43,14 @@ export function LibraryPage() {
   const customs = useMemo(() => allCustoms?.filter((c) => !c.oneOff), [allCustoms]);
   const [descResult, setDescResult] = useState<Described | null>(null);
   /** Describe → a one-off workout that opens like any library workout (not added to your library list). */
+  const [weekText, setWeekText] = useState<string | null>(null);
   const createFromDescription = () => {
+    if (isWeek) {
+      setDescResult(null);
+      setWeekText(desc);
+      setSel(null);
+      return;
+    }
     const d = describeWorkout(desc, app.ftp);
     setDescResult(d);
     if (!d.blocks.length) return;
@@ -53,6 +62,7 @@ export function LibraryPage() {
   };
   const [building, setBuilding] = useState<CustomWorkout | 'new' | null>(null);
   const [desc, setDesc] = useState('');
+  const isWeek = looksLikeWeek(desc);
   const [fromDesc, setFromDesc] = useState<string | undefined>(undefined);
   const startBuild = (text?: string) => {
     setSel(null);
@@ -104,7 +114,7 @@ export function LibraryPage() {
         <div className="card stack make-own" aria-label="Make your own workout">
           <div className="row" style={{ alignItems: 'baseline' }}>
             <h3 style={{ margin: 0 }}>Make your own workout</h3>
-            <span className="tiny muted">Describe it in your own words, or build it step by step. Saved workouts can be added to any day of your plan.</span>
+            <span className="tiny muted">Describe one workout — or paste a whole week (Mon- …, Tues- …) — in your own words, or build it step by step.</span>
           </div>
           <textarea
             className="input"
@@ -114,12 +124,12 @@ export function LibraryPage() {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && desc.trim()) createFromDescription();
             }}
-            placeholder="e.g. 15 min warm up, 5x4min at 110% with 3 min rest, 10 min cool down — or “90 min zone 2 with 6x10s sprints”, “3x15 sweet spot”, “easy 45 min run with 6 strides”"
+            placeholder="e.g. 15 min warm up, 5x4min at 110% with 3 min rest, 10 min cool down — or “90 min zone 2 with 6x10s sprints”, “3x15 sweet spot”. Paste a whole week (Mon- Rest, Tues- 6x4 …) to build every day."
             aria-label="Describe your workout"
           />
           <div className="row" style={{ gap: 6 }}>
             <button className="btn primary sm" disabled={!desc.trim()} onClick={createFromDescription}>
-              Create from description
+              {isWeek ? 'Build the week' : 'Create from description'}
             </button>
             <button className="btn sm" onClick={() => startBuild()}>
               Build step by step
@@ -127,6 +137,18 @@ export function LibraryPage() {
           </div>
           {descResult && descResult.blocks.length === 0 && <p className="tiny warn-text">Couldn’t find a workout in that — try something like “3x10 min at 95% with 5 min easy”.</p>}
         </div>
+      )}
+      {weekText && !building && (
+        <WeekFromText
+          key={weekText}
+          text={weekText}
+          onClose={() => setWeekText(null)}
+          onOpen={(c) => {
+            app.updateSettings((s) => ({ ...s, customWorkouts: [...(s.customWorkouts ?? []), c] }));
+            setSport(c.sport);
+            setTimeout(() => open(c.id), 0);
+          }}
+        />
       )}
       <div ref={detailRef}>
         {building ? (

@@ -1579,3 +1579,8 @@ button.tl-week:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .describe-result { display: flex; flex-direction: column; gap: 3px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .good-text { color: var(--good-ink); }
 .warn-text { color: var(--warning-ink); }
+.week-days { gap: 0; }
+.week-day-row { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line, rgba(127,127,127,.2)); }
+.week-day-row.past { opacity: .55; }
+.week-day-name { display: flex; flex-direction: column; width: 64px; flex: none; }
+.week-variant { border-left: 3px solid var(--accent); padding-left: 10px; }
