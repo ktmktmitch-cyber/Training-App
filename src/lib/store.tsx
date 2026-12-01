@@ -8,7 +8,7 @@ import { analyzePerformance, type PerformanceAnalysis } from '../engine/performa
 import { computeStaleness, type Staleness } from '../engine/staleness';
 import { isHardSession } from '../engine/trends';
 import { heatAdaptation, type HeatAdaptation } from '../engine/heat';
-import { registerCustomWorkouts, type CustomWorkout } from '../engine/custom';
+import { registerCustomWorkouts, staleOneOffs, type CustomWorkout } from '../engine/custom';
 import { liftsFromFit } from './fitStrength';
 import { fetchActivityFile } from './intervals';
 import { clearHevy, getHevyKey, hevyUser, loadHevyStore, mergeHevy, setHevyKey, syncHevy, type HevyStore } from './hevy';
@@ -400,6 +400,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [settings.connection.appPassword, server]);
 
   const updateSettings = useCallback((fn: (s: AppSettings) => AppSettings) => setSettings((s) => fn(s)), []);
+  // One-off workouts (made from a description) are dropped once nothing in your plan uses them
+  useEffect(() => {
+    const stale = staleOneOffs(settings.customWorkouts ?? [], scheduled, asOf);
+    if (stale.length) setSettings((s) => ({ ...s, customWorkouts: (s.customWorkouts ?? []).filter((c) => !stale.includes(c.id)) }));
+  }, [settings.customWorkouts, scheduled, asOf]);
 
   const demo = useMemo(() => demoData(asOf), [asOf]);
   // Hevy: your logged lifts join your activities (attached to the watch-recorded session when there is one)

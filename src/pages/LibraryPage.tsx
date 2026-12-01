@@ -15,7 +15,8 @@ import { DifficultyChip } from '../components/insights';
 import { CATEGORY_LABEL, IntensityChip, Seg, useToast, NumberInput } from '../components/ui';
 import { useApp } from '../lib/store';
 import { WorkoutBuilder } from '../components/WorkoutBuilder';
-import { CUSTOM_PREFIX, type CustomWorkout } from '../engine/custom';
+import { CUSTOM_PREFIX, newCustomId, type CustomWorkout } from '../engine/custom';
+import { describeWorkout, type Described } from '../engine/describe';
 
 const CATS: WorkoutCategory[] = ['recovery', 'endurance', 'tempo', 'sweetspot', 'threshold', 'vo2max', 'anaerobic', 'sprint', 'race_sim', 'durability', 'openers', 'test'];
 const TAG_LABEL: Record<string, string> = { custom: 'Yours', indoor: 'Indoor', outdoor: 'Outdoor', climbing: 'Climbing', race: 'Race-specific', evidence: 'Research-backed', classic: 'Classic', test: 'Test' };
@@ -36,7 +37,20 @@ export function LibraryPage() {
   const [armed, setArmed] = useState<DragWorkout | null>(null);
   const [toast, showToast] = useToast();
   const detailRef = useRef<HTMLDivElement>(null);
-  const customs = app.settings.customWorkouts;
+  const allCustoms = app.settings.customWorkouts;
+  const customs = useMemo(() => allCustoms?.filter((c) => !c.oneOff), [allCustoms]);
+  const [descResult, setDescResult] = useState<Described | null>(null);
+  /** Describe → a one-off workout that opens like any library workout (not added to your library list). */
+  const createFromDescription = () => {
+    const d = describeWorkout(desc, app.ftp);
+    setDescResult(d);
+    if (!d.blocks.length) return;
+    const w: CustomWorkout = { id: newCustomId(), name: d.name, sport: d.sport, blocks: d.blocks, notes: desc.trim(), updatedAt: Date.now(), oneOff: true };
+    app.updateSettings((s) => ({ ...s, customWorkouts: [...(s.customWorkouts ?? []), w] }));
+    setSport(d.sport);
+    setBuilding(null);
+    setTimeout(() => open(w.id), 0);
+  };
   const [building, setBuilding] = useState<CustomWorkout | 'new' | null>(null);
   const [desc, setDesc] = useState('');
   const [fromDesc, setFromDesc] = useState<string | undefined>(undefined);
@@ -51,7 +65,7 @@ export function LibraryPage() {
     () =>
       ALL_WORKOUTS.filter((t) => (t.sport ?? 'ride') === sport && (cat === 'all' || t.category === cat) && (tag === 'all' || t.tags?.includes(tag)) && (!maxMin || t.minMin <= maxMin) && (!q || `${t.name} ${t.purpose}`.toLowerCase().includes(q.toLowerCase()))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cat, tag, maxMin, q, sport, customs],
+    [cat, tag, maxMin, q, sport, allCustoms],
   );
   const previews = useMemo(
     () =>
@@ -62,7 +76,7 @@ export function LibraryPage() {
         }),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [customs],
+    [allCustoms],
   );
 
   const open = (id: string) => {
@@ -98,19 +112,20 @@ export function LibraryPage() {
             value={desc}
             onChange={(e) => setDesc(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && desc.trim()) startBuild(desc);
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && desc.trim()) createFromDescription();
             }}
             placeholder="e.g. 15 min warm up, 5x4min at 110% with 3 min rest, 10 min cool down — or “90 min zone 2 with 6x10s sprints”, “3x15 sweet spot”, “easy 45 min run with 6 strides”"
             aria-label="Describe your workout"
           />
           <div className="row" style={{ gap: 6 }}>
-            <button className="btn primary sm" disabled={!desc.trim()} onClick={() => startBuild(desc)}>
+            <button className="btn primary sm" disabled={!desc.trim()} onClick={createFromDescription}>
               Create from description
             </button>
             <button className="btn sm" onClick={() => startBuild()}>
               Build step by step
             </button>
           </div>
+          {descResult && descResult.blocks.length === 0 && <p className="tiny warn-text">Couldn’t find a workout in that — try something like “3x10 min at 95% with 5 min easy”.</p>}
         </div>
       )}
       <div ref={detailRef}>
@@ -123,8 +138,10 @@ export function LibraryPage() {
               setBuilding(null);
               setFromDesc(undefined);
               if (saved) {
-                setDesc('');
-                showToast(`Saved “${saved.name}” — pick a day below to add it to your plan. It’s also in the library under “Yours”.`);
+                if (!saved.oneOff) {
+                  setDesc('');
+                  showToast(`Saved “${saved.name}” — pick a day below to add it to your plan. It’s also in the library under “Yours”.`);
+                }
                 setSport(saved.sport);
                 setTimeout(() => open(saved.id), 0);
               } else setSel(null);
@@ -133,6 +150,33 @@ export function LibraryPage() {
         ) : (
           sel &&
           WORKOUT_BY_ID[sel] && (
+            <>
+            {(() => {
+              const one = allCustoms?.find((c) => c.id === sel && c.oneOff);
+              if (!one) return null;
+              const d = descResult && one.notes === desc.trim() ? descResult : null;
+              return (
+                <div className="card stack oneoff-note" role="status" style={{ gap: 4 }}>
+                  <span className="small">
+                    <b>Made from your description.</b> Add it to a day or send it to teammates below, just like any library workout — it isn’t added to your library.
+                  </span>
+                  {d && d.assumed.length > 0 && <span className="tiny ink2"><b>Assumed:</b> {d.assumed.join(' · ')}</span>}
+                  {d && d.skipped.length > 0 && <span className="tiny warn-text"><b>Didn’t understand:</b> {d.skipped.map((x) => `“${x}”`).join(', ')}</span>}
+                  <div className="row" style={{ gap: 6 }}>
+                    <button className="btn sm" onClick={() => setBuilding(one)}>Edit steps</button>
+                    <button
+                      className="btn sm ghost"
+                      onClick={() => {
+                        app.updateSettings((s) => ({ ...s, customWorkouts: (s.customWorkouts ?? []).map((c) => (c.id === one.id ? { ...c, oneOff: false, updatedAt: Date.now() } : c)) }));
+                        showToast(`“${one.name}” saved to your library under “Yours”.`);
+                      }}
+                    >
+                      Also save to my library
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
             <WorkoutDetail
               key={sel}
               t={WORKOUT_BY_ID[sel]}
@@ -141,8 +185,9 @@ export function LibraryPage() {
                 setArmed(null);
               }}
               onSettings={setArmed}
-              onEdit={sel.startsWith(CUSTOM_PREFIX) ? () => setBuilding((customs ?? []).find((c) => c.id === sel) ?? null) : undefined}
+              onEdit={sel.startsWith(CUSTOM_PREFIX) && !allCustoms?.find((c) => c.id === sel)?.oneOff ? () => setBuilding((customs ?? []).find((c) => c.id === sel) ?? null) : undefined}
             />
+            </>
           )
         )}
       </div>

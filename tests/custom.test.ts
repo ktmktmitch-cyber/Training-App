@@ -31,3 +31,22 @@ describe('custom workouts', () => {
     expect(customTemplate({ id: 'custom-r', name: 'Run', sport: 'run', blocks: vo2, updatedAt: 1 }).sport).toBe('run');
   });
 });
+
+describe('one-off workouts (made from a description)', () => {
+  const b: Block[] = [{ reps: 3, steps: [{ durationSec: 600, low: 90, high: 95 }, { durationSec: 300, low: 50, high: 55 }] }];
+  it('open and schedule like library workouts but are not listed', async () => {
+    const { staleOneOffs } = await import('../src/engine/custom');
+    registerCustomWorkouts([{ id: 'custom-once', name: 'Once', sport: 'ride', blocks: b, updatedAt: 0, oneOff: true }, { id: 'custom-keep', name: 'Keep', sport: 'ride', blocks: b, updatedAt: 0 }]);
+    expect(WORKOUT_BY_ID['custom-once']).toBeTruthy();
+    expect(ALL_WORKOUTS.some((t) => t.id === 'custom-once')).toBe(false);
+    expect(ALL_WORKOUTS.some((t) => t.id === 'custom-keep')).toBe(true);
+    const list = [
+      { id: 'custom-once', name: 'Once', sport: 'ride' as const, blocks: b, updatedAt: 0, oneOff: true },
+      { id: 'custom-used', name: 'Used', sport: 'ride' as const, blocks: b, updatedAt: 0, oneOff: true },
+      { id: 'custom-new', name: 'New', sport: 'ride' as const, blocks: b, updatedAt: Date.now(), oneOff: true },
+      { id: 'custom-keep', name: 'Keep', sport: 'ride' as const, blocks: b, updatedAt: 0 },
+    ];
+    expect(staleOneOffs(list, { '2026-12-05': { workoutId: 'custom-used' }, '2026-11-01': { workoutId: 'custom-once' } }, '2026-12-01')).toEqual(['custom-once']);
+    registerCustomWorkouts([]);
+  });
+});

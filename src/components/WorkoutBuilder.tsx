@@ -61,7 +61,7 @@ export function WorkoutBuilder({ initial, description, onDone }: { initial?: Cus
     );
 
   const save = () => {
-    const w: CustomWorkout = { id: initial?.id ?? newCustomId(), name: name.trim(), sport, blocks, notes: notes.trim() || undefined, updatedAt: Date.now() };
+    const w: CustomWorkout = { id: initial?.id ?? newCustomId(), name: name.trim(), sport, blocks, notes: notes.trim() || undefined, updatedAt: Date.now(), ...(initial?.oneOff ? { oneOff: true } : {}) };
     app.updateSettings((s) => ({ ...s, customWorkouts: [...(s.customWorkouts ?? []).filter((x) => x.id !== w.id), w] }));
     onDone(w);
   };
@@ -258,7 +258,7 @@ export function WorkoutBuilder({ initial, description, onDone }: { initial?: Cus
           Cancel
         </button>
         <button className="btn primary" disabled={!valid} onClick={save}>
-          {initial ? 'Save changes' : 'Save workout'}
+          {initial ? 'Save changes' : 'Save to my library'}
         </button>
       </div>
       {!valid && <p className="tiny muted">Every step needs a duration and a target above 0, and the workout needs a name.</p>}
