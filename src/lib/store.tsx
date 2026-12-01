@@ -522,6 +522,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (age > 3 * 3600_000 && canSyncRef.current) syncRef.current().catch(() => {});
     };
     check();
+    // a saved calendar from before coach notes kept their steps: re-read it once
+    if (stored.events?.some((e) => isReplacedCoachNote(e) && !e.workoutDoc) && canSyncRef.current) syncRef.current().catch(() => {});
     document.addEventListener('visibilitychange', check);
     return () => document.removeEventListener('visibilitychange', check);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -827,7 +829,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const days = Object.fromEntries(
       Object.entries(planInput.week.days).map(([k, c]) => [k, c.status === 'pinned' || c.skipCalendar ? { ...c, status: 'available' as const, pinned: undefined, skipCalendar: undefined } : c]),
     );
-    return planWeek({ ...planInput, week: { ...planInput.week, days }, events: planInput.events.filter((e) => !(e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`))) });
+    return planWeek({ ...planInput, week: { ...planInput.week, days }, events: planInput.events.filter((e) => !(e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`)) && !isReplacedCoachNote(e)) });
   }, [basePlan, planInput]);
   const sportsPlan = useMemo(
     () =>
@@ -954,8 +956,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             type: e.type ?? 'Ride',
             name: coachWorkoutName(e.name),
             description: e.description ?? '',
-            moving_time: d.ride.durationMin * 60,
-            icu_training_load: d.ride.tss,
+            // no time or load: intervals.icu works both out from the workout's steps (its TSS uses normalised power)
             external_id: e.externalId as string,
           });
       }
@@ -1026,6 +1027,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           save(K.pushed, pushSig);
           failures.current = 0;
           setAutoPush({ state: 'saved', at: Date.now(), error: null });
+          // a coach workout changed between workout and note: re-read the calendar so the app shows what's there now
+          if (outgoing.some((e) => (e.external_id ?? '').startsWith('tacoach-'))) setTimeout(() => syncRef.current().catch(() => {}), 1500);
         })
         .catch((e) => {
           failures.current++;

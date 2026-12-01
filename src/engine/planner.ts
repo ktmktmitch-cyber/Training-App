@@ -123,9 +123,11 @@ export function effectiveDayConfig(date: ISODate, week: WeekConfig, events: Cale
   const cal = evs.find((e) => (e.category === 'WORKOUT' || isReplacedCoachNote(e)) && (!e.type || CAL_TYPES.has(e.type)) && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`) && e.date === date);
   if (cal && !user?.skipCalendar) {
     const coach = parseCoachId(cal.externalId);
-    const calBlocks = parseWorkoutDoc(cal.workoutDoc, null);
-    const calSecs = cal.plannedSec ?? (calBlocks ? calBlocks.reduce((a, b) => a + b.reps * b.steps.reduce((x, st) => x + st.durationSec, 0), 0) : null);
-    return { ...base, status: 'scheduled', scheduled: { name: coachWorkoutName(cal.name), durationMin: calSecs ? Math.round(calSecs / 60) : 60, tss: cal.plannedTss ?? null, description: cal.description ?? null, type: cal.type ?? null, templateId: coach?.templateId ?? null, level: coach?.level ?? null, externalId: cal.externalId ?? null, blocks: calBlocks } };
+    const calBlocks = parseWorkoutDoc(cal.workoutDoc, null) ?? parseIcuDescription(cal.description);
+    // its steps are the truth when it has them (a planned time on the event can be stale — and then its
+    // TSS is too, so intervals.icu's TSS is only used when its planned time matches the steps)
+    const calSecs = (calBlocks ? calBlocks.reduce((a, b) => a + b.reps * b.steps.reduce((x, st) => x + st.durationSec, 0), 0) : null) ?? cal.plannedSec;
+    return { ...base, status: 'scheduled', scheduled: { name: coachWorkoutName(cal.name), durationMin: calSecs ? Math.round(calSecs / 60) : 60, tss: cal.plannedTss != null && (!calBlocks || cal.plannedSec == null || Math.abs(cal.plannedSec - (calSecs ?? 0)) <= 120) ? cal.plannedTss : null, description: cal.description ?? null, type: cal.type ?? null, templateId: coach?.templateId ?? null, level: coach?.level ?? null, externalId: cal.externalId ?? null, blocks: calBlocks } };
   }
   if (evs.some((e) => ['SICK', 'INJURED', 'HOLIDAY'].includes(e.category))) return { ...base, status: 'off' };
   const camp = campDay?.(date);
@@ -136,7 +138,7 @@ export function effectiveDayConfig(date: ISODate, week: WeekConfig, events: Cale
 export { campDayOf, campMinutes, campSession } from './camps';
 import { campDayOf, campSession } from './camps';
 import { classify } from './custom';
-import { parseWorkoutDoc } from './workoutDoc';
+import { parseIcuDescription, parseWorkoutDoc } from './workoutDoc';
 
 function raceIf(min: number): number {
   if (min <= 60) return 0.95;
@@ -364,7 +366,7 @@ export function planWeek(input: PlanInput): WeekPlan {
         name: sc.name,
         category: cls?.category ?? (ifac >= 0.88 ? 'threshold' : ifac >= 0.8 ? 'sweetspot' : ifac >= 0.75 ? 'tempo' : 'endurance'),
         intensity: cls?.intensity ?? (ifac >= 0.82 ? 'hard' : ifac >= 0.75 ? 'moderate' : 'easy'),
-        durationMin: sc.durationMin,
+        durationMin: bl ? Math.round(bl.seconds / 60) : sc.durationMin,
         tss: sc.tss ?? (bl ? bl.tss : tssFromIf(sc.durationMin, ifac)),
         ifactor: Math.round(ifac * 100) / 100,
         blocks,

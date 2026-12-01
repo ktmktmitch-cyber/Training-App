@@ -176,3 +176,23 @@ describe('switching back to a coach workout you had replaced', () => {
     expect(isReplacedCoachNote({ ...note, externalId: 'x' })).toBe(false);
   });
 });
+
+import { parseIcuDescription } from '../src/engine/workoutDoc';
+describe('steps from a workout description (when the structured steps are missing)', () => {
+  const desc = '6x4 \t  10 mins warm up 3x\t   4 mins z4-5 (100%) \t   2 mins rest\n\nWarmup\n- Warm-up 10m ramp 50-72%\n\nIntervals 3x\n- Work 4m 100%\n- Recovery 2m 50-55%\n\nRecover\n- Easy 6m 45-55%\n\nIntervals 3x\n- Work 4m 100%\n- Recovery 2m 50-55%\n\nCooldown\n- Cool-down 10m 45-55%\n\nFueling: Carb-rich meal 2-3 h before.';
+  it('reads the 6×4 exactly', () => {
+    const b = parseIcuDescription(desc)!;
+    expect(b.map((x) => `${x.reps}x${x.steps.map((s) => `${s.durationSec}@${s.low}-${s.high}${s.ramp ? 'r' : ''}`).join('/')}`)).toEqual([
+      '1x600@50-72r', '3x240@100-100/120@50-55', '1x360@45-55', '3x240@100-100/120@50-55', '1x600@45-55',
+    ]);
+  });
+  it('a replaced-coach note without structured steps still shows its steps and real length', () => {
+    const note = { id: 'n', date: '2026-12-01', category: 'NOTE', type: null, name: 'Coach’s plan: 6×4 (you changed this day)', plannedSec: null, description: desc, externalId: 'tacoach-2026-12-01-custom-a-L0-b' } as any;
+    const c = edc('2026-12-01', { startDate: '2026-11-30', hours: 8, days: {} } as any, [note], null);
+    expect(c.scheduled?.blocks?.length).toBe(5);
+    expect(c.scheduled?.durationMin).toBe(62);
+  });
+  it('plain text is not mistaken for steps', () => {
+    expect(parseIcuDescription('Ride easy with the group, coffee stop')).toBeNull();
+  });
+});
