@@ -8,7 +8,7 @@ import type { Block, Step } from './types';
 import { blocksLoad, totalSeconds } from './workouts';
 
 /** Bumped when the parser improves: workouts saved from a description are rebuilt from their text. */
-export const DESCRIBE_VERSION = 4;
+export const DESCRIBE_VERSION = 5;
 
 /** 270 s → "4:30", 300 s → "5 min", 30 s → "30s" (names keep the real length, never rounded). */
 function fmtDur(secs: number): string {
@@ -51,6 +51,9 @@ const ZONES: Record<string, Target> = {
   '7': { low: 150, high: 200, label: 'Z7' },
 };
 
+/** Coggan power-zone boundaries (% FTP) between Z1|Z2, Z2|Z3, … Z6|Z7. */
+const ZONE_EDGES = [55, 75, 90, 105, 120, 150];
+
 /** "10 min", "90s", "1h30", "1:30", "2'", "45 sec", "1.5 h" → seconds (null if none). */
 export function parseDuration(s: string): number | null {
   const t = s.trim();
@@ -80,8 +83,15 @@ export function parseTarget(s: string, ftp: number): Target | null {
   if (m && ftp) return { low: Math.round((Number(m[1]) / ftp) * 100), high: Math.round((Number(m[1]) / ftp) * 100), label: `${m[1]} W` };
   m = s.match(/\b(?:z|zone\s*)([1-7])\s*(?:-|–|to|\/)\s*z?([1-7])\b/);
   if (m) {
-    const [a, b] = [ZONES[m[1]], ZONES[m[2]]].sort((x, y) => x.low - y.low);
-    return { low: a.low, high: b.high, label: `Z${m[1]}-${m[2]}` };
+    const [lo, hi] = [Number(m[1]), Number(m[2])].sort((x, y) => x - y);
+    // neighbouring zones ("z2-3") mean the border between them: ±5 % FTP around the boundary (Coggan zones)
+    if (hi === lo + 1) {
+      const edge = ZONE_EDGES[lo - 1];
+      const half = edge >= 150 ? 10 : 5;
+      return { low: edge - half, high: edge + half, label: `Z${lo}-${hi}` };
+    }
+    const [a, b] = [ZONES[String(lo)], ZONES[String(hi)]];
+    return { low: a.low, high: b.high, label: `Z${lo}-${hi}` };
   }
   m = s.match(/\b(?:z|zone\s*)([1-7])\b/);
   if (m) return ZONES[m[1]];
