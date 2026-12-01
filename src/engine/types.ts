@@ -240,7 +240,7 @@ export interface DayConfig {
   status: DayStatus;
   maxMinutes: number | null; // null = no explicit cap
   group?: { durationMin: number; intensity: GroupIntensity; name?: string };
-  pinned?: { workoutId: string; durationMin: number; level?: number; movedFrom?: ISODate; fromCoach?: boolean };
+  pinned?: { workoutId: string; durationMin: number; level?: number; movedFrom?: ISODate; fromCoach?: boolean; /** part of a week a coach planned (a coach adding a described week to their own plan) */ coachPlan?: boolean };
   /** ignore the workout on your intervals.icu calendar for this day (you moved it to another day) */
   skipCalendar?: boolean;
   race?: { name: string; durationMin: number; priority: 'A' | 'B' | 'C' };
