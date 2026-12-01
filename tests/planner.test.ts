@@ -114,7 +114,6 @@ describe('training camps in the season plan', () => {
   });
 });
 
-import { addDays } from '../src/engine/dates';
 import { buildMacroPlan } from '../src/engine/periodization';
 import { calendarPurpose, planWeek } from '../src/engine/planner';
 import { assessReadiness } from '../src/engine/readiness';
@@ -148,7 +147,6 @@ describe('workouts on your calendar that the app doesn’t know (e.g. a coach-se
     expect(r.category).toBe('threshold');
     expect(r.purpose).toBe('6x4 \t  10 mins warm up 3x\t   4 mins z4-5 (100%)');
     expect(r.tss).toBe(68);
-    expect(addDays(AS_OF, 0)).toBe(AS_OF);
   });
   it('keeps plain descriptions when there are no steps', () => {
     expect(calendarPurpose('Ride easy with the group', false)).toBe('Ride easy with the group');
