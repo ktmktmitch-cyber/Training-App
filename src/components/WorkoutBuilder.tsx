@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { fmtMinutes } from '../engine/dates';
 import { classify, newCustomId, type CustomWorkout } from '../engine/custom';
+import { describeWorkout, type Described } from '../engine/describe';
 import type { Sport } from '../engine/runswim';
 import type { Block, Step } from '../engine/types';
 import { blocksLoad } from '../engine/workouts';
@@ -18,13 +19,28 @@ const STARTER: Block[] = [
 const UNIT: Record<Sport, string> = { ride: '% FTP', run: '% threshold pace', swim: '% CSS pace' };
 
 /** Build or edit your own workout: steps, repeat sets, ramps and cadence, with a live preview. */
-export function WorkoutBuilder({ initial, onDone }: { initial?: CustomWorkout; onDone: (saved: CustomWorkout | null) => void }) {
+export function WorkoutBuilder({ initial, description, onDone }: { initial?: CustomWorkout; description?: string; onDone: (saved: CustomWorkout | null) => void }) {
   const app = useApp();
-  const [name, setName] = useState(initial?.name ?? 'My workout');
-  const [sport, setSport] = useState<Sport>(initial?.sport ?? 'ride');
-  const [notes, setNotes] = useState(initial?.notes ?? '');
-  const [blocks, setBlocks] = useState<Block[]>(() => structuredClone(initial?.blocks ?? STARTER));
   const ftp = app.ftp;
+  const first = useMemo(() => (description && !initial ? describeWorkout(description, ftp) : null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const usable = first && first.blocks.length ? first : null;
+  const [name, setName] = useState(initial?.name ?? usable?.name ?? 'My workout');
+  const [sport, setSport] = useState<Sport>(initial?.sport ?? usable?.sport ?? 'ride');
+  const [notes, setNotes] = useState(initial?.notes ?? (usable ? description! : ''));
+  const [blocks, setBlocks] = useState<Block[]>(() => structuredClone(initial?.blocks ?? usable?.blocks ?? STARTER));
+  const [text, setText] = useState(description ?? '');
+  const [result, setResult] = useState<Described | null>(first);
+  const [showDescribe, setShowDescribe] = useState(!initial);
+
+  const create = () => {
+    const d = describeWorkout(text, ftp);
+    setResult(d);
+    if (!d.blocks.length) return;
+    setName(d.name);
+    setSport(d.sport);
+    setBlocks(d.blocks);
+    if (!notes.trim() || notes === description) setNotes(text.trim());
+  };
 
   const load = useMemo(() => blocksLoad(blocks), [blocks]);
   const cls = useMemo(() => classify(blocks), [blocks]);
@@ -57,6 +73,55 @@ export function WorkoutBuilder({ initial, onDone }: { initial?: CustomWorkout; o
 
   return (
     <div className="card stack-lg hero builder">
+      {showDescribe ? (
+        <div className="stack describe-box" style={{ gap: 6 }}>
+          <label className="field">
+            <span>Describe your workout</span>
+            <textarea
+              className="input"
+              rows={2}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && text.trim()) create();
+              }}
+              placeholder="e.g. 15 min warm up, 5x4min at 110% with 3 min rest, 10 min cool down"
+              aria-label="Describe your workout"
+            />
+          </label>
+          <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+            <button className="btn sm primary" disabled={!text.trim()} onClick={create}>
+              {result ? 'Re-create from description' : 'Create from description'}
+            </button>
+            <span className="tiny muted">Durations, repeats (5x4min, 3 sets of 10x30/30), % FTP, watts, zones, sweet spot / threshold / VO2 / sprints, rest between. Swims in metres.</span>
+          </div>
+          {result && (
+            <div className="describe-result tiny" role="status">
+              {result.blocks.length === 0 ? (
+                <span className="warn-text">Couldn’t find a workout in that — try something like “3x10 min at 95% with 5 min easy”.</span>
+              ) : (
+                <>
+                  <span className="good-text">✓ Built below — check it and change anything you like before saving.</span>
+                  {result.assumed.length > 0 && (
+                    <span>
+                      <b>Assumed:</b> {result.assumed.join(' · ')}
+                    </span>
+                  )}
+                </>
+              )}
+              {result.skipped.length > 0 && (
+                <span className="warn-text">
+                  <b>Didn’t understand:</b> {result.skipped.map((x) => `“${x}”`).join(', ')}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setShowDescribe(true)}>
+          ✎ Describe it in words instead
+        </button>
+      )}
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <label className="field" style={{ flex: '2 1 220px' }}>
           <span>Workout name</span>
