@@ -41,3 +41,47 @@ export function parseWorkoutDoc(raw: unknown, ftp: number | null): Block[] | nul
   }
   return out.length ? out : null;
 }
+
+/**
+ * Steps from an intervals.icu-style text description ("Warmup\n- Warm-up 10m ramp 50-72%\n\nIntervals 3x\n- Work 4m 100%
+ * - Recovery 2m 50-55%"), for calendar workouts whose structured steps aren't available.
+ */
+export function parseIcuDescription(desc: string | null | undefined): Block[] | null {
+  if (!desc) return null;
+  const out: Block[] = [];
+  let header: { name: string; reps: number } | null = null;
+  let cur: Block | null = null;
+  const dur = (t: string) => {
+    const m = t.match(/(?:^|\s)(?:(\d+)h)?(?:(\d+)m(?!\w))?(?:(\d+)s)?(?=\s|$)/);
+    if (!m || (!m[1] && !m[2] && !m[3])) return null;
+    return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+  };
+  for (const raw of desc.split('\n')) {
+    const line = raw.trim();
+    if (!line) {
+      cur = null;
+      header = null;
+      continue;
+    }
+    const step = line.match(/^-\s+(.*)$/);
+    if (!step) {
+      const rep = line.match(/^(.*?)\s*(\d+)x$/i);
+      header = rep ? { name: rep[1] || 'Set', reps: Number(rep[2]) } : { name: line, reps: 1 };
+      cur = null;
+      continue;
+    }
+    const body = step[1];
+    const secs = dur(body);
+    const pct = body.match(/(\d{2,3})(?:-(\d{2,3}))?%/);
+    if (!secs || !pct) continue;
+    const label = body.slice(0, body.search(/(?:^|\s)\d+[hms]/)).trim() || undefined;
+    const s: Step = { durationSec: secs, low: Number(pct[1]), high: Number(pct[2] ?? pct[1]), ramp: /\bramp\b/.test(body), label };
+    if (!cur) {
+      cur = { name: header?.name, reps: header?.reps ?? 1, steps: [] };
+      out.push(cur);
+    }
+    cur.steps.push(s);
+    if ((header?.reps ?? 1) === 1) cur = null; // single steps under a plain header are separate blocks
+  }
+  return out.length ? out : null;
+}
