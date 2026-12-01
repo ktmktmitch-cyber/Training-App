@@ -42,7 +42,7 @@ describe('describeWeek', () => {
     expect(s.variants).toHaveLength(1);
     expect(s.variants[0].names).toEqual(['Vets', 'Kyle', 'Tin']);
     const v = s.variants[0].workout;
-    expect(shape(v.blocks)).toEqual(['1x900@50', '3x270@62/30@122', '1x300@50', '3x270@62/30@122', '1x300@50', '3x270@62/30@122', '1x600@45']);
+    expect(shape(v.blocks)).toEqual(['1x900@50', '3x270@70/30@122', '1x300@50', '3x270@70/30@122', '1x300@50', '3x270@70/30@122', '1x600@45']);
     expect(v.assumed).toEqual([]);
   });
   it('matches names to riders by first name', () => {

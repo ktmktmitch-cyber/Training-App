@@ -156,7 +156,7 @@ describe('pasted text without line breaks', () => {
   });
   it('zone ranges', () => {
     const d = describeWorkout('10 min easy 20 min z4-5 10 min easy', 300);
-    expect(d.blocks[1].steps[0]).toMatchObject({ durationSec: 1200, low: 95, high: 118 });
+    expect(d.blocks[1].steps[0]).toMatchObject({ durationSec: 1200, low: 100, high: 110 });
   });
 });
 
@@ -165,7 +165,7 @@ describe('text pasted from a phone notes app (U+2028 line separators)', () => {
   const surge = "3x12\t\n15 mins warm up \n3x\t4:30 z2-3\u2028\t:30 z6\u20285 mins reco\u20283x\t4:30 z2-3\u2028\t:30 z6\u20285 mins reco\u20283x\t4:30 z2-3\u2028\t:30 z6\u202810 mins cool down";
   it('the :30 Z6 line belongs to the 3x 4:30 line before it', () => {
     const d = describeWorkout(surge, 290);
-    expect(flat(d)).toEqual(['900@50', ...Array(3).fill(['270@62', '30@122']).flat(), '300@50', ...Array(3).fill(['270@62', '30@122']).flat(), '300@50', ...Array(3).fill(['270@62', '30@122']).flat(), '600@45']);
+    expect(flat(d)).toEqual(['900@50', ...Array(3).fill(['270@70', '30@122']).flat(), '300@50', ...Array(3).fill(['270@70', '30@122']).flat(), '300@50', ...Array(3).fill(['270@70', '30@122']).flat(), '600@45']);
     expect(d.assumed).toEqual([]);
   });
   it('a rest line after a repeat is its recovery (6x4 written line by line with separators)', () => {
@@ -178,14 +178,14 @@ describe('names keep the real length', () => {
   it('3x 4:30 z2-3 + :30 z6 is not called "3×5 min"', () => {
     const d = describeWorkout(['15 mins warm up 3x 4:30 z2-3', ':30 z6', '5 mins reco', '3x 4:30 z2-3', ':30 z6', '10 mins cool down'].join('\n'), 290);
     expect(d.name).toBe('3×(4:30 Z2-3 + 30s Z6)');
-    expect(flat(d).slice(0, 7)).toEqual(['900@50', '270@62', '30@122', '270@62', '30@122', '270@62', '30@122']);
+    expect(flat(d).slice(0, 7)).toEqual(['900@50', '270@70', '30@122', '270@70', '30@122', '270@70', '30@122']);
   });
 });
 
 describe('bracketed (nested) repeats', () => {
   it('3x (3x (4:30 z2-3 then 30s z6) 5 min reco)', () => {
     const d = describeWorkout('15 minute warmup 3x (3x (4:30 z2-3 then 30s z6) 5 min reco) 10 min cool down', 290);
-    const set = [...Array(3).fill(['270@62', '30@122']).flat(), '300@50'];
+    const set = [...Array(3).fill(['270@70', '30@122']).flat(), '300@50'];
     expect(flat(d)).toEqual(['900@50', ...set, ...set, ...set, '600@45']);
     expect(d.name).toBe('3×(4:30 Z2-3 + 30s Z6)');
   });
@@ -197,5 +197,16 @@ describe('bracketed (nested) repeats', () => {
   it('a simple bracket: 3x (5 min tempo + 1 min z5)', () => {
     const d = describeWorkout('3x (5 min tempo + 1 min z5), 10 min cool down', 290);
     expect(flat(d).slice(0, 6)).toEqual(['300@78', '60@108', '300@78', '60@108', '300@78', '60@108']);
+  });
+});
+
+describe('zone ranges', () => {
+  it('neighbouring zones mean the border between them; wider ranges span them', () => {
+    expect(parseTarget('z2-3', 290)).toMatchObject({ low: 70, high: 80 });
+    expect(parseTarget('z1-2', 290)).toMatchObject({ low: 50, high: 60 });
+    expect(parseTarget('z3-4', 290)).toMatchObject({ low: 85, high: 95 });
+    expect(parseTarget('zone 4-5', 290)).toMatchObject({ low: 100, high: 110 });
+    expect(parseTarget('z6-7', 290)).toMatchObject({ low: 140, high: 160 });
+    expect(parseTarget('z2-4', 290)).toMatchObject({ low: 62, high: 103 });
   });
 });
