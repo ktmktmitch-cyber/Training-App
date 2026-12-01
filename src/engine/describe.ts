@@ -69,6 +69,11 @@ export function parseTarget(s: string, ftp: number): Target | null {
   if (m && ftp) return { low: Math.round((Number(m[1]) / ftp) * 100), high: Math.round((Number(m[2]) / ftp) * 100), label: `${m[1]}-${m[2]} W` };
   m = s.match(/(\d{2,4})\s*(?:w|watts)\b/);
   if (m && ftp) return { low: Math.round((Number(m[1]) / ftp) * 100), high: Math.round((Number(m[1]) / ftp) * 100), label: `${m[1]} W` };
+  m = s.match(/\b(?:z|zone\s*)([1-7])\s*(?:-|–|to|\/)\s*z?([1-7])\b/);
+  if (m) {
+    const [a, b] = [ZONES[m[1]], ZONES[m[2]]].sort((x, y) => x.low - y.low);
+    return { low: a.low, high: b.high, label: `Z${m[1]}-${m[2]}` };
+  }
   m = s.match(/\b(?:z|zone\s*)([1-7])\b/);
   if (m) return ZONES[m[1]];
   for (const [re, t] of WORDS) if (re.test(s)) return t;
@@ -107,7 +112,9 @@ function parts(text: string): string[] {
   }
   out.push(cur);
   return out
+    .flatMap((p) => p.split(/\t|\s{3,}|\u2028|\u2029/))
     .flatMap((p) => p.split(/\b(?:then|followed by|and then|after that)\b/))
+    .flatMap(splitRunOn)
     .flatMap((p) => {
       // "90 min zone 2 with 6x10s sprints" / "45 min easy with 6 strides": a steady block with efforts inside it
       const w = p.match(/^(.*?)\b(?:with|incl(?:uding)?|w\/)\b(.*)$/);
@@ -116,6 +123,34 @@ function parts(text: string): string[] {
     })
     .map((p) => p.trim().replace(/^[-•*]\s*/, '').replace(/^and\s+/, ''))
     .filter((p) => p && p !== INSIDE);
+}
+/** Pasted text often loses its line breaks ("10 mins warm up 3x 4 mins z4 2 mins rest …"): start a new part at each
+ * duration or repeat that follows a finished item — but not after "3x", "with", "at", "of" … ("5x4min with 3 min rest"). */
+const ITEM_START = new RegExp(`\\s+(?=\\d+\\s*x\\s*\\d|${DUR})`, 'g');
+const JOINERS = /(?:\d\s*x|\b(?:with|w\/|at|@|of|for|from|to|by|plus|and|incl|including|on|off|every|after|before|over|under|than|about|around|-|–))$/;
+/** "rest 3 min" joins, but "2 min rest | 6 min recovery" is two items */
+const REST_WORD = /\b(?:r|rest|rec|recovery|easy|off)$/;
+const DUR_THEN_REST = new RegExp(`${DUR}\\s*(?:of\\s*)?(?:r|rest|rec|recovery|easy|off)$`);
+function splitRunOn(p: string): string[] {
+  const out: string[] = [];
+  let from = 0;
+  let depth = 0;
+  for (let i = 0; i < p.length; i++) {
+    if (p[i] === '(') depth++;
+    else if (p[i] === ')') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && /\s/.test(p[i]) && (i === 0 || !/\s/.test(p[i - 1]))) {
+      ITEM_START.lastIndex = i;
+      const m = ITEM_START.exec(p);
+      if (!m || m.index !== i) continue;
+      const before = p.slice(from, i).trim();
+      // a new item only once the one before has a duration or repeat of its own
+      if (!before || JOINERS.test(before) || (REST_WORD.test(before) && !DUR_THEN_REST.test(before)) || !(durRe.test(before) || /\d\s*x\s*\d/.test(before))) continue;
+      out.push(before);
+      from = i;
+    }
+  }
+  out.push(p.slice(from));
+  return out;
 }
 /** marks a part that belongs inside the steady block before it */
 const INSIDE = '\u0001';
@@ -149,6 +184,8 @@ export function describeWorkout(input: string, ftp: number): Described {
   let mainName = '';
   let lastWork: Target | null = null;
   let recNote: string | null = null;
+  /** the repeat just added had no recovery written in it: a "2 min rest" line right after it is its recovery */
+  let recOpen = false;
 
   // efforts written inside a steady block ("90 min Z2 with 6x10s sprints") go in its middle; the total stays the same
   let inside: { steady: number; from: number } | null = null;
@@ -165,8 +202,16 @@ export function describeWorkout(input: string, ftp: number): Described {
     blocks.splice(steady, 1, { ...sb, steps: [{ ...sb.steps[0], durationSec: first }] }, ...added, { ...sb, steps: [{ ...sb.steps[0], durationSec: rest - first }] });
   };
 
-  for (const raw0 of parts(text)) {
+  const all = parts(text);
+  // A bare "6x4" first line above a written-out session is its title, not another set of intervals
+  let title = '';
+  if (all.length > 1 && /^\d+\s*x\s*\d+(?:\s*(?:min|mins|m|'))?$/.test(all[0].trim()) && all.slice(1).some((x) => /\d\s*x\s*\d/.test(x))) {
+    title = all.shift()!.trim().replace(/\s*x\s*/, '×');
+  }
+  for (const raw0 of all) {
     placeInside();
+    const openRec = recOpen;
+    recOpen = false;
     if (raw0.startsWith(INSIDE) && blocks.length) inside = { steady: blocks.length - 1, from: blocks.length };
     const raw = raw0.replace(INSIDE, '');
     const p = raw.trim();
@@ -239,6 +284,7 @@ export function describeWorkout(input: string, ftp: number): Described {
       if (rec == null) {
         rec = tgt.high >= 150 ? Math.max(120, on * 10) : tgt.high > 100 ? Math.max(60, on) : Math.max(120, Math.round(on / 3 / 60) * 60);
         recNote = `${rec >= 60 ? `${Math.round(rec / 60)} min` : `${rec}s`} easy between efforts`;
+        recOpen = true;
         assumed.push(recNote);
       }
       blocks.push({ name: tgt.label && !/%|W$/.test(tgt.label) ? tgt.label : 'Intervals', reps, steps: [st(on, tgt, 'Work'), st(rec, EASY, 'Recovery')] });
@@ -249,7 +295,7 @@ export function describeWorkout(input: string, ftp: number): Described {
 
     // "5 min easy between" / "3 min rest between" on its own line: the recovery for the repeat before it
     const prev = blocks[blocks.length - 1];
-    if (/\b(between|in between|rest|recovery|recover)\b/.test(p) && !isCool && prev && prev.reps > 1 && prev.steps.length === 2 && !(t && t.high >= 76)) {
+    if (openRec && /\b(between|in between|rest|recovery|recover)\b/.test(p) && !isCool && prev && prev.reps > 1 && prev.steps.length === 2 && !(t && t.high >= 76)) {
       const rs = p.match(durRe);
       const rsec = rs ? parseDuration(rs[1]) : null;
       if (rsec) {
@@ -308,6 +354,7 @@ export function describeWorkout(input: string, ftp: number): Described {
     blocks.push({ name: 'Cooldown', reps: 1, steps: [st(600, { low: 45, high: 55, label: '' }, 'Cool-down')] });
     assumed.push('added a 10 min cool-down');
   }
+  if (title) mainName = title;
   const name = (mainName || (sport === 'run' ? 'Run' : sport === 'swim' ? 'Swim' : 'Ride')).replace(/^\w/, (c) => c.toUpperCase());
   return { name: sport !== 'ride' && !/run|swim/i.test(name) ? `${name} (${sport})` : name, sport, blocks, assumed: [...new Set(assumed)], skipped };
 }

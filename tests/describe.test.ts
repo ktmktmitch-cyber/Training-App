@@ -136,3 +136,28 @@ describe('describeWorkout extras', () => {
     expect(d.assumed.join(' ')).not.toMatch(/between efforts/);
   });
 });
+
+describe('pasted text without line breaks', () => {
+  const pasted = '6x4 \t  10 mins warm up 3x\t   4 mins z4-5 (100%) \t   2 mins rest 6 mins recovery 3x\t   4 mins z4-5 (100%) \t   2 mins rest \t   10 mins cool down';
+  const lines = `6x4\n10 mins warm up\n3x 4 mins z4-5 (100%)\n2 mins rest\n6 mins recovery\n3x 4 mins z4-5 (100%)\n2 mins rest\n10 mins cool down`;
+  for (const [label, text] of [['run-on (tabs)', pasted], ['line by line', lines]]) {
+    it(`two sets of 3x4 with a 6 min recovery — ${label}`, () => {
+      const d = describeWorkout(text, 290);
+      expect(d.name).toBe('6×4');
+      expect(d.skipped).toEqual([]);
+      const shape = d.blocks.map((b) => `${b.reps}x${b.steps.map((s) => `${s.durationSec}@${s.low}`).join('/')}`);
+      expect(shape).toEqual(['1x600@50', '3x240@100/120@50', '1x360@45', '3x240@100/120@50', '1x600@45']);
+      expect(totalSeconds(d.blocks)).toBe(62 * 60);
+    });
+  }
+  it('splits a run-on line at each new item but keeps "with 3 min rest" together', () => {
+    const d = describeWorkout('15 min warm up 5x4min at 110% with 3 min rest 10 min cool down', 300);
+    expect(d.blocks.map((b) => b.reps)).toEqual([1, 5, 1]);
+    expect(d.blocks[1].steps[1].durationSec).toBe(180);
+    expect(d.assumed).toEqual([]);
+  });
+  it('zone ranges', () => {
+    const d = describeWorkout('10 min easy 20 min z4-5 10 min easy', 300);
+    expect(d.blocks[1].steps[0]).toMatchObject({ durationSec: 1200, low: 95, high: 118 });
+  });
+});
