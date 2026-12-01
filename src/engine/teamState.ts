@@ -70,8 +70,22 @@ export function riderTrainingState(r: TeamRider, asOf: ISODate): TeamState {
   const sig = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
 
   if (ctl < 3 && recentHours < 1) return make('inactive', 'Little or no training in the last month.', basis, d28);
-  if (last.form < -30 || ratio > 1.5) return make('strained', `Fatigue is far above fitness (form ${Math.round(last.form)}). Ease off for a few days.`, basis, d28);
+  // Weeks of deep fatigue without fitness rising is the more serious pattern: check it first
   if (avgForm14 < -25 && d28 <= 1) return make('overreaching', `Form has averaged ${Math.round(avgForm14)} for two weeks but fitness isn’t rising (${sig(d28)} in 4 weeks) — risk of overtraining. Plan a recovery week.`, basis, d28);
+  // Form in intervals.icu's high-risk zone (below −30 % of fitness, or −30 outright) outranks "improving":
+  // fitness rising while fatigue runs that far ahead is a short road to overreaching
+  const relForm = ctl >= 20 ? last.form / ctl : 0;
+  if (last.form < -30 || ratio > 1.5 || relForm < -0.3) {
+    const pct = ctl >= 10 ? ` (${Math.round((last.form / ctl) * 100)}% of fitness — high-risk zone)` : '';
+    return make(
+      'strained',
+      d28 >= Math.max(3, ctl28 * 0.08)
+        ? `Fitness is rising (${sig(d28)} in 4 weeks), but fatigue is far above it: form ${Math.round(last.form)}${pct}. Ease off for a few days so the work turns into fitness.`
+        : `Fatigue is far above fitness: form ${Math.round(last.form)}${pct}. Ease off for a few days.`,
+      basis,
+      d28,
+    );
+  }
   const upThresh = Math.max(3, ctl28 * 0.08);
   const downThresh = Math.max(4, ctl28 * 0.12);
   if (d28 >= upThresh || (prs28.length > 0 && d28 >= 0)) {

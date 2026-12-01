@@ -66,6 +66,8 @@ export type Journal = Record<ISODate, TagKey[]>;
 
 export interface MorningEffect {
   tags: TagKey[];
+  /** tags whose effect is on its 2nd+ morning (e.g. heavy drinking two nights ago) */
+  later?: TagKey[];
   excludeBaseline: boolean;
   excludeTrend: boolean;
 }
@@ -81,6 +83,8 @@ export function affectedMornings(journal: Journal): Record<ISODate, MorningEffec
         const m = addDays(day, i);
         const e = (out[m] ??= { tags: [], excludeBaseline: false, excludeTrend: false });
         if (!e.tags.includes(key)) e.tags.push(key);
+        if (i > 1 && !(e.later ??= []).includes(key)) e.later.push(key);
+        if (i === 1 && e.later?.includes(key)) e.later = e.later.filter((k) => k !== key);
         e.excludeBaseline ||= def.excludeBaseline;
         e.excludeTrend ||= def.excludeTrend;
       }
@@ -128,3 +132,25 @@ export function tagImpacts(journal: Journal, wellness: Wellness[], asOf: ISODate
   }
   return out;
 }
+
+/**
+ * Readiness points a logged behaviour is worth on a morning with no overnight data to measure its effect
+ * (sizes follow the typical HRV/RHR/sleep impact: heavy drinking ≈ a short night; a late meal or late
+ * caffeine a few points). A behaviour's later mornings count half.
+ */
+export const JOURNAL_READINESS_PTS: Record<TagKey, number> = {
+  alcohol_light: 5,
+  alcohol_heavy: 12,
+  cannabis: 5,
+  late_meal: 3,
+  caffeine_late: 3,
+  travel: 8,
+  altitude: 8,
+  heat: 4,
+  illness: 12,
+  vaccine: 8,
+  poor_sleep: 10,
+  stress: 6,
+  late_workout: 4,
+  other_exclude: 0,
+};
