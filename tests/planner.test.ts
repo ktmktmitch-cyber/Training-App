@@ -113,3 +113,44 @@ describe('training camps in the season plan', () => {
     expect(b.find((x) => x.date === end)!.ctl).toBeGreaterThan(a.find((x) => x.date === end)!.ctl + 3);
   });
 });
+
+import { addDays } from '../src/engine/dates';
+import { buildMacroPlan } from '../src/engine/periodization';
+import { calendarPurpose, planWeek } from '../src/engine/planner';
+import { assessReadiness } from '../src/engine/readiness';
+import { computeTrends } from '../src/engine/trends';
+import { DEFAULT_PREFS, DEFAULT_STRENGTH, defaultGoal } from '../src/lib/defaults';
+import { demoData } from '../src/lib/demo';
+describe('workouts on your calendar that the app doesn’t know (e.g. a coach-sent custom workout)', () => {
+  const AS_OF = '2026-12-01';
+  const doc = {
+    steps: [
+      { ramp: true, text: 'Warm-up', power: { start: 50, end: 72, units: '%ftp' }, warmup: true, duration: 600 },
+      { reps: 3, text: 'Intervals 3x', steps: [{ text: 'Work', power: { value: 100, units: '%ftp' }, duration: 240 }, { text: 'Recovery', power: { start: 50, end: 55, units: '%ftp' }, duration: 120 }] },
+      { text: 'Easy', power: { start: 45, end: 55, units: '%ftp' }, duration: 360 },
+      { reps: 3, text: 'Intervals 3x', steps: [{ text: 'Work', power: { value: 100, units: '%ftp' }, duration: 240 }, { text: 'Recovery', power: { start: 50, end: 55, units: '%ftp' }, duration: 120 }] },
+      { text: 'Cool-down', power: { start: 45, end: 55, units: '%ftp' }, cooldown: true, duration: 600 },
+    ],
+  };
+  const description = '6x4 \t  10 mins warm up 3x\t   4 mins z4-5 (100%)\n\nWarmup\n- Warm-up 10m ramp 50-72%\n\nIntervals 3x\n- Work 4m 100%\n- Recovery 2m 50-55%\n\nFueling: Carb-rich meal 2-3 h before.';
+  const ev = { id: 'e9', date: AS_OF, category: 'WORKOUT', type: 'Ride', name: '6×4', plannedSec: 3720, plannedTss: 68, description, workoutDoc: doc, externalId: 'tacoach-2026-12-01-custom-mx4v5agxwjof-L0-mx4v5km215s' } as any;
+  it('shows its steps (chart and table) and only the written text as its description', () => {
+    const demo = demoData(AS_OF);
+    const g = defaultGoal(AS_OF);
+    const p = planWeek({
+      startDate: AS_OF, asOf: AS_OF, week: { startDate: AS_OF, hours: 8, days: {} }, goal: g, macro: buildMacroPlan(g, [], AS_OF), prefs: DEFAULT_PREFS, strength: DEFAULT_STRENGTH,
+      readiness: assessReadiness(demo.wellness, AS_OF), trends: computeTrends(demo.activities, demo.wellness, AS_OF), profile: demo.profile, events: [ev],
+    });
+    const r = p.days.find((d) => d.date === AS_OF)!.ride!;
+    expect(r.fixed).toBe('calendar');
+    expect(r.blocks.map((b) => b.reps)).toEqual([1, 3, 1, 3, 1]);
+    expect(r.blocks[1].steps[0]).toMatchObject({ durationSec: 240, low: 100, high: 100 });
+    expect(r.category).toBe('threshold');
+    expect(r.purpose).toBe('6x4 \t  10 mins warm up 3x\t   4 mins z4-5 (100%)');
+    expect(r.tss).toBe(68);
+    expect(addDays(AS_OF, 0)).toBe(AS_OF);
+  });
+  it('keeps plain descriptions when there are no steps', () => {
+    expect(calendarPurpose('Ride easy with the group', false)).toBe('Ride easy with the group');
+  });
+});
