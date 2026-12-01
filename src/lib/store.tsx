@@ -849,21 +849,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [startDate, asOf, week, settings.goal, macro, settings.prefs, settings.strength, readiness, trends, effProfile, ftp, events, progression, loadFocus, carryOver, limiter],
   );
   const basePlan = useMemo(() => planWeek(planInput), [planInput]);
-  // What the plan itself would recommend on days that have a workout from your coach / calendar, or that
-  // you changed (so "↺ Recommended" can say what it goes back to)
-  const autoPlan = useMemo(() => {
-    if (!basePlan.days.some((d) => d.ride?.fixed === 'calendar' || d.ride?.fixed === 'pinned')) return null;
-    const days = Object.fromEntries(
-      Object.entries(planInput.week.days).map(([k, c]) => [k, c.status === 'pinned' || c.skipCalendar ? { ...c, status: 'available' as const, pinned: undefined, skipCalendar: undefined } : c]),
-    );
-    return planWeek({ ...planInput, week: { ...planInput.week, days }, events: planInput.events.filter((e) => !(e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`)) && !isReplacedCoachNote(e)) });
+  // What "↺ Recommended" gives on a day you changed (or that has your coach's / a calendar workout): the plan
+  // re-made with just that day reset — exactly what the button does — so the name it shows is what you get
+  const recByDate = useMemo(() => {
+    const out: Record<ISODate, PlannedWorkout | null> = {};
+    for (const d of basePlan.days) {
+      if (d.ride?.fixed !== 'calendar' && d.ride?.fixed !== 'pinned') continue;
+      const cfg = planInput.week.days[d.date];
+      // (the same change the button makes: the day open for the plan, without your pick or a calendar workout)
+      const onCal = planInput.events.some((e) => e.date === d.date && e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`));
+      const days = { ...planInput.week.days, [d.date]: { ...(cfg ?? { maxMinutes: null }), status: 'available' as const, pinned: undefined, group: undefined, skipCalendar: onCal || undefined } };
+      out[d.date] = planWeek({ ...planInput, week: { ...planInput.week, days } }).days.find((x) => x.date === d.date)?.ride ?? null;
+    }
+    return out;
   }, [basePlan, planInput]);
   const sportsPlan = useMemo(
     () =>
       applySports({
-        plan: autoPlan
-          ? { ...basePlan, days: basePlan.days.map((d) => (d.ride?.fixed === 'calendar' || d.ride?.fixed === 'pinned' ? { ...d, recommended: autoPlan.days.find((x) => x.date === d.date)?.ride ?? null } : d)) }
-          : basePlan,
+        plan: { ...basePlan, days: basePlan.days.map((d) => (d.date in recByDate ? { ...d, recommended: recByDate[d.date] } : d)) },
         sport,
         hours: week.hours,
         macroWeek: basePlan.macroWeek,
@@ -874,7 +877,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         minRestDays: settings.prefs.minRestDays,
         event: settings.goal.eventType,
       }),
-    [basePlan, autoPlan, sport, week.hours, readiness, data.activities, asOf, effProfile, settings.prefs.minRestDays, settings.goal.eventType],
+    [basePlan, recByDate, sport, week.hours, readiness, data.activities, asOf, effProfile, settings.prefs.minRestDays, settings.goal.eventType],
   );
   const plan = useMemo(() => applySecondSessions(sportsPlan, (d) => week.days[d], effProfile?.weightKg ?? null, readiness), [sportsPlan, week.days, effProfile, readiness]);
 

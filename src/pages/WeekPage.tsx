@@ -30,6 +30,8 @@ export function WeekPage() {
   const blocked = plan.days.filter((d) => d.status === 'off').map((d) => dowShort(d.date));
   const groups = plan.days.filter((d) => d.status === 'group').map((d) => dowShort(d.date));
   const mw = plan.macroWeek;
+  /** a workout on your intervals.icu calendar that day (your coach's, another app's) — not one this app sent */
+  const onCalendar = (date: string) => app.events.some((e) => e.date === date && e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith('trainingapp-'));
 
   const copyText = async () => {
     const lines = plan.days.map((d) => {
@@ -104,7 +106,7 @@ export function WeekPage() {
         showToast('Back to your coach’s workout.');
       }}
       onUseRecommended={() => {
-        setDay(d.date, { ...(week.days[d.date] ?? { maxMinutes: null }), status: 'available', skipCalendar: true, pinned: undefined });
+        setDay(d.date, { ...(week.days[d.date] ?? { maxMinutes: null }), status: 'available', skipCalendar: onCalendar(d.date) || undefined, pinned: undefined, group: undefined });
         app.schedule(d.date, null);
         showToast('Using the app’s recommendation for this day — “Coach’s plan” brings your coach’s workout back.');
       }}
@@ -119,7 +121,8 @@ export function WeekPage() {
           showToast('Moved workout put back.');
           return;
         }
-        setDay(d.date, null);
+        // the plan's pick for this day — the same one "↺ Recommended" names
+        setDay(d.date, { ...(week.days[d.date] ?? { maxMinutes: null }), status: 'available', pinned: undefined, group: undefined, skipCalendar: onCalendar(d.date) || undefined });
         app.schedule(d.date, null);
         showToast('Back to the recommended workout.');
       }}
