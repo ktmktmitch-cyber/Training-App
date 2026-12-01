@@ -295,7 +295,7 @@ export function riderMetrics(r: TeamRider, asOf: ISODate, deep?: DeepRider | nul
   }
   if (deep && !deep.error) {
     loadFocus = computeLoadFocus(deep.activities, asOf, 'base', 'fitness');
-    readiness = assessReadiness(deep.wellness, asOf);
+    readiness = assessReadiness(deep.wellness, asOf, { activities: deep.activities });
     status = trainingStatus(deep.wellness, readiness, asOf);
     hoursLast4w = round(deep.activities.filter((a) => countsForHours(a) && diffDays(asOf, a.date) < 28).reduce((s, a) => s + a.movingSec, 0) / 3600, 1);
     const byDay = new Map<ISODate, number>();

@@ -1,10 +1,10 @@
 import { addDays, diffDays, fmtShort, mondayOf } from '../engine/dates';
-import { canChooseRest, EVENT_LABELS, PHASE_LABELS, taperDaysFor } from '../engine/periodization';
+import { canChooseRest, canSkipRest, EVENT_LABELS, PHASE_LABELS, taperDaysFor } from '../engine/periodization';
 import { projectSeason } from '../engine/projection';
 import type { EventType, GoalSettings, IntensityModel, LoadPattern, Phase, PeriodizationModel } from '../engine/types';
 import { LineChart } from '../components/charts';
 import { Field, Seg, NumberInput } from '../components/ui';
-import { toggleRestWeek } from '../lib/restWeeks';
+import { toggleIgnoreDetectedRest, toggleRestWeek, toggleSkipRest } from '../lib/restWeeks';
 import { RacesCard } from '../components/RacesCard';
 import { WeeksOffCard } from '../components/WeeksOffCard';
 import { CampsCard } from '../components/CampsCard';
@@ -197,14 +197,24 @@ export function SeasonPage() {
           </div>
           {macro.goalDate && <span className="chip">Taper ≈ {taperDaysFor(g.eventType, g.eventDurationHours)} days</span>}
         </div>
+        {macro.weeks
+          .filter((w) => w.detectedRest && diffDays(asOf, w.start) < 35)
+          .map((w) => (
+            <p key={w.start} className="small ink2" role="status">
+              The week of <b>{fmtShort(w.start)}</b> counted as a rest week (detected: {w.detectedRest!.tss} TSS vs ~{w.detectedRest!.usual} usual) — the loading cycle restarted from it.{' '}
+              <button className="btn sm ghost" onClick={() => toggleIgnoreDetectedRest(app, w.start)}>
+                Don’t count it
+              </button>
+            </p>
+          ))}
         <div className="tl-scroll">
         <div style={{ minWidth: weeks.length * 16 }}>
         <div className="timeline" aria-label="Weekly volume by phase — tap a week to make it a rest week">
           {weeks.map((w) => (
             <button
               key={w.start}
-              className={`tl-week ${w.start === currentMonday ? 'current' : ''} ${w.userRest ? 'mine' : ''} ${w.camp ? 'camp' : ''} ${w.postCamp ? 'post-camp' : ''}`}
-              title={`${fmtShort(w.start)} · ${PHASE_LABELS[w.phase]} ${w.camp ? `(⛺ ${w.camp.name}: ${w.camp.days} camp days, ~${Math.round(w.camp.minutes / 60)} h)` : w.postCamp ? `(recovery after ${w.postCamp})` : w.userAway ? '(away)' : w.userRest ? '(your rest week)' : w.weekType !== 'load' ? `(${w.weekType})` : ''} · ${Math.round(w.volumeFactor * 100)}% volume${canChooseRest(w) ? ' — tap to ' + (w.userRest ? 'undo' : 'make it a rest week') : ''}`}
+              className={`tl-week ${w.start === currentMonday ? 'current' : ''} ${w.userRest || w.detectedRest ? 'mine' : ''} ${w.camp ? 'camp' : ''} ${w.postCamp ? 'post-camp' : ''}`}
+              title={`${fmtShort(w.start)} · ${PHASE_LABELS[w.phase]} ${w.camp ? `(⛺ ${w.camp.name}: ${w.camp.days} camp days, ~${Math.round(w.camp.minutes / 60)} h)` : w.postCamp ? `(recovery after ${w.postCamp})` : w.userAway ? '(away)' : w.userRest ? '(your rest week)' : w.detectedRest ? `(rest week in practice: ${w.detectedRest.tss} TSS vs ~${w.detectedRest.usual})` : w.skippedRest ? '(recovery skipped)' : w.weekType !== 'load' ? `(${w.weekType})` : ''} · ${Math.round(w.volumeFactor * 100)}% volume${canChooseRest(w) ? ' — tap to ' + (w.userRest ? 'undo' : 'make it a rest week') : ''}`}
               aria-label={`Week of ${fmtShort(w.start)}, ${w.camp ? `training camp ${w.camp.name}` : w.postCamp ? 'recovery after camp' : w.userAway ? 'away' : w.userRest ? 'your rest week' : w.weekType}`}
               disabled={!canChooseRest(w)}
               onClick={() => toggleRestWeek(app, w.start)}
@@ -282,8 +292,18 @@ export function SeasonPage() {
                   </td>
                   <td>
                     <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                      {w.camp ? `⛺ camp · ${w.camp.name} (${w.camp.days} d, ~${Math.round(w.camp.minutes / 60)} h)` : w.postCamp ? 'recovery (after camp)' : w.userAway ? 'away' : w.userRest ? 'rest (yours)' : w.weekType === 'hit_block' ? 'HIT block' : w.weekType}
-                      {canChooseRest(w) && (
+                      {w.camp ? `⛺ camp · ${w.camp.name} (${w.camp.days} d, ~${Math.round(w.camp.minutes / 60)} h)` : w.postCamp ? 'recovery (after camp)' : w.userAway ? 'away' : w.userRest ? 'rest (yours)' : w.detectedRest ? `rest (detected · ${w.detectedRest.tss} TSS)` : w.skippedRest ? 'load (recovery skipped)' : w.weekType === 'hit_block' ? 'HIT block' : w.weekType}
+                      {w.detectedRest && (
+                        <button className="btn sm ghost" onClick={() => toggleIgnoreDetectedRest(app, w.start)} title={`${w.detectedRest.tss} TSS vs ~${w.detectedRest.usual} usual — counted as a rest week. Tap if it wasn’t one.`}>
+                          Don’t count
+                        </button>
+                      )}
+                      {(canSkipRest(w) || w.skippedRest) && w.start >= currentMonday && (
+                        <button className="btn sm ghost" onClick={() => toggleSkipRest(app, w.start)} title={w.skippedRest ? 'Rest this week after all' : 'Train through this recovery week (the recovery moves to the week after)'}>
+                          {w.skippedRest ? 'Rest after all' : 'Train through'}
+                        </button>
+                      )}
+                      {canChooseRest(w) && !w.skippedRest && (
                         <button className="btn sm ghost" onClick={() => toggleRestWeek(app, w.start)} title={w.userRest ? 'Undo this rest week' : 'Make this a rest week (the loading cycle restarts after it)'}>
                           {w.userRest ? 'Undo' : 'Rest'}
                         </button>

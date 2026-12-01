@@ -27,3 +27,23 @@ export function weekOffKind(app: ReturnType<typeof useApp>, weekStart: ISODate):
 export function toggleRestWeek(app: ReturnType<typeof useApp>, weekStart: ISODate): void {
   setWeekOff(app, weekStart, weekOffKind(app, weekStart) ? null : 'rest');
 }
+
+/** Train through a planned recovery week (or undo that). The recovery moves to the week after. */
+export function toggleSkipRest(app: ReturnType<typeof useApp>, weekStart: ISODate): void {
+  const monday = mondayOf(weekStart);
+  app.updateSettings((s) => {
+    const cur = s.goal.skipRestWeeks ?? [];
+    const next = cur.includes(monday) ? cur.filter((d) => d !== monday) : [...cur, monday].sort();
+    return { ...s, goal: { ...s.goal, skipRestWeeks: next } };
+  });
+}
+
+/** Stop (or start again) counting a past easy week as a rest week. */
+export function toggleIgnoreDetectedRest(app: ReturnType<typeof useApp>, weekStart: ISODate): void {
+  const monday = mondayOf(weekStart);
+  app.updateSettings((s) => {
+    const cur = s.goal.ignoreDetectedRest ?? [];
+    const next = cur.includes(monday) ? cur.filter((d) => d !== monday) : [...cur, monday].sort();
+    return { ...s, goal: { ...s.goal, ignoreDetectedRest: next } };
+  });
+}
