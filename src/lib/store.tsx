@@ -1023,11 +1023,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const pushSig = useMemo(() => {
     if (!canPush || !fresh || !effProfile || stored.source !== 'intervals' || syncing) return null;
     try {
-      return JSON.stringify(buildPush(plan));
+      // this week and all of next week (what the Week tab shows) go to intervals.icu / Garmin
+      return JSON.stringify(buildPush(nextPlan ? { ...plan, days: [...plan.days, ...nextPlan.days.filter((d) => !plan.days.some((x) => x.date === d.date))] } : plan));
     } catch {
       return null;
     }
-  }, [canPush, fresh, effProfile, stored.source, syncing, buildPush, plan]);
+  }, [canPush, fresh, effProfile, stored.source, syncing, buildPush, plan, nextPlan]);
   // A failed send retries by itself (30 s, 2 min, then every 5 min) and as soon as you're back online or
   // return to the app — there's no "send" button to press.
   const [retry, setRetry] = useState(0);
