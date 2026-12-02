@@ -72,15 +72,37 @@ export function TeamPage() {
   const vo2s = ok.map((r) => t.metrics[r.id]?.vo2.value).filter((v): v is number => v != null);
   const hasDeep = ok.some((r) => t.metrics[r.id]?.loadFocus);
   const me = ok.find((r) => r.id === meId) ?? null;
-  const rank = (k: keyof TeamRider) => (me ? [...ok].sort((a, b) => ((b[k] as number) ?? -1) - ((a[k] as number) ?? -1)).findIndex((r) => r.id === me.id) + 1 : null);
+  const rank = (k: keyof TeamRider) => (me ? [...ok].sort((a, b) => ((valOf(b, k) as number) ?? -1) - ((valOf(a, k) as number) ?? -1)).findIndex((r) => r.id === me.id) + 1 : null);
+
+  // Estimated FTP as on the Progress page (blends eFTP, best recent effort and power at LTHR), for you from your own
+  // data and for teammates from their rides (coach data); intervals.icu's eFTP where their rides aren't loaded
+  const ftpEst = useMemo(() => {
+    const out: Record<string, { watts: number | null; wkg: number | null; from: string }> = {};
+    for (const r of ok) {
+      const d = t.deep[r.id];
+      const perf = r.id === meId ? app.performance : d && !d.error && d.activities.length ? analyzePerformance(d.activities, d.wellness, d.profile, app.asOf) : null;
+      const est = perf?.ftp.estimate ?? null;
+      const weight = (r.eftp_watts && r.eftp_wkg ? r.eftp_watts / r.eftp_wkg : null) ?? (r.id === meId ? app.profile?.weightKg : d?.profile?.weightKg) ?? null;
+      const watts = est ?? r.eftp_watts ?? null;
+      out[r.id] = {
+        watts,
+        wkg: watts && weight ? Math.round((watts / weight) * 100) / 100 : (r.eftp_wkg ?? null),
+        from: est ? `Estimated FTP from ${r.id === meId ? 'your' : 'their'} rides (${perf!.ftp.confidence} confidence)${r.eftp_watts ? ` · intervals.icu eFTP ${r.eftp_watts} W` : ''}` : 'intervals.icu eFTP (their rides aren’t loaded here)',
+      };
+    }
+    return out;
+  }, [ok, t.deep, meId, app.performance, app.profile, app.asOf]);
 
   const val = (r: TeamRider, k: SortKey): number | string | null => {
     const m = t.metrics[r.id];
+    if (k === 'eftp_watts') return ftpEst[r.id]?.watts ?? null;
+    if (k === 'eftp_wkg') return ftpEst[r.id]?.wkg ?? null;
     if (k === 'vo2') return m?.vo2.value ?? null;
     if (k === 'stale') return m?.staleness.score ?? null;
     if (k === 'lowShare') return m?.loadFocus ? m.loadFocus.share.low : null;
     return r[k] as number | string | null;
   };
+  const valOf = (r: TeamRider, k: keyof TeamRider) => (k === 'eftp_watts' || k === 'eftp_wkg' ? val(r, k as SortKey) : r[k]);
   const rows = [...ok].sort((a, b) => {
     const x = val(a, sort.key);
     const y = val(b, sort.key);
@@ -254,7 +276,7 @@ export function TeamPage() {
                 </th>
                 {th('fitness', 'Fitness', 'num')}
                 {th('form', 'Form', 'num')}
-                {th('eftp_watts', 'eFTP', 'num')}
+                {th('eftp_watts', 'FTP', 'num')}
                 {th('eftp_wkg', 'W/kg', 'num')}
                 {th('vo2', 'VO2max', 'num')}
                 {th('stale', 'Staleness')}
@@ -285,8 +307,8 @@ export function TeamPage() {
                     <td className="form-cell">
                       <FormBadge tsb={r.form} />
                     </td>
-                    <td className="num">{r.eftp_watts ?? dash}</td>
-                    <td className="num">{r.eftp_wkg?.toFixed(2) ?? dash}</td>
+                    <td className="num" title={ftpEst[r.id]?.from}>{ftpEst[r.id]?.watts ?? dash}</td>
+                    <td className="num" title={ftpEst[r.id]?.from}>{ftpEst[r.id]?.wkg?.toFixed(2) ?? dash}</td>
                     <td className="num" title={m?.vo2.method}>
                       {m?.vo2.value?.toFixed(0) ?? dash}
                     </td>
@@ -579,7 +601,7 @@ export function TeamPage() {
         <ul className="why" style={{ marginTop: 10 }}>
           <li><b>Hours and miles</b> — moving time and distance from every ride and run, by calendar week (Mon-Sun), month and year.</li>
           <li><b>Fitness / form</b> — intervals.icu CTL (≈6-week load average) and TSB (fitness − fatigue). −10 to −30 is productive (green), below −30 is high risk (red), above +5 is fresh.</li>
-          <li><b>eFTP</b> — intervals.icu’s estimated FTP from recent rides, in watts and per kg.</li>
+          <li><b>FTP</b> — the estimated FTP from the Progress page (it blends intervals.icu’s eFTP, the best recent effort and power at threshold heart rate), worked out from each rider’s rides when they’re loaded (yours always; everyone’s for a coach) — otherwise intervals.icu’s eFTP. Hover a value to see which. In watts and per kg.</li>
           <li><b>VO2max estimate</b> — maximal aerobic power ≈ best 5-min power (from 3- and 12-min bests with a critical-power model, or the rider’s power-duration model), converted with the ACSM cycling equation (10.8 × W/kg + 7 ml/kg/min). Averaged with the Garmin estimate when detailed metrics are loaded. A field estimate — a lab test is the reference.</li>
           <li><b>Staleness</b> — risk of the flat, overreached state that precedes overtraining (Foster’s monotony/strain model), plus chronically deep fatigue, no top-end stimulus for 3+ weeks, inactivity, stalled power with rising load, and (with detailed metrics) suppressed HRV / elevated resting HR. Hover for the reasons.</li>
           <li><b>Load mix</b> — 4-week split of training load into low aerobic / high aerobic / anaerobic (Garmin-style load focus), from each rider’s power or heart-rate zones.</li>
@@ -594,7 +616,11 @@ function RiderDetail({ r, m, riders, onPick, coach, deep }: { r: TeamRider; m: R
   const trend = r.trend;
   const [tab, setTab] = useState<'performance' | 'load' | 'recovery'>('performance');
   const state = riderTrainingState(r, today());
-  const perf = useMemo(() => (coach && deep && !deep.error && deep.activities.length ? analyzePerformance(deep.activities, deep.wellness, deep.profile, today()) : null), [coach, deep]);
+  const appCtx = useApp();
+  const isMe = r.id === (appCtx.account?.id ?? appCtx.data.profile?.id);
+  const perf = useMemo(() => (isMe ? appCtx.performance : coach && deep && !deep.error && deep.activities.length ? analyzePerformance(deep.activities, deep.wellness, deep.profile, today()) : null), [coach, deep, isMe, appCtx.performance]);
+  const estW = perf?.ftp.estimate ?? null;
+  const ftpW = estW ?? r.eftp_watts ?? null;
   const weight = r.eftp_watts && r.eftp_wkg ? r.eftp_watts / r.eftp_wkg : null;
   const bests: [string, number | null, boolean | undefined][] = [
     ['5 s', r.p5s, r.p5s_pr],
@@ -640,8 +666,11 @@ function RiderDetail({ r, m, riders, onPick, coach, deep }: { r: TeamRider; m: R
           <span>Form (TSB)</span>
         </div>
         <div>
-          <b className="num">{r.eftp_watts ? `${r.eftp_watts} W` : dash}</b>
-          <span>eFTP {r.eftp_wkg ? `· ${r.eftp_wkg.toFixed(2)} W/kg` : ''}</span>
+          <b className="num">{ftpW ? `${ftpW} W` : dash}</b>
+          <span>
+            {estW ? 'Estimated FTP' : 'eFTP'}
+            {ftpW && weight ? ` · ${(ftpW / weight).toFixed(2)} W/kg` : ''}
+          </span>
         </div>
         <div>
           <b className="num">{m?.vo2.value?.toFixed(1) ?? dash}</b>
