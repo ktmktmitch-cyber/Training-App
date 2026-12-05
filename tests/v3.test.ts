@@ -199,7 +199,7 @@ describe('cadence targets', () => {
     expect(work.every((s) => s.cadence === '95-105rpm')).toBe(true);
     const thr = plan('threshold').blocks.flatMap((b) => b.steps).filter((s) => s.low >= 90);
     expect(thr.every((s) => s.cadence === '85-95rpm')).toBe(true);
-    expect(plan('ftp_test').blocks.flatMap((b) => b.steps).filter((s) => s.low >= 90).some((s) => s.cadence)).toBe(false);
+    expect(plan('ftp_test').blocks.flatMap((b) => b.steps).filter((s) => s.low >= 90 && !s.label?.startsWith('fast spin')).some((s) => s.cadence)).toBe(false);
     expect(plan('endurance').blocks.slice(1, -1).flatMap((b) => b.steps).some((s) => s.cadence)).toBe(false);
     expect(plan('torque').blocks.flatMap((b) => b.steps).find((s) => s.low >= 80)!.cadence).toBe('55-65rpm'); // keeps its own
   });

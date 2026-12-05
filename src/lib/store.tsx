@@ -757,7 +757,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
   // Activities with the context you logged (indoor/no fan, caffeine, stimulant…) for the heart-rate based analyses
   // …plus "drank the night before" from your journal on rides you haven't tagged yourself
-  const rideCtx = useMemo(() => withJournalContext(data.activities, rideContext, journalState), [data.activities, rideContext, journalState]);
+  const rideCtx = useMemo(() => withJournalContext(data.activities, rideContext, journalState, data.wellness), [data.activities, rideContext, journalState, data.wellness]);
   const tagged = useMemo(() => applyRideContext(data.activities, rideCtx), [data.activities, rideCtx]);
   const trends = useMemo(() => computeTrends(tagged, data.wellness, asOf), [tagged, data.wellness, asOf]);
   const progression = useMemo(() => computeProgression(data.activities, feedback, asOf), [data.activities, feedback, asOf]);

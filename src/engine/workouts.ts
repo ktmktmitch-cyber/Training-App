@@ -74,6 +74,18 @@ function recoveryBetween(min: number): Block {
   return block(undefined, 1, [steady(m(min), 50, 55)]);
 }
 
+/**
+ * Pre-test openers, after the warmup: a short effort at the test's intensity and a couple of fast spin-ups
+ * wake up the legs (and the anaerobic system) so the first minutes of a max effort aren't wasted, then
+ * enough easy riding to arrive fresh. Based on the Allen & Coggan / TrainerRoad test warmups.
+ */
+function testOpeners(effort: Step, easyAfter = 5): Block[] {
+  return [
+    block('Spin-ups', 3, [steady(s(30), 90, 100, { cadence: '110+rpm', label: 'fast spin, light gear' }), steady(s(90), 50, 55)]),
+    block('Opener', 1, [effort, steady(m(easyAfter), 50, 55, { label: 'easy — get ready' })]),
+  ];
+}
+
 /** Interval sets: `sets` blocks of `reps` × [work, rest], with `between` minutes easy between sets. */
 function sets(
   count: number,
@@ -650,14 +662,13 @@ const ftpTest: WorkoutTemplate = {
   category: 'test',
   intensity: 'hard',
   key: true,
-  minMin: 60,
-  maxMin: 75,
+  minMin: 75,
+  maxMin: 90,
   levels: 1,
   purpose: 'Classic 20-min test (FTP ≈ 95% of 20-min power). Optional — intervals.icu already estimates eFTP from your rides.',
   build(d) {
     const main = [
-      block('Primers', 3, [steady(m(1), 100, 105), steady(m(1), 50)]),
-      recoveryBetween(5),
+      ...testOpeners(steady(m(5), 100, 105, { label: 'hard but controlled — not all-out' }), 10),
       block('Test', 1, [steady(m(20), 100, 108, { label: 'best sustainable effort' })]),
     ];
     return { name: 'FTP Test (20 min)', blocks: assemble(d, main, { wu: 15, cd: 10 }) };
@@ -1100,13 +1111,17 @@ const durabilityVo2 = longWith({
   ],
 });
 
-const rampSteps = (): Block[] => [block('Ramp (go until you can’t hold it)', 1, Array.from({ length: 18 }, (_, i) => steady(m(1), 50 + i * 6, 50 + i * 6)))];
+const rampSteps = (): Block[] => [
+  block('Spin-ups', 2, [steady(s(20), 90, 100, { cadence: '110+rpm', label: 'fast spin, light gear' }), steady(s(100), 50, 55)]),
+  recoveryBetween(2),
+  block('Ramp (go until you can’t hold it)', 1, Array.from({ length: 18 }, (_, i) => steady(m(1), 50 + i * 6, 50 + i * 6))),
+];
 const rampTest = custom({
   id: 'ramp_test',
   name: 'Ramp Test',
   category: 'test',
   intensity: 'hard',
-  wu: 10,
+  wu: 12,
   cd: 10,
   purpose: '1-minute steps rising ~6% FTP each until failure. FTP ≈ 75% of your best 1-minute power. Quick and repeatable, but favours riders with big anaerobic power.',
   tags: ['test', 'indoor'],
@@ -1118,10 +1133,11 @@ const test8 = custom({
   name: '8-Minute Test',
   category: 'test',
   intensity: 'hard',
-  wu: 20,
+  wu: 15,
+  primers: true,
   purpose: 'Two 8-minute maximal efforts with 10 minutes recovery. FTP ≈ 90% of the average of the two.',
   tags: ['test'],
-  levels: [{ label: '(2×8)', main: () => [block('Test', 2, [steady(m(8), 105, 115, { label: 'best sustainable' }), steady(m(10), 50, 55)])] }],
+  levels: [{ label: '(2×8)', main: () => [...testOpeners(steady(m(2), 105, 110, { label: 'at test pace' })), block('Test 1', 1, [steady(m(8), 105, 115, { label: 'best sustainable' })]), recoveryBetween(10), block('Test 2', 1, [steady(m(8), 105, 115, { label: 'best sustainable' })])] }],
 });
 
 const testCp = custom({
@@ -1129,11 +1145,12 @@ const testCp = custom({
   name: 'Critical Power Test (3 + 12)',
   category: 'test',
   intensity: 'hard',
-  wu: 20,
+  wu: 15,
+  primers: true,
   maxMin: 120,
   purpose: 'A 3-minute and a 12-minute all-out effort, 30 min apart. Gives critical power and W′ — the model intervals.icu uses for eFTP.',
   tags: ['test'],
-  levels: [{ label: '', main: () => [block('3-min max', 1, [steady(m(3), 120, 130)]), rec(30), block('12-min max', 1, [steady(m(12), 100, 106)])] }],
+  levels: [{ label: '', main: () => [...testOpeners(steady(m(1), 115, 125, { label: 'at 3-min pace' })), block('3-min max', 1, [steady(m(3), 120, 130)]), rec(30), block('12-min max', 1, [steady(m(12), 100, 106)])] }],
 });
 
 const sprintTest = custom({
@@ -1145,7 +1162,11 @@ const sprintTest = custom({
   primers: true,
   purpose: 'Three all-out 15-second sprints with full recovery to capture peak power (Pmax).',
   tags: ['test'],
-  levels: [{ label: '', main: () => [rep(3, [steady(s(15), 180, 250, { label: 'all-out sprint' }), steady(m(5), 50, 55)])] }],
+  levels: [{ label: '', main: () => [
+    block('Build sprints', 2, [steady(s(8), 130, 160, { label: 'build to ~80%, seated then standing' }), steady(m(2), 50, 55)]),
+    recoveryBetween(3),
+    rep(3, [steady(s(15), 180, 250, { label: 'all-out sprint' }), steady(m(5), 50, 55)]),
+  ] }],
 });
 
 const recoveryDrills: WorkoutTemplate = {
