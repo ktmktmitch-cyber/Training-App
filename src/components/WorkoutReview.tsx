@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fmtMinutes } from '../engine/dates';
 import { alignLaps, flattenBlocks, reviewWorkout, sliceStream, type LapLike, type Review, type StepStatus } from '../engine/review';
+import { shortSleepOn } from '../engine/rideContext';
 import type { Activity, CalendarEvent } from '../engine/types';
 import { fetchActivityLaps, fetchActivityStreams, fetchEvents, parseWorkoutDoc } from '../lib/intervals';
 import { useApp } from '../lib/store';
@@ -101,6 +102,15 @@ export function WorkoutReview({ activity: a }: { activity: Activity }) {
               {n}
             </span>
           ))}
+          {app.rideContext[a.id]?.includes('short_sleep') && (
+            <span className="tiny warn-text">
+              {(() => {
+                const s = shortSleepOn(a.date, app.data.wellness);
+                return s ? `Short sleep last night (${s.hours} h${s.usual ? ` vs your usual ${s.usual} h` : ''})` : 'Short / disturbed sleep last night';
+              })()}{' '}
+              — efforts usually feel harder and heart rate can run a little higher, so judge this one gently.
+            </span>
+          )}
           {app.rideContext[a.id]?.includes('alcohol') && (
             <span className="tiny warn-text">You drank the night before — heart rate usually runs a few bpm higher and hard efforts feel harder and fade sooner, so judge this one gently.</span>
           )}

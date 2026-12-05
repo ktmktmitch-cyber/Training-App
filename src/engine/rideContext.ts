@@ -17,7 +17,7 @@
 //  * Dehydration: ~+3-5 bpm per 1 % of body mass lost; fasted/under-fuelled riding raises drift late on.
 //  * Illness, short sleep and altitude raise HR at a given power.
 import { addDays } from './dates';
-import type { Activity } from './types';
+import type { Activity, Wellness } from './types';
 
 export type RideTag = 'caffeine' | 'stimulant' | 'alcohol' | 'fan' | 'no_fan' | 'fasted' | 'underfuelled' | 'hot' | 'unwell' | 'short_sleep' | 'altitude';
 
@@ -43,21 +43,45 @@ export const RIDE_TAGS: RideTagDef[] = [
   { key: 'underfuelled', label: 'Under-fuelled / dehydrated', short: 'Low fuel/fluid', effect: 'strong', learn: true, why: 'Dehydration raises heart rate roughly 3-5 bpm per 1 % of body weight lost and inflates decoupling.' },
   { key: 'hot', label: 'Hot / humid', short: 'Hot', effect: 'strong', learn: true, why: 'Heat raises heart rate at the same power; use it when your bike computer’s temperature is missing or wrong.' },
   { key: 'unwell', label: 'Unwell / coming down with something', short: 'Unwell', effect: 'strong', learn: false, why: 'Illness raises heart rate and isn’t representative — always kept out of fitness numbers.' },
-  { key: 'short_sleep', label: 'Short sleep the night before', short: 'Short sleep', effect: 'mild', learn: true, why: 'Sleep loss can nudge heart rate up and makes efforts feel harder.' },
+  { key: 'short_sleep', label: 'Short sleep the night before', short: 'Short sleep', effect: 'mild', learn: true, why: 'Sleep loss can nudge heart rate up and makes efforts feel harder. Ticked automatically when last night’s sleep (from your watch/ring) was under 6 h or well under your usual, or your journal has disturbed sleep.' },
   { key: 'altitude', label: 'Altitude', short: 'Altitude', effect: 'strong', learn: true, why: 'Less oxygen means a higher heart rate at the same power until you acclimatise.' },
 ];
 export const RIDE_TAG_BY_KEY = Object.fromEntries(RIDE_TAGS.map((t) => [t.key, t])) as Record<RideTag, RideTagDef>;
 
 export type RideContext = Record<string, RideTag[]>;
 
-/** Your logged context, plus "drank the night before" for rides the day after drinks in your journal
- * (only for rides you haven't tagged yourself — once you edit a ride's tags, yours are used as they are). */
-export function withJournalContext(activities: Activity[], ctx: RideContext, journal: Record<string, readonly string[]>): RideContext {
+/** A night counts as short under 6 h, or 1.5 h+ under your usual (median of the 4 weeks before). */
+export const SHORT_SLEEP_H = 6;
+export function shortSleepOn(date: string, wellness: readonly Pick<Wellness, 'date' | 'sleepSec'>[]): { hours: number; usual: number | null } | null {
+  const night = wellness.find((w) => w.date === date)?.sleepSec;
+  if (!night) return null;
+  const prior = wellness
+    .filter((w) => w.sleepSec && w.date < date && w.date >= addDays(date, -28))
+    .map((w) => w.sleepSec as number)
+    .sort((a, b) => a - b);
+  const usual = prior.length >= 7 ? prior[Math.floor(prior.length / 2)] : null;
+  const short = night < SHORT_SLEEP_H * 3600 || (usual != null && night <= usual - 1.5 * 3600);
+  return short ? { hours: Math.round((night / 3600) * 10) / 10, usual: usual ? Math.round((usual / 3600) * 10) / 10 : null } : null;
+}
+
+/** Your logged context, plus what the app can tell on its own: "drank the night before" for rides the day
+ * after drinks in your journal, and "short sleep" when last night's sleep was short (from your watch/ring
+ * via intervals.icu, or "disturbed sleep" in your journal). Only for rides you haven't tagged yourself —
+ * once you edit a ride's tags, yours are used as they are. */
+export function withJournalContext(
+  activities: Activity[],
+  ctx: RideContext,
+  journal: Record<string, readonly string[]>,
+  wellness: readonly Pick<Wellness, 'date' | 'sleepSec'>[] = [],
+): RideContext {
   const out: RideContext = { ...ctx };
   for (const a of activities) {
     if (out[a.id] || a.isStrength) continue;
     const prev = journal[addDays(a.date, -1)] ?? [];
-    if (prev.some((t) => t === 'alcohol_light' || t === 'alcohol_heavy')) out[a.id] = ['alcohol'];
+    const auto: RideTag[] = [];
+    if (prev.some((t) => t === 'alcohol_light' || t === 'alcohol_heavy')) auto.push('alcohol');
+    if (prev.includes('poor_sleep') || shortSleepOn(a.date, wellness)) auto.push('short_sleep');
+    if (auto.length) out[a.id] = auto;
   }
   return out;
 }

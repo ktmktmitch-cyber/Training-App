@@ -204,3 +204,25 @@ describe('drank the night before', () => {
     expect(hrConfounders(t)).toEqual(['alcohol']);
   });
 });
+
+describe('short sleep the night before', () => {
+  const r = { ...ride('2026-12-01', 80, 0.7), id: 'r1' };
+  const nights = (h: number, last: number) => [
+    ...Array.from({ length: 14 }, (_, i) => ({ date: `2026-11-${String(16 + i).padStart(2, '0')}`, sleepSec: h * 3600 })),
+    { date: '2026-12-01', sleepSec: last * 3600 },
+  ];
+  it('tags rides after a night under 6 h', () => {
+    expect(withJournalContext([r], {}, {}, nights(7.5, 5.5))).toEqual({ r1: ['short_sleep'] });
+    expect(withJournalContext([r], {}, {}, nights(7.5, 7))).toEqual({});
+  });
+  it('tags rides after a night well under your usual', () => {
+    expect(withJournalContext([r], {}, {}, nights(8.5, 6.8))).toEqual({ r1: ['short_sleep'] });
+  });
+  it('no sleep data → no tag; disturbed sleep in the journal still counts; combines with drinks', () => {
+    expect(withJournalContext([r], {}, {}, [])).toEqual({});
+    expect(withJournalContext([r], {}, { '2026-11-30': ['poor_sleep', 'alcohol_light'] })).toEqual({ r1: ['alcohol', 'short_sleep'] });
+  });
+  it('your own tags win', () => {
+    expect(withJournalContext([r], { r1: ['caffeine'] }, {}, nights(7.5, 4))).toEqual({ r1: ['caffeine'] });
+  });
+});
