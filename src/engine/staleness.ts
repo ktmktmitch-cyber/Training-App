@@ -40,13 +40,14 @@ export interface Staleness {
   summary: string;
 }
 
-/** Back-calculate daily load from a daily ATL series (ATL_t = ATL_{t-1} + (L − ATL_{t-1}) / 7). */
+/** Back-calculate daily load from a daily ATL series (intervals.icu: ATL_t = ATL_{t-1} + (L − ATL_{t-1})(1 − e^(−1/7))). */
+const ATL_K = Math.exp(-1 / 7);
 export function dailyLoadFromAtl(trend: { date: ISODate; fatigue: number }[]): { date: ISODate; load: number }[] {
   const out: { date: ISODate; load: number }[] = [];
   const sorted = [...trend].sort((a, b) => a.date.localeCompare(b.date));
   for (let i = 1; i < sorted.length; i++) {
     if (diffDays(sorted[i].date, sorted[i - 1].date) !== 1) continue;
-    out.push({ date: sorted[i].date, load: Math.max(0, Math.round(7 * sorted[i].fatigue - 6 * sorted[i - 1].fatigue)) });
+    out.push({ date: sorted[i].date, load: Math.max(0, Math.round((sorted[i].fatigue - sorted[i - 1].fatigue * ATL_K) / (1 - ATL_K))) });
   }
   return out;
 }
