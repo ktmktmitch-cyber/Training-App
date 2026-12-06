@@ -16,7 +16,7 @@ import { EXTERNAL_PREFIX } from './icuExport';
 import { buildMobility, type MobilitySession } from './mobility';
 import { longRideCap, weekProfile, type WeekProfile } from './profiles';
 import { macroWeekFor, PHASE_LABELS } from './periodization';
-import { projectLoad, round } from './stats';
+import { projectWeekLoad, round } from './stats';
 import { planStrength } from './strength';
 import type {
   AthleteProfile,
@@ -35,6 +35,7 @@ import type {
   Trends,
   WeekConfig,
   WeekPlan,
+  LoadBasis,
 } from './types';
 import type { LoadFocus } from './loadFocus';
 import { DIFFICULTY_DESC, DIFFICULTY_LABEL, difficultyOf, PROG_LABEL, progressionCapable, TEMPLATE_ZONE, workoutLevel, type Difficulty, type ProgZone, type Progression } from './progression';
@@ -56,6 +57,9 @@ export interface PlanInput {
   loadFocus?: LoadFocus;
   carryOver?: { date: ISODate; templateId: string; name: string }[];
   limiter?: ProgZone | null; // from the power profile
+  /** fitness/fatigue the evening before startDate + load actually done per day (see WeekPlan.load);
+   * without it the projection starts from today's readiness values */
+  load?: LoadBasis;
 }
 
 const FALLBACK_WEEK: MacroWeek = {
@@ -791,19 +795,24 @@ export function planWeek(input: PlanInput): WeekPlan {
   }
 
   // ---------- 8. ramp-rate guard ----------
-  const ctl0 = readiness.ctl ?? trends.ctl;
-  const atl0 = readiness.atl ?? trends.atl;
+  const c0 = readiness.ctl ?? trends.ctl;
+  const a0 = readiness.atl ?? trends.atl;
+  // (without a basis: today's values, projected over the days from today)
+  const loadBasis: LoadBasis | undefined =
+    input.load ?? (c0 != null && a0 != null ? { ctl: c0, atl: a0, from: input.asOf > days[0] ? addDays(input.asOf, 1) : days[0], weekStartCtl: c0 } : undefined);
+  const ctl0 = loadBasis?.weekStartCtl ?? null;
   let projectedCtl: number | null = null;
   let projectedTsb: number | null = null;
-  if (ctl0 != null && atl0 != null) {
-    const daily = () => days.map((d) => ctx.rides[d]?.tss ?? 0);
-    let proj = projectLoad(ctl0, atl0, daily());
+  let projectedAtl: number | null = null;
+  if (loadBasis) {
+    const project = () => projectWeekLoad(loadBasis, days.map((d) => ({ date: d, planned: ctx.rides[d]?.tss ?? 0 })));
+    let proj = project();
     let guard = 0;
-    while (proj.ctl[6] - ctl0 > prefs.maxRampPerWeek && guard++ < 8) {
+    while (proj.ctl - loadBasis.weekStartCtl > prefs.maxRampPerWeek && guard++ < 8) {
       let changed = false;
       for (const d of days) {
         const w = ctx.rides[d];
-        if (!w || w.fixed || w.key) continue;
+        if (!w || w.fixed || w.key || d < loadBasis.from) continue;
         const t = getTemplate(w.templateId);
         if (w.durationMin - 15 >= t.minMin) {
           ctx.rides[d] = makeWorkout(t, w.durationMin - 15, w.level ?? levelFor(t, ctx, w.durationMin - 15), ctx, w.why);
@@ -811,11 +820,12 @@ export function planWeek(input: PlanInput): WeekPlan {
         }
       }
       if (!changed) break;
-      proj = projectLoad(ctl0, atl0, daily());
+      proj = project();
     }
     if (guard > 0) ctx.summary.push(`Easy rides trimmed to keep fitness (CTL) ramp ≤ ${prefs.maxRampPerWeek}/week.`);
-    projectedCtl = round(proj.ctl[6], 1);
-    projectedTsb = round(proj.ctl[6] - proj.atl[6], 1);
+    projectedCtl = round(proj.ctl, 1);
+    projectedTsb = round(proj.tsb, 1);
+    projectedAtl = proj.atl;
   }
 
   // ---------- 9. assemble days + strength ----------
@@ -876,6 +886,8 @@ export function planWeek(input: PlanInput): WeekPlan {
     warnings: ctx.warnings,
     projectedCtl,
     projectedTsb,
+    projectedAtl,
+    load: loadBasis,
   };
 }
 

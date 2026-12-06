@@ -18,8 +18,9 @@ export function round(x: number, dp = 0): number {
 }
 
 /** Exponentially weighted load (Banister/Coggan CTL/ATL style). */
+/** One day of an exponentially weighted load average (intervals.icu's form: decay e^(-1/days)). */
 export function ewma(prev: number, load: number, days: number): number {
-  return prev + (load - prev) / days;
+  return prev + (load - prev) * (1 - Math.exp(-1 / days));
 }
 
 export function projectLoad(ctl0: number, atl0: number, daily: number[]): { ctl: number[]; atl: number[]; tsb: number[] } {
@@ -37,6 +38,26 @@ export function projectLoad(ctl0: number, atl0: number, daily: number[]): { ctl:
     atl.push(a);
   }
   return { ctl, atl, tsb };
+}
+
+/**
+ * A week's fitness/fatigue projection from `basis` (fitness/fatigue the evening before `basis.from`): days
+ * before `from` are already in those numbers; today counts what you've done if it's more than the plan;
+ * later days count the plan. Returns the values at the end of the last day.
+ */
+export function projectWeekLoad(
+  basis: { ctl: number; atl: number; from: string; today?: { date: string; load: number } },
+  days: { date: string; planned: number }[],
+): { ctl: number; atl: number; tsb: number } {
+  let c = basis.ctl;
+  let a = basis.atl;
+  for (const { date, planned } of days) {
+    if (date < basis.from) continue;
+    const l = basis.today?.date === date ? Math.max(basis.today.load, planned) : planned;
+    c = ewma(c, l, 42);
+    a = ewma(a, l, 7);
+  }
+  return { ctl: c, atl: a, tsb: c - a };
 }
 
 /**

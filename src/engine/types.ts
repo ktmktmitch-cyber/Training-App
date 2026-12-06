@@ -508,4 +508,23 @@ export interface WeekPlan {
   warnings: string[];
   projectedCtl: number | null;
   projectedTsb: number | null;
+  /** fitness/fatigue at the end of the week (unrounded), to start the following week's projection from */
+  projectedAtl?: number | null;
+  /** what the week's fitness/fatigue projection started from */
+  load?: LoadBasis;
+}
+
+/**
+ * Where a week's fitness/fatigue projection starts: intervals.icu's fitness (CTL) and fatigue (ATL) the
+ * evening before `from` — so days already done count exactly as intervals.icu has them — and the plan from
+ * `from` on. `from` is today mid-week, or the week's first day for a week still to come.
+ */
+export interface LoadBasis {
+  ctl: number;
+  atl: number;
+  from: ISODate;
+  /** fitness the evening before the week's first day (for "CTL x → y" and the ramp-rate guard) */
+  weekStartCtl: number;
+  /** load already done today (counts instead of today's plan once it's more) */
+  today?: { date: ISODate; load: number };
 }

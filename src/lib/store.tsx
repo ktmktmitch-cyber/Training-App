@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { addDays, diffDays, dow, mondayOf, range, today } from '../engine/dates';
+import { ewma } from '../engine/stats';
 import { computeCompliance, missedKeySessions, type ComplianceDay, type PlanSnapshot } from '../engine/compliance';
 import { allExternalIdsFor, dayToIcuEvents, ICU_TYPE, workoutDescription, EXTERNAL_PREFIX } from '../engine/icuExport';
 import { affectedMornings, tagImpacts, type Journal, type MorningEffect, type TagImpact, type TagKey } from '../engine/journal';
@@ -45,6 +46,7 @@ import type {
   WeekPlan,
   Wellness,
   LiftSummary,
+  LoadBasis,
 } from '../engine/types';
 import { useAuth, type PublicUser, type ServerInfo } from './auth';
 import { DEFAULT_PREFS, DEFAULT_STRENGTH, defaultGoal } from './defaults';
@@ -817,8 +819,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const power = useMemo(() => powerProfile(effProfile, powerCurves), [effProfile, powerCurves]);
   const limiter = power ? ({ sprint: 'anaerobic', anaerobic: 'anaerobic', vo2: 'vo2max', threshold: 'threshold' } as const)[power.limiter] : null;
   const sport = settings.prefs.sport ?? 'cycling';
+  // "Form at week end": intervals.icu's fitness/fatigue as of yesterday evening (so the days already done
+  // count exactly as intervals.icu has them — not today's values, which already include this week's rides
+  // and can include today's planned workout), then the plan from today to the end of the week.
+  const loadBasis = useMemo((): LoadBasis | undefined => {
+    const from = startDate > asOf ? startDate : asOf;
+    const eve = addDays(from, -1);
+    const known = data.wellness.filter((w) => w.ctl != null && w.atl != null && w.date <= eve && w.date < asOf);
+    const at = (d: ISODate) => known.filter((w) => w.date <= d).pop();
+    const base = at(eve);
+    if (!base || diffDays(eve, base.date) > 3) return undefined;
+    const doneLoad = (d: ISODate) => data.activities.filter((x) => x.date === d).reduce((t, x) => t + (x.tss ?? 0), 0);
+    // roll forward over a day or two missing from wellness with the load done on them
+    let ctl = base.ctl as number;
+    let atl = base.atl as number;
+    for (let d = addDays(base.date, 1); d <= eve; d = addDays(d, 1)) {
+      ctl = ewma(ctl, doneLoad(d), 42);
+      atl = ewma(atl, doneLoad(d), 7);
+    }
+    const wk = at(addDays(startDate, -1));
+    return { ctl, atl, from, weekStartCtl: wk && startDate <= from ? (wk.ctl as number) : ctl, today: from === asOf ? { date: asOf, load: doneLoad(asOf) } : undefined };
+  }, [data.wellness, data.activities, startDate, asOf]);
   const planInput = useMemo(
     () => ({
+        load: loadBasis,
         startDate,
         asOf,
         week: sport === 'run_bike' || sport === 'triathlon' ? { ...week, hours: bikeHoursFor(sport, week.hours, settings.goal.eventType) } : week,
@@ -846,7 +870,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         carryOver,
         limiter,
       }),
-    [startDate, asOf, week, settings.goal, macro, settings.prefs, settings.strength, readiness, trends, effProfile, ftp, events, progression, loadFocus, carryOver, limiter],
+    [loadBasis, startDate, asOf, week, settings.goal, macro, settings.prefs, settings.strength, readiness, trends, effProfile, ftp, events, progression, loadFocus, carryOver, limiter],
   );
   const basePlan = useMemo(() => planWeek(planInput), [planInput]);
   // What "↺ Recommended" gives on a day you changed (or that has your coach's / a calendar workout): the plan
@@ -888,11 +912,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!effProfile || diffDays(addDays(mondayOf(startDate), 13), start2) < 0) return null;
     const neutral: Readiness = { ...readiness, volumeModifier: 1, maxKeySessionsDelta: 0, firstDayEasy: false, easyDays: 0, flags: readiness.flags.filter((f) => f.id !== 'sick'), status: readiness.status === 'unknown' ? 'unknown' : 'green' };
     const w2: WeekConfig = { ...week, startDate: start2, span: 7, hours: buildWindow(weeks, start2, 7, usual).hours };
-    const input2 = { ...planInput, startDate: start2, week: sport === 'run_bike' || sport === 'triathlon' ? { ...w2, hours: bikeHoursFor(sport, w2.hours, settings.goal.eventType) } : w2, readiness: neutral, carryOver: [] };
+    const input2 = { ...planInput, startDate: start2, week: sport === 'run_bike' || sport === 'triathlon' ? { ...w2, hours: bikeHoursFor(sport, w2.hours, settings.goal.eventType) } : w2, readiness: neutral, carryOver: [],
+      // next week starts where this week is projected to end
+      load: plan.projectedCtl != null && plan.projectedAtl != null ? { ctl: plan.projectedCtl, atl: plan.projectedAtl, from: start2, weekStartCtl: plan.projectedCtl } : undefined };
     const p2 = planWeek(input2);
     const sp = applySports({ plan: p2, sport, hours: w2.hours, macroWeek: p2.macroWeek, readiness: neutral, activities: data.activities, asOf, weightKg: effProfile?.weightKg ?? null, minRestDays: settings.prefs.minRestDays, event: settings.goal.eventType });
     return applySecondSessions(sp, (d) => week.days[d], effProfile?.weightKg ?? null, neutral);
-  }, [startDate, effProfile, readiness, week, weeks, usual, planInput, sport, settings.goal.eventType, data.activities, asOf, settings.prefs.minRestDays]);
+  }, [plan.projectedCtl, plan.projectedAtl, startDate, effProfile, readiness, week, weeks, usual, planInput, sport, settings.goal.eventType, data.activities, asOf, settings.prefs.minRestDays]);
 
   // Remember what was planned (today onward) so compliance works even without pushing to intervals.icu
   useEffect(() => {
