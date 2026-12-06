@@ -141,20 +141,21 @@ describe('very low form overrides "improving"', () => {
   it('team: fitness rising but form at −40 % of fitness → strained, saying fitness is rising', () => {
     const trend = Array.from({ length: 42 }, (_, i) => {
       const fitness = 30 + i * 0.4; // +11 over 4 weeks
-      const form = i === 41 ? -18 : -5;
+      const form = i === 40 ? -18 : -5; // yesterday (the last completed day)
       return { date: addDays(asOf, -41 + i), fitness, fatigue: fitness - form, form };
     });
-    const r = { id: 'x', rider: 'X', trend, weeks: [{ hours: 8 }], prs: [], eftp_watts: 250 } as never;
+    const r = { id: 'x', rider: 'X', trend, weeks: [0, 1, 2, 3].map((k) => ({ week: addDays(asOf, -7 * k - 1), hours: 8 })), recent_rides: [{ date: addDays(asOf, -1) }], prs: [], eftp_watts: 250 } as never;
     const s = riderTrainingState(r, asOf);
     expect(s.key).toBe('strained');
     expect(s.why).toMatch(/Fitness is rising/);
     expect(s.why).toMatch(/high-risk zone/);
   });
-  it('your status: form below −30 % of fitness → overreaching even while CTL rises', () => {
+  it('your status: form below −30 % of fitness → strained even while CTL rises (same as the leaderboard)', () => {
     const w = Array.from({ length: 40 }, (_, i) => ({ date: addDays(asOf, -39 + i), ctl: 40 + i * 0.3, atl: i === 39 ? 70 : 45 }) as unknown as Wellness);
-    const st = trainingStatus(w, assessReadiness(w, asOf), asOf);
-    expect(st.key).toBe('overreaching');
-    expect(st.detail).toMatch(/fitness is rising/);
+    const acts = Array.from({ length: 28 }, (_, i) => ({ id: `a${i}`, date: addDays(asOf, -i), movingSec: 3600, tss: 60 }) as never);
+    const st = trainingStatus(w, assessReadiness(w, asOf), asOf, null, acts);
+    expect(st.key).toBe('strained');
+    expect(st.detail).toMatch(/Fitness is rising/);
   });
 });
 

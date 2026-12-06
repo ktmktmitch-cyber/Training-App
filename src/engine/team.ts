@@ -8,6 +8,7 @@ import { morton } from './powerProfile';
 import { assessReadiness } from './readiness';
 import { computeStaleness, dailyLoadFromAtl, type Staleness } from './staleness';
 import { formZone, trainingStatus, type TrainingStatus } from './status';
+import { analyzePerformance } from './performance';
 import { round } from './stats';
 import { countsForHours, isHardSession } from './trends';
 import type { Activity, AthleteProfile, CalendarEvent, ISODate, Readiness, Wellness } from './types';
@@ -296,7 +297,7 @@ export function riderMetrics(r: TeamRider, asOf: ISODate, deep?: DeepRider | nul
   if (deep && !deep.error) {
     loadFocus = computeLoadFocus(deep.activities, asOf, 'base', 'fitness');
     readiness = assessReadiness(deep.wellness, asOf, { activities: deep.activities });
-    status = trainingStatus(deep.wellness, readiness, asOf);
+    status = trainingStatus(deep.wellness, readiness, asOf, analyzePerformance(deep.activities, deep.wellness, deep.profile, asOf).improvement, deep.activities);
     hoursLast4w = round(deep.activities.filter((a) => countsForHours(a) && diffDays(asOf, a.date) < 28).reduce((s, a) => s + a.movingSec, 0) / 3600, 1);
     const byDay = new Map<ISODate, number>();
     for (const a of deep.activities) byDay.set(a.date, (byDay.get(a.date) ?? 0) + (a.tss ?? 0));
