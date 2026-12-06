@@ -15,7 +15,14 @@ import { RiderSettingsPanel } from '../components/RiderSettingsPanel';
 import { ConnectPrompt } from '../components/EmptyStates';
 import { CoachReadinessTable } from '../components/CoachReadinessTable';
 import { FormBadge, StateBadge, TeamFormCard } from '../components/FormBadge';
-import { riderTrainingState } from '../engine/teamState';
+import { riderTrainingState, type StateResult } from '../engine/teamState';
+
+/** The rider's training state — the same calculation everywhere: your own row from your live data (exactly
+ * what your Progress tab shows), a coached rider's from their loaded data, anyone else's from team data. */
+function stateOf(r: TeamRider, mine: boolean, myStatus: { state: StateResult } | null | undefined, m: RiderMetrics | undefined, asOf: string): StateResult {
+  if (mine && myStatus) return myStatus.state;
+  return m?.status?.state ?? riderTrainingState(r, asOf);
+}
 import { analyzePerformance } from '../engine/performance';
 import { today } from '../engine/dates';
 
@@ -301,7 +308,7 @@ export function TeamPage() {
                     <td className="num">{h1(r.hours_ytd)}</td>
                     <td className="num">{n0(r.miles_ytd)}</td>
                     <td className="state-col">
-                      <StateBadge state={riderTrainingState(r, app.asOf)} />
+                      <StateBadge state={stateOf(r, r.id === meId, app.status, t.metrics[r.id], app.asOf)} />
                     </td>
                     <td className="num">{r.fitness ?? dash}</td>
                     <td className="form-cell">
@@ -615,9 +622,9 @@ export function TeamPage() {
 function RiderDetail({ r, m, riders, onPick, coach, deep }: { r: TeamRider; m: RiderMetrics | undefined; riders: TeamRider[]; onPick: (id: string) => void; coach?: boolean; deep?: DeepRider }) {
   const trend = r.trend;
   const [tab, setTab] = useState<'performance' | 'load' | 'recovery'>('performance');
-  const state = riderTrainingState(r, today());
   const appCtx = useApp();
   const isMe = r.id === (appCtx.account?.id ?? appCtx.data.profile?.id);
+  const state = stateOf(r, isMe, appCtx.status, m, appCtx.asOf);
   const perf = useMemo(() => (isMe ? appCtx.performance : coach && deep && !deep.error && deep.activities.length ? analyzePerformance(deep.activities, deep.wellness, deep.profile, today()) : null), [coach, deep, isMe, appCtx.performance]);
   const estW = perf?.ftp.estimate ?? null;
   const ftpW = estW ?? r.eftp_watts ?? null;

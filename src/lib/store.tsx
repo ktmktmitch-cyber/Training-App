@@ -770,7 +770,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const performance = useMemo(() => analyzePerformance(tagged, data.wellness, effProfile, asOf), [tagged, data.wellness, effProfile, asOf]);
   const impacts = useMemo(() => tagImpacts(journal, data.wellness, asOf), [journal, data.wellness, asOf]);
   const heat = useMemo(() => heatAdaptation(tagged, performance.model, asOf), [tagged, performance.model, asOf]);
-  const status = useMemo(() => trainingStatus(data.wellness, readiness, asOf, performance.improvement), [data.wellness, readiness, asOf, performance.improvement]);
+  const status = useMemo(() => trainingStatus(data.wellness, readiness, asOf, performance.improvement, data.activities), [data.wellness, readiness, asOf, performance.improvement, data.activities]);
   const vo2History = useMemo(
     () => data.wellness.filter((w) => w.vo2max && diffDays(asOf, w.date) >= 0 && diffDays(asOf, w.date) <= 180).map((w) => ({ date: w.date, vo2: w.vo2max as number })),
     [data.wellness, asOf],

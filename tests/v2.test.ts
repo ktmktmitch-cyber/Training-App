@@ -105,14 +105,15 @@ describe('training status & form zones', () => {
       soreness: null, fatigue: null, stress: null, mood: null, motivation: null, eftp: 280,
       ...f(i),
     }));
+  const acts = Array.from({ length: 28 }, (_, i) => ({ id: `a${i}`, date: addDays(AS_OF, -i), movingSec: 3600, tss: 50 }) as never);
   it('detects productive training', () => {
     const w = mk(60, (i) => ({ ctl: 40 + i * 0.4, atl: 45 + i * 0.4, rampRate: 2.8, eftp: 270 + i * 0.3 }));
-    const st = trainingStatus(w, assessReadiness(w, AS_OF), AS_OF);
-    expect(st.key).toBe('productive');
+    const st = trainingStatus(w, assessReadiness(w, AS_OF), AS_OF, null, acts);
+    expect(st.key).toBe('improving');
   });
   it('detects detraining', () => {
     const w = mk(60, (i) => ({ ctl: 70 - i * 0.5, atl: 60 - i * 0.7, rampRate: -3 }));
-    expect(trainingStatus(w, assessReadiness(w, AS_OF), AS_OF).key).toBe('detraining');
+    expect(trainingStatus(w, assessReadiness(w, AS_OF), AS_OF, null, acts).key).toBe('detraining');
   });
   it('maps TSB to intervals.icu-style zones', () => {
     expect(formZone(-20).label).toBe('Optimal');
