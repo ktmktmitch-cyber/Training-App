@@ -92,6 +92,11 @@ export function parseCoachId(externalId: string | null | undefined): { templateI
   return m && WORKOUT_BY_ID[m[1]] ? { templateId: m[1], level: m[2] != null ? Number(m[2]) : null } : null;
 }
 
+/** A rest day the coach sent (a "Rest day" note: tacoach-<date>-rest-…). */
+export function isCoachRestEvent(e: CalendarEvent): boolean {
+  return e.category === 'NOTE' && /^tacoach-\d{4}-\d{2}-\d{2}-rest-/.test(e.externalId ?? '');
+}
+
 /** A coach workout you replaced, kept on your calendar as a note ("Coach’s plan: … (you changed this day)"). */
 export function isReplacedCoachNote(e: CalendarEvent): boolean {
   return e.category === 'NOTE' && (e.externalId ?? '').startsWith('tacoach-') && /^Coach’s plan: /.test(e.name);
@@ -121,6 +126,8 @@ export function effectiveDayConfig(date: ISODate, week: WeekConfig, events: Cale
     return { ...base, status: 'race', race: { name: race.name, durationMin: race.plannedSec ? Math.round(race.plannedSec / 60) : 120, priority } };
   }
   if (goalDate === date) return { ...base, status: 'race', race: { name: 'Goal event', durationMin: 180, priority: 'A' } };
+  // A rest day from the coach (sending a workout for the day removes it)
+  if (evs.some((e) => e.date === date && isCoachRestEvent(e)) && !user?.skipCalendar) return { ...base, status: 'off', coachRest: true };
   // A ride already on the intervals.icu calendar (coach, TrainerRoad, …) — not one this app sent
   // (a coach workout you'd replaced is kept on the calendar as a note — with no change of yours on the day
   // any more, e.g. after "Coach's plan", it's the coach's workout again)
@@ -320,7 +327,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     if (c.status === 'off') {
       ctx.locked.add(d);
       ctx.rest.add(d);
-      ctx.notes[d].push('Unavailable — rest day.');
+      ctx.notes[d].push(c.coachRest ? 'Rest day from your coach.' : 'Unavailable — rest day.');
     } else if (c.status === 'group' && c.group) {
       const g = c.group;
       const ifac = GROUP_IF[g.intensity];
@@ -841,6 +848,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       mobility: null,
       notes: ctx.notes[d],
       status: ctx.cfg[d].status,
+      ...(ctx.cfg[d].status === 'off' && ctx.cfg[d].restNote && !ctx.cfg[d].coachRest ? { restNote: true } : {}),
     };
   });
 

@@ -5,7 +5,7 @@ import type { ExportMode } from '../engine/targets';
 import type { TeamRider } from '../engine/team';
 import type { AthleteProfile, CalendarEvent, ISODate, WorkoutCategory } from '../engine/types';
 import { ALL_WORKOUTS, WORKOUT_BY_ID } from '../engine/workouts';
-import { coachError, sendToRiders, type SendResult } from '../lib/coach';
+import { coachError, sendRestToRiders, sendToRiders, type SendResult } from '../lib/coach';
 import { COACH_PREFIX, fetchRiderCalendar, pushEvents } from '../lib/intervals';
 import { useApp } from '../lib/store';
 import { CATEGORY_LABEL, Seg, NumberInput } from './ui';
@@ -40,6 +40,7 @@ export function groupSent(cals: { rider: TeamRider; events: CalendarEvent[] }[])
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
 }
 
+const REST = '__rest';
 const SPORT_NAME = { ride: 'Ride', run: 'Run', swim: 'Swim' } as const;
 
 /**
@@ -59,7 +60,8 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
   }, [riders]);
   const [date, setDate] = useState<ISODate>(addDays(app.asOf, 1));
   const [templateId, setTemplateId] = useState('sweetspot');
-  const t = WORKOUT_BY_ID[templateId];
+  const rest = templateId === REST;
+  const t = rest ? undefined : WORKOUT_BY_ID[templateId];
   const [duration, setDuration] = useState(75);
   const [level, setLevel] = useState(2);
   const [mode, setMode] = useState<ExportMode>('power');
@@ -126,6 +128,18 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
   const w = useMemo(() => (t ? instantiate(t, dur, lvl, null, undefined, []) : null), [t, dur, lvl]);
   const sel = riders.filter((r) => picked.has(r.id));
   const all = sel.length === riders.length && riders.length > 0;
+
+  const sendRest = async () => {
+    if (!sel.length) return;
+    setResults(null);
+    setBusy(0);
+    const res = await sendRestToRiders(app.getConnection(), sel, date, note, (n) => setBusy(n));
+    setBusy(null);
+    setResults(res);
+    if (res.some((x) => x.ok && x.rider.id === app.data.profile?.id)) app.sync().catch(() => {});
+    onToast(`Sent a rest day to ${res.filter((r) => r.ok).length} of ${res.length} rider${res.length === 1 ? '' : 's'} for ${fmtShort(date)}.`);
+    if (viewId === EVERYONE || sel.some((r) => r.id === viewRider?.id)) load();
+  };
 
   const send = async () => {
     if (!t || !sel.length) return;
@@ -220,10 +234,11 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
             onChange={(e) => {
               setTemplateId(e.target.value);
               const nt = WORKOUT_BY_ID[e.target.value];
-              setDuration(Math.max(nt.minMin, Math.min(nt.maxMin, duration)));
+              if (nt) setDuration(Math.max(nt.minMin, Math.min(nt.maxMin, duration)));
             }}
             aria-label="Workout"
           >
+            <option value={REST}>Rest day (no training)</option>
             {(['ride', 'run', 'swim'] as const).map((sp) =>
               CATS.map((c) => {
                 const ws = ALL_WORKOUTS.filter((x) => (x.sport ?? 'ride') === sp && x.category === c);
@@ -241,6 +256,7 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
           </select>
         </label>
       </div>
+      {!rest && (
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <label className="field" style={{ flex: '0 1 120px' }}>
           <span>Minutes</span>
@@ -267,10 +283,21 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
           />
         </div>
       </div>
+      )}
       <label className="field">
         <span>Note to riders (optional)</span>
         <input className="input" value={note} placeholder="e.g. Keep the last rep honest — openers for Saturday" onChange={(e) => setNote(e.target.value)} aria-label="Note to rider" />
       </label>
+      {rest && (
+        <div className="row small ink2" style={{ gap: 12 }}>
+          <b>Rest day</b>
+          <span>A “Rest day” note on their calendar. It replaces anything you’d sent for that day, and their app takes the day off.</span>
+          <span className="spacer" />
+          <button className="btn primary" disabled={busy != null || !sel.length} onClick={sendRest}>
+            {busy != null ? `Sending ${busy}/${sel.length}…` : `Send rest day to ${all ? 'everyone' : `${sel.length} rider${sel.length === 1 ? '' : 's'}`} · ${fmtShort(date)}`}
+          </button>
+        </div>
+      )}
       {w && (
         <div className="row small ink2" style={{ gap: 12 }}>
           <b>{w.name}</b>

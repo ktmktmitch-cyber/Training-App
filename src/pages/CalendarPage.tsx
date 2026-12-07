@@ -245,6 +245,7 @@ export function CalendarPage() {
                       {tags.length > 0 && <span className="cal-tag" title={tags.map((t) => TAGS.find((x) => x.key === t)?.short ?? t).join(', ')} />}
                     </span>
                     {race && <span className={`cal-item race pri-${race.category.slice(5)}`}>{race.category.slice(5)} · {race.name}</span>}
+                    {!acts.length && !off && evs.some((e) => e.category === 'NOTE' && /^(tacoach-\d{4}-\d{2}-\d{2}-rest-|trainingapp-\d{4}-\d{2}-\d{2}-rest$)/.test(e.externalId ?? '')) && <span className="cal-item muted">Rest day</span>}
                     {off && !race && <span className="cal-item muted">{off.category === 'HOLIDAY' ? 'Holiday' : off.category === 'SICK' ? 'Sick' : 'Injured'}</span>}
                     {acts.map((a) => {
                       const label = doneLabel(a, a.ftp ?? viewFtp);

@@ -133,6 +133,7 @@ export function dayToIcuEvents(day: PlannedDay, _profile: AthleteProfile, mode: 
   const out: IcuEvent[] = [];
   const start = `${day.date}T00:00:00`;
   const r = day.ride;
+  if (day.restNote && !r) out.push({ category: 'NOTE', start_date_local: start, type: 'Note', name: 'Rest day', description: 'Rest day — no training today.', external_id: `${EXTERNAL_PREFIX}-${day.date}-rest` });
   // Don't duplicate events the athlete already has (group rides are added as notes-only workouts, races are on the calendar)
   if (r && r.category !== 'race' && r.fixed !== 'calendar') {
     out.push({
@@ -184,5 +185,5 @@ export function dayToIcuEvents(day: PlannedDay, _profile: AthleteProfile, mode: 
 }
 
 export function allExternalIdsFor(date: string): string[] {
-  return [`${EXTERNAL_PREFIX}-${date}-ride`, `${EXTERNAL_PREFIX}-${date}-strength`, `${EXTERNAL_PREFIX}-${date}-mobility`, ...[0, 1, 2, 3].map((i) => `${EXTERNAL_PREFIX}-${date}-x${i}`)];
+  return [`${EXTERNAL_PREFIX}-${date}-ride`, `${EXTERNAL_PREFIX}-${date}-strength`, `${EXTERNAL_PREFIX}-${date}-mobility`, `${EXTERNAL_PREFIX}-${date}-rest`, ...[0, 1, 2, 3].map((i) => `${EXTERNAL_PREFIX}-${date}-x${i}`)];
 }

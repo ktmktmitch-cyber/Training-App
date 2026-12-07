@@ -283,7 +283,7 @@ describe('week planner', () => {
     const evs = plan.days.flatMap((d) => dayToIcuEvents(d, baseInput().profile, 'power'));
     expect(evs.length).toBeGreaterThan(3);
     for (const e of evs) {
-      expect(e.external_id).toMatch(/^trainingapp-\d{4}-\d{2}-\d{2}-(ride|strength|mobility)$/);
+      expect(e.external_id).toMatch(/^trainingapp-\d{4}-\d{2}-\d{2}-(ride|strength|mobility|rest)$/);
       expect(e.start_date_local).toMatch(/T00:00:00$/);
     }
   });
@@ -394,5 +394,30 @@ describe('check-in overrides readiness by one step', () => {
   it('normal leaves it alone; sick is always rest', () => {
     expect(ar(goodNight, '2026-11-21', ci('normal')).score).toBe(ar(goodNight, '2026-11-21').score);
     expect(ar(goodNight, '2026-11-21', ci('sick')).status).toBe('red');
+  });
+});
+
+describe('rest days on intervals.icu', () => {
+  it('a rest day from a described week goes to intervals.icu as a note', () => {
+    const d2 = addDays(START, 2);
+    const plan = planWeek(baseInput({}, { days: { [d2]: { status: 'off', maxMinutes: null, restNote: true } } }));
+    const day = plan.days.find((d) => d.date === d2)!;
+    expect(day.ride).toBeNull();
+    const evs = dayToIcuEvents(day, baseInput().profile, 'power');
+    expect(evs).toContainEqual(expect.objectContaining({ category: 'NOTE', name: 'Rest day', external_id: `trainingapp-${d2}-rest` }));
+    expect(evs.some((e) => e.external_id.endsWith('-ride'))).toBe(false);
+    // an ordinary unavailable day doesn't
+    const d3 = addDays(START, 3);
+    const p2 = planWeek(baseInput({}, { days: { [d3]: { status: 'off', maxMinutes: null } } }));
+    expect(dayToIcuEvents(p2.days.find((d) => d.date === d3)!, baseInput().profile, 'power').some((e) => e.category === 'NOTE')).toBe(false);
+  });
+  it("a coach's rest day makes the rider's day off", () => {
+    const d1 = addDays(START, 1);
+    const inp = baseInput();
+    const plan = planWeek({ ...inp, events: [...inp.events, { id: 'n1', date: d1, category: 'NOTE', name: 'Rest day', externalId: `tacoach-${d1}-rest-abc12` }] });
+    const day = plan.days.find((d) => d.date === d1)!;
+    expect(day.ride).toBeNull();
+    expect(day.notes.join(' ')).toMatch(/Rest day from your coach/);
+    expect(dayToIcuEvents(day, inp.profile, 'power').some((e) => e.external_id.endsWith('-ride') || e.category === 'NOTE')).toBe(false);
   });
 });
