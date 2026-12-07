@@ -1,6 +1,8 @@
 import { RideContextPicker } from '../components/RideContextPicker';
 import { LiftEditor } from '../components/LiftEditor';
 import { ReviewToggle } from '../components/WorkoutReview';
+import { DoneWorkout, doneLabel } from '../components/DoneWorkout';
+import { LogWorkout } from '../components/LogWorkout';
 import { useEffect, useMemo, useState } from 'react';
 import { computeCompliance } from '../engine/compliance';
 import { addDays, diffDays, fmtMinutes, fromISO, mondayOf, range } from '../engine/dates';
@@ -58,6 +60,8 @@ export function CalendarPage() {
   const riders = (team.team?.riders ?? []).filter((r) => r.state === 'ok' && r.id !== app.data.profile?.id);
   const [who, setWho] = useState<string | null>(null);
   const rider = riders.find((r) => r.id === who) ?? null;
+  const viewFtp = who ? (rider?.eftp_watts ? Math.round(rider.eftp_watts) : null) : app.ftp || null;
+  const [reload, setReload] = useState(0);
   const [other, setOther] = useState<{ id: string; activities: Activity[]; events: CalendarEvent[]; plan: { restWeeks: string[]; awayWeeks: string[]; offRanges: { id: string; start: string; end: string; note?: string }[] } | null; limited: boolean; months: string[] } | null>(null);
 
   // The grid: Monday before the 1st → Sunday after the last day
@@ -124,7 +128,7 @@ export function CalendarPage() {
       gone = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [who, month, rider]);
+  }, [who, month, rider, reload]);
   const viewingOther = Boolean(who && other && other.id === who);
 
   const myActivities = useMemo(() => [...data.activities, ...older.activities.filter((a) => !data.activities.some((x) => x.id === a.id))], [data.activities, older.activities]);
@@ -242,12 +246,16 @@ export function CalendarPage() {
                     </span>
                     {race && <span className={`cal-item race pri-${race.category.slice(5)}`}>{race.category.slice(5)} · {race.name}</span>}
                     {off && !race && <span className="cal-item muted">{off.category === 'HOLIDAY' ? 'Holiday' : off.category === 'SICK' ? 'Sick' : 'Injured'}</span>}
-                    {acts.map((a) => (
-                      <span key={a.id} className={`cal-item done s-${sportOf(a.type)}`}>
-                        <b>{SPORT_LABEL[sportOf(a.type)]}</b> {fmtMinutes(Math.round(a.movingSec / 60))}
-                        {a.tss ? <span className="muted"> · {Math.round(a.tss)}</span> : null}
-                      </span>
-                    ))}
+                    {acts.map((a) => {
+                      const label = doneLabel(a, a.ftp ?? viewFtp);
+                      return (
+                        <span key={a.id} className={`cal-item done s-${sportOf(a.type)}`} title={a.name}>
+                          <b>{label ?? SPORT_LABEL[sportOf(a.type)]}</b>
+                          {label && /^\d+h\d|^\d+ min/.test(label) ? null : ` ${fmtMinutes(Math.round(a.movingSec / 60))}`}
+                          {a.tss ? <span className="muted"> · {Math.round(a.tss)}</span> : null}
+                        </span>
+                      );
+                    })}
                     {campOn(d) && !p?.ride && !acts.length && <span className="cal-item plan camp" title={campOn(d)!.name}>⛺ {campOn(d)!.name}</span>}
                     {p?.ride && !acts.length && (
                       <span className={`cal-item plan ${p.ride.why[0]?.startsWith('From your coach') ? 'coach' : ''} ${p.ride.fixed === 'camp' ? 'camp' : ''}`} title={p.ride.fixed === 'camp' ? campOn(d)?.name : p.ride.why[0]?.startsWith('From your coach') ? 'Scheduled by your coach' : undefined}>
@@ -307,13 +315,24 @@ export function CalendarPage() {
         snapshot={who ? undefined : app.snapshots[selected]}
         onToast={showToast}
         self={!who}
+        athleteId={who || null}
+        riderName={who ? rider?.rider : undefined}
+        canLog={!who || (viewingOther && !other!.limited)}
+        ftp={viewFtp}
+        onLogged={() => {
+          if (who) {
+            setOther(null);
+            setReload((n) => n + 1);
+          }
+          else void app.sync();
+        }}
       />
       {toast}
     </>
   );
 }
 
-function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true }: { date: ISODate; acts: Activity[]; evs: CalendarEvent[]; planned?: PlannedDay; snapshot?: { name: string; durationMin: number; tss: number }; onToast: (m: string) => void; self?: boolean }) {
+function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true, athleteId = null, riderName, canLog = false, ftp = null, onLogged }: { date: ISODate; acts: Activity[]; evs: CalendarEvent[]; planned?: PlannedDay; snapshot?: { name: string; durationMin: number; tss: number }; onToast: (m: string) => void; self?: boolean; athleteId?: string | null; riderName?: string; canLog?: boolean; ftp?: number | null; onLogged?: () => void }) {
   const app = useApp();
   const w = self ? app.data.wellness.find((x) => x.date === date) : undefined;
   const tags = self ? (app.journal[date] ?? []) : [];
@@ -366,6 +385,7 @@ function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true }:
                 {a.avgHr != null && <span>HR {Math.round(a.avgHr)}</span>}
                 {a.rpe != null && <span>RPE {a.rpe}</span>}
               </div>
+              {!a.isStrength && <DoneWorkout activity={a} athleteId={athleteId} ftp={ftp} />}
               {a.lifts && a.lifts.exercises.length > 0 && (
                 <ul className="lift-list tiny">
                   {a.lifts.exercises.map((e, i) => (
@@ -384,6 +404,28 @@ function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true }:
             </div>
           ))}
         </div>
+      )}
+
+      {canLog && diffDays(date, app.asOf) <= 0 && (
+        <LogWorkout
+          key={date}
+          date={date}
+          athleteId={athleteId}
+          riderName={riderName}
+          planned={
+            planned?.ride
+              ? { name: planned.ride.name, durationMin: planned.ride.durationMin, tss: planned.ride.tss, sport: planned.ride.sport }
+              : snapshot
+                ? snapshot
+                : plannedEvs[0]?.plannedSec
+                  ? { name: plannedEvs[0].name, durationMin: Math.round(plannedEvs[0].plannedSec / 60), tss: plannedEvs[0].plannedTss ?? 0, sport: /run/i.test(plannedEvs[0].type ?? '') ? 'run' : /swim/i.test(plannedEvs[0].type ?? '') ? 'swim' : 'ride' }
+                  : null
+          }
+          onDone={(m) => {
+            onToast(m);
+            onLogged?.();
+          }}
+        />
       )}
 
       {past && snapshot && (
