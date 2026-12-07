@@ -382,6 +382,8 @@ export interface PlannedDay {
   status: DayStatus;
   /** a rest day to show on your intervals.icu calendar (as a note) */
   restNote?: boolean;
+  /** a rest day your coach sent */
+  coachRest?: boolean;
 }
 
 // ---------- Periodization ----------
