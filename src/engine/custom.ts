@@ -23,6 +23,8 @@ export interface CustomWorkout {
   edited?: boolean;
   /** built from its description by this parser version (rebuilt when the parser improves) */
   parsedWith?: number;
+  /** a backup ("if you can't …") swapped in for the day's main workout: what to swap back to (id null = the workout on your calendar) */
+  backupOf?: { id: string | null; name: string; durationMin: number; level?: number };
 }
 
 export const CUSTOM_PREFIX = 'custom-';
@@ -86,6 +88,8 @@ export function registerCustomWorkouts(list: CustomWorkout[]): void {
 /** One-off workouts you no longer use: older than 3 days and not on any day from today on. */
 export function staleOneOffs(list: CustomWorkout[], scheduledFrom: Record<string, { workoutId: string }>, today: string, now = Date.now()): string[] {
   const used = new Set(Object.entries(scheduledFrom).filter(([d]) => d >= today).map(([, s]) => s.workoutId));
+  // the main workout a scheduled backup can swap back to
+  for (const c of list) if (used.has(c.id) && c.backupOf?.id) used.add(c.backupOf.id);
   return list.filter((c) => c.oneOff && !used.has(c.id) && now - c.updatedAt > 3 * 86400_000).map((c) => c.id);
 }
 
@@ -95,4 +99,13 @@ export function blocksZoneLevel(blocks: Block[]): { zone: ProgZone; level: numbe
   const zone = CATEGORY_ZONE[classify(blocks).category];
   if (!zone) return null;
   return { zone, level: Math.round(Math.max(1, zoneScore(zone, workoutZoneMinutes(blocks)[zone])) * 10) / 10 };
+}
+
+/** "If you can’t: 4×6 min Threshold (4x6 mins z4, 4 mins rest)" in a workout's notes → the backup to swap to. */
+export function backupFromNotes(notes: string | null | undefined): { name: string; text: string } | null {
+  const m = (notes ?? '').match(/If you can[’']t:\s*(.+)$/m);
+  if (!m) return null;
+  const line = m[1].trim();
+  const nm = line.match(/^(.+?)\s*\((.+)\)\s*$/);
+  return nm ? { name: nm[1].trim(), text: nm[2].trim() } : { name: line, text: line };
 }

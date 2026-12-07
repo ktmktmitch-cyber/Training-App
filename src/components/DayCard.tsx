@@ -4,7 +4,9 @@ import type { AthleteProfile, Block, GroupIntensity, ISODate, PlannedDay, Target
 import { parseCoachId, workoutAlternatives } from '../engine/planner';
 import { DIFFICULTY_LABEL, type Difficulty, type Progression } from '../engine/progression';
 import { paceLabel, type Sport } from '../engine/runswim';
-import { ALL_WORKOUTS, WORKOUT_BY_ID } from '../engine/workouts';
+import { ALL_WORKOUTS, WORKOUT_BY_ID, blocksLoad } from '../engine/workouts';
+import { backupFromNotes, newCustomId, type CustomWorkout } from '../engine/custom';
+import { describeWorkout, DESCRIBE_VERSION } from '../engine/describe';
 import { useApp } from '../lib/store';
 import { Skyline } from './charts';
 import { ExportBar } from './ExportBar';
@@ -184,6 +186,23 @@ export function DayCard(props: {
   const showRec = !recSameAsNow && !recSameAsCoach;
   const coachTpl = coachEv ? parseCoachId(coachEv.externalId) : null;
   const [moveTo, setMoveTo] = useState<ISODate>('');
+  // "If you can't: …" written for this day: swap to the backup (kept as a one-off workout), and back
+  const curCustom = r?.templateId?.startsWith('custom-') ? (app.settings.customWorkouts ?? []).find((c) => c.id === r.templateId) : undefined;
+  const backup = r && !curCustom?.backupOf ? backupFromNotes(curCustom?.notes ?? r.purpose) : null;
+  const backupW = backup ? describeWorkout(backup.text, ftp) : null;
+  const useBackup = () => {
+    if (!r || !backup || !backupW?.blocks.length) return;
+    const c: CustomWorkout = { id: newCustomId(), name: backupW.name, sport: backupW.sport, blocks: backupW.blocks, notes: `Backup for “${r.name}” (if you can’t do it).`, updatedAt: Date.now(), oneOff: true, parsedWith: DESCRIBE_VERSION, ...(curCustom?.coachPlan ? { coachPlan: true } : {}), backupOf: { id: r.fixed === 'calendar' ? null : r.templateId, name: r.name, durationMin: r.durationMin, level: r.level } };
+    app.updateSettings((s) => ({ ...s, customWorkouts: [...(s.customWorkouts ?? []), c] }));
+    props.onSwap(c.id, Math.round(blocksLoad(c.blocks).seconds / 60), 0);
+  };
+  const mainBack = curCustom?.backupOf;
+  const toMain = () => {
+    if (!mainBack) return;
+    if (mainBack.id) props.onSwap(mainBack.id, mainBack.durationMin, mainBack.level);
+    else if (props.onBackToCoach) props.onBackToCoach();
+    else props.onReset?.();
+  };
   const title = r ? r.name : extras[0] ? extras[0].name : off ? 'Unavailable' : 'Rest day';
   const allMin = (r?.durationMin ?? 0) + extras.reduce((a, x) => a + x.durationMin, 0);
   const allTss = (r?.tss ?? 0) + extras.reduce((a, x) => a + x.tss, 0);
@@ -376,10 +395,29 @@ export function DayCard(props: {
           {(r || customized || coachEv) && (() => {
             const alts = r ? workoutAlternatives(r, props.progression, profile?.weightKg ?? null) : [];
             const coachBtns = (coachEv && props.onBackToCoach && !props.movedTo) || (showRec && (fromCoach || hasRec || coachEv) && props.onUseRecommended);
-            return alts.length || customized || coachBtns ? (
+            const backupBtn = (backup && backupW?.blocks.length) || mainBack;
+            return alts.length || customized || coachBtns || backupBtn ? (
               <div className="stack">
                 <h3>Swap</h3>
                 <div className="alts">
+                  {backup && backupW && backupW.blocks.length > 0 && (
+                    <button className="alt alt-backup" onClick={useBackup}>
+                      <b>⇄ Backup option</b>
+                      <span>
+                        {backupW.name} · {fmtMinutes(Math.round(blocksLoad(backupW.blocks).seconds / 60))}
+                      </span>
+                      <span className="muted">The “if you can’t” workout written for this day</span>
+                    </button>
+                  )}
+                  {mainBack && !(mainBack.id === null && coachEv && props.onBackToCoach) && (
+                    <button className="alt alt-reset" onClick={toMain}>
+                      <b>⇄ Main option</b>
+                      <span>
+                        {mainBack.name} · {fmtMinutes(mainBack.durationMin)}
+                      </span>
+                      <span className="muted">Back to the day’s main workout — you can swap again any time</span>
+                    </button>
+                  )}
                   {coachEv && props.onBackToCoach && !props.movedTo && (
                     <button className="alt alt-reset" onClick={props.onBackToCoach}>
                       <b>↺ Coach’s plan</b>

@@ -245,3 +245,21 @@ Sun- 3x10 mins z3-4 (5 mins rest)`;
     expect(dw2(`M: rest\nT: 1h\nW: 2x20 tempo\nT: 1h\nF: off\nS: 3h\nS: 2h`, 280).days.map((d) => d.dow)).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
 });
+
+describe('backup workouts', () => {
+  it('reads the "if you can’t" backup from a workout’s notes', async () => {
+    const { backupFromNotes } = await import('../src/engine/custom');
+    expect(backupFromNotes('nice day, ride 3 hrs outside\nIf you can’t: 4×6 min Threshold (4x6 mins z4, 4 mins rest)')).toEqual({ name: '4×6 min Threshold', text: '4x6 mins z4, 4 mins rest' });
+    expect(backupFromNotes('Coach: enjoy\nIf you can\'t: 1 hr easy')).toEqual({ name: '1 hr easy', text: '1 hr easy' });
+    expect(backupFromNotes('3 hrs outside')).toBeNull();
+  });
+  it('keeps the main workout while its backup is scheduled', async () => {
+    const { staleOneOffs } = await import('../src/engine/custom');
+    const old = Date.now() - 10 * 86400_000;
+    const list = [
+      { id: 'custom-main', name: 'Main', sport: 'ride' as const, blocks: [], updatedAt: old, oneOff: true },
+      { id: 'custom-bk', name: 'Backup', sport: 'ride' as const, blocks: [], updatedAt: old, oneOff: true, backupOf: { id: 'custom-main', name: 'Main', durationMin: 180 } },
+    ];
+    expect(staleOneOffs(list, { '2026-12-08': { workoutId: 'custom-bk' } }, '2026-12-07')).toEqual([]);
+  });
+});
