@@ -106,6 +106,8 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
     hrv.status = avg7 < mu - 2 * sigma ? 'poor' : avg7 < mu - sigma ? 'low' : avg7 < lo || avg7 > hi ? 'unbalanced' : 'balanced';
     const todayHrv = todayW?.hrv ?? null;
     hrv.today = todayHrv;
+    const prior = hrvPts.filter((w) => okTrend(w) && inWindow(w, addDays(asOf, -7), addDays(asOf, -1))).map((w) => Math.log(w.hrv));
+    hrv.prior7 = prior.length >= 3 ? round(Math.exp(mean(prior))) : null;
 
     const prev = hrvPts.filter((w) => okTrend(w) && inWindow(w, addDays(asOf, -13), addDays(asOf, -7))).map((w) => Math.log(w.hrv));
     if (prev.length >= 3) {
@@ -223,6 +225,8 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
     const sigma = Math.max(sd(rhrBaseWin), 1.5);
     const avg7 = mean(rhrRecent);
     rhr.avg7 = round(avg7, 1);
+    const rPrior = rhrPts.filter((w) => okTrend(w) && inWindow(w, addDays(asOf, -7), addDays(asOf, -1))).map((w) => w.rhr);
+    rhr.prior7 = rPrior.length >= 3 ? round(mean(rPrior), 1) : null;
     rhr.baseline = round(mu, 1);
     rhr.sd = round(sigma, 1);
     // last night graded too: −3 at 1 SD over baseline, −9 at 2 SD, up to −16

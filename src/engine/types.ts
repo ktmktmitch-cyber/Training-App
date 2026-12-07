@@ -452,6 +452,8 @@ export interface Readiness {
   score: number | null;
   flags: ReadinessFlag[];
   hrv: {
+    /** average of the 7 nights before last night (to compare last night against) */
+    prior7?: number | null;
     today: number | null;
     avg7: number | null;
     baseline: number | null;
@@ -461,7 +463,7 @@ export interface Readiness {
     trend: 'up' | 'down' | 'flat' | null;
     status: 'balanced' | 'unbalanced' | 'low' | 'poor' | null; // Garmin-style HRV status
   };
-  rhr: { today: number | null; avg7: number | null; baseline: number | null; sd: number | null };
+  rhr: { today: number | null; avg7: number | null; baseline: number | null; sd: number | null; prior7?: number | null };
   tsb: number | null;
   ctl: number | null;
   atl: number | null;

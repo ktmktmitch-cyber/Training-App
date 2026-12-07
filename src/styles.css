@@ -1591,3 +1591,5 @@ button.tl-week:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .done-sets li { margin: 1px 0; }
 .log-workout textarea { resize: vertical; }
 .log-workout input[type='range'] { width: 100%; max-width: 360px; }
+
+.last-night { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); }

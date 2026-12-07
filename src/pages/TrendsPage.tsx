@@ -1,3 +1,4 @@
+import { LastNightNote } from '../components/ReadinessCard';
 import { useMemo, useState } from 'react';
 import { addDays, diffDays, fmtShort } from '../engine/dates';
 import { mean, projectLoad, round, sd } from '../engine/stats';
@@ -154,6 +155,7 @@ export function TrendsPage() {
       )}
       {tab === 'recovery' && (
       <>
+      {app.readiness && <LastNightNote r={app.readiness} />}
       <div className="grid-2">
         <div className="card">
           <div className="card-head">
