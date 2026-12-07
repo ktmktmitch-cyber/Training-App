@@ -421,3 +421,16 @@ describe('rest days on intervals.icu', () => {
     expect(dayToIcuEvents(day, inp.profile, 'power').some((e) => e.external_id.endsWith('-ride') || e.category === 'NOTE')).toBe(false);
   });
 });
+
+describe('moving strength', () => {
+  it('a lift moved to another day goes there and leaves the old day', () => {
+    const plan = planWeek(baseInput());
+    const from = plan.days.find((d) => d.strength);
+    expect(from).toBeTruthy();
+    const to = plan.days.find((d) => !d.strength && d.status !== 'off' && d.status !== 'race')!;
+    const moved = planWeek(baseInput({}, { days: { [from!.date]: { status: 'available', maxMinutes: null, noLift: true }, [to.date]: { status: 'available', maxMinutes: null, liftHere: true } } }));
+    expect(moved.days.find((d) => d.date === to.date)!.strength).toBeTruthy();
+    expect(moved.days.find((d) => d.date === from!.date)!.strength).toBeNull();
+    expect(moved.days.filter((d) => d.strength).length).toBe(plan.days.filter((d) => d.strength).length);
+  });
+});

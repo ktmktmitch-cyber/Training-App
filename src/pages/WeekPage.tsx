@@ -75,6 +75,21 @@ export function WeekPage() {
       moveTargets={plan.days
         .filter((x) => x.date !== d.date && x.status !== 'off' && x.status !== 'race')
         .map((x) => ({ date: x.date, label: `${dowLong(x.date)} ${fmtShort(x.date)}${x.ride ? ` (${x.ride.name})` : ' (rest)'}` }))}
+      strengthTargets={
+        d.strength
+          ? plan.days
+              .filter((x) => x.date !== d.date && x.date >= app.asOf && x.status !== 'off' && x.status !== 'race' && x.status !== 'camp' && !x.strength)
+              .map((x) => ({ date: x.date, label: `${dowLong(x.date)} ${fmtShort(x.date)}${x.ride ? ` (${x.ride.name})` : ' (rest)'}` }))
+          : []
+      }
+      onMoveStrength={(to) => {
+        const days = { ...week.days };
+        const blank: DayConfig = { status: 'available', maxMinutes: null };
+        days[d.date] = { ...(days[d.date] ?? blank), liftHere: undefined, noLift: true };
+        days[to] = { ...(days[to] ?? blank), liftHere: true, noLift: undefined };
+        app.setWeek({ ...week, days });
+        showToast(`Moved strength to ${dowLong(to)}.`);
+      }}
       movedTo={Object.entries(week.days).find(([, c]) => c.status === 'pinned' && c.pinned?.fromCoach && c.pinned.movedFrom === d.date)?.[0] ?? null}
       onMove={(to) => {
         const r = d.ride;
