@@ -149,6 +149,9 @@ export function DayCard(props: {
   /** other days of this week you can move this workout to */
   moveTargets?: { date: ISODate; label: string }[];
   onMove?: (to: ISODate) => void;
+  /** move this day's strength session to another day */
+  onMoveStrength?: (to: ISODate) => void;
+  strengthTargets?: { date: ISODate; label: string }[];
   /** you moved your coach's workout from this day to another */
   movedTo?: ISODate | null;
 }) {
@@ -186,6 +189,7 @@ export function DayCard(props: {
   const showRec = !recSameAsNow && !recSameAsCoach;
   const coachTpl = coachEv ? parseCoachId(coachEv.externalId) : null;
   const [moveTo, setMoveTo] = useState<ISODate>('');
+  const [liftTo, setLiftTo] = useState<ISODate>('');
   // "If you can't: …" written for this day: swap to the backup (kept as a one-off workout), and back
   const curCustom = r?.templateId?.startsWith('custom-') ? (app.settings.customWorkouts ?? []).find((c) => c.id === r.templateId) : undefined;
   const backup = r && !curCustom?.backupOf ? backupFromNotes(curCustom?.notes ?? r.purpose) : null;
@@ -387,6 +391,24 @@ export function DayCard(props: {
                   <li key={i}>{w}</li>
                 ))}
               </ul>
+              {props.onMoveStrength && (props.strengthTargets?.length ?? 0) > 0 && (
+                <div className="row" style={{ alignItems: 'flex-end' }}>
+                  <label className="field" style={{ flex: '0 1 200px' }}>
+                    <span>Move strength to another day</span>
+                    <select className="select" value={liftTo} onChange={(e) => setLiftTo(e.target.value)} aria-label="Move strength to day">
+                      <option value="">Pick a day…</option>
+                      {props.strengthTargets!.map((t) => (
+                        <option key={t.date} value={t.date}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button className="btn sm" disabled={!liftTo} onClick={() => { props.onMoveStrength!(liftTo); setLiftTo(''); }}>
+                    Move strength
+                  </button>
+                </div>
+              )}
             </div>
           )}
           {day.mobility && <MobilityBlock session={day.mobility} />}
