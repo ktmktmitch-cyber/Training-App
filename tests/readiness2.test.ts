@@ -54,3 +54,31 @@ describe('readiness accuracy', () => {
     expect(both.score!).toBeLessThan(one.score! - 10);
   });
 });
+
+describe("last night's HRV and resting HR", () => {
+  const base = (i: number) => ({ hrv: 58 + (i % 5), rhr: 49 + (i % 3) });
+  it('a low HRV last night lowers readiness more the lower it is', () => {
+    const normal = assessReadiness(mk(70, base), asOf).score!;
+    const bitLow = assessReadiness(mk(70, (i) => (i === 69 ? { ...base(i), hrv: 54 } : base(i))), asOf).score!;
+    const low = assessReadiness(mk(70, (i) => (i === 69 ? { ...base(i), hrv: 48 } : base(i))), asOf).score!;
+    const veryLow = assessReadiness(mk(70, (i) => (i === 69 ? { ...base(i), hrv: 38 } : base(i))), asOf).score!;
+    expect(bitLow).toBeLessThan(normal);
+    expect(low).toBeLessThan(bitLow);
+    expect(veryLow).toBeLessThan(low);
+    expect(normal - veryLow).toBeGreaterThanOrEqual(15);
+  });
+  it('a normal night after a low week softens the weekly penalty', () => {
+    const lowWeek = (i: number) => (i >= 63 ? { hrv: 45, rhr: 50 } : base(i));
+    const stillLow = assessReadiness(mk(70, lowWeek), asOf);
+    const rebound = assessReadiness(mk(70, (i) => (i === 69 ? { hrv: 60, rhr: 50 } : lowWeek(i))), asOf);
+    expect(rebound.score!).toBeGreaterThan(stillLow.score! + 8);
+    expect(rebound.flags.find((f) => f.id === 'hrv-low' || f.id === 'hrv-below')?.detail).toMatch(/Last night/);
+  });
+  it('a high resting HR last night is graded', () => {
+    const normal = assessReadiness(mk(70, base), asOf).score!;
+    const up5 = assessReadiness(mk(70, (i) => (i === 69 ? { ...base(i), rhr: 55 } : base(i))), asOf).score!;
+    const up10 = assessReadiness(mk(70, (i) => (i === 69 ? { ...base(i), rhr: 60 } : base(i))), asOf).score!;
+    expect(up5).toBeLessThan(normal);
+    expect(up10).toBeLessThan(up5);
+  });
+});

@@ -113,23 +113,28 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
       hrv.trend = d > 0.25 * sigma ? 'up' : d < -0.25 * sigma ? 'down' : 'flat';
     }
 
+    // Last night counts on its own, graded (the 7-day average still sets the trend): a normal reading
+    // this morning after a low week softens the weekly penalty; a low one adds to it.
+    const zToday = todayHrv && todayHrv > 0 ? (Math.log(todayHrv) - mu) / sigma : null;
+    const hrvRebound = zToday != null && zToday >= -0.5 && !explainedToday.length;
+    const reboundNote = hrvRebound ? ` Last night (${todayHrv} ms) was back in your normal range, so this counts for less today.` : '';
     if (avg7 < mu - sigma) {
-      score -= 30;
+      score -= hrvRebound ? 18 : 30;
       hrvBelow = true;
       flags.push({
         id: 'hrv-low',
         level: 'bad',
         title: 'HRV well below normal',
-        detail: `7-day HRV ${hrv.avg7} ms is well under your normal range (${hrv.low}–${hrv.high} ms). Prioritise recovery.`,
+        detail: `7-day HRV ${hrv.avg7} ms is well under your normal range (${hrv.low}–${hrv.high} ms). Prioritise recovery.${reboundNote}`,
       });
     } else if (avg7 < lo) {
-      score -= 20;
+      score -= hrvRebound ? 10 : 20;
       hrvBelow = true;
       flags.push({
         id: 'hrv-below',
         level: 'warn',
         title: 'HRV below normal range',
-        detail: `7-day HRV ${hrv.avg7} ms is below your normal range (${hrv.low}–${hrv.high} ms). Keep intensity low until it recovers.`,
+        detail: `7-day HRV ${hrv.avg7} ms is below your normal range (${hrv.low}–${hrv.high} ms). Keep intensity low until it recovers.${reboundNote}`,
       });
     } else if (avg7 > hi && fatigueBlock && rhrBelowNormal(wellness, asOf, okBase, okTrend)) {
       score -= 8;
@@ -154,9 +159,11 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
         detail: `7-day HRV ${hrv.avg7} ms sits inside your normal range (${hrv.low}–${hrv.high} ms).`,
       });
     }
-    if (todayHrv && Math.log(todayHrv) < mu - 1.5 * sigma) {
+    // graded: from half an SD under your baseline (−6 at 1 SD, −12 at 1.5 SD, up to −22)
+    const hrvTodayPts = zToday != null && zToday < -0.5 ? Math.min(22, Math.round((-zToday - 0.5) * 12)) : 0;
+    if (zToday != null && zToday < -1) {
       if (explainedToday.length) {
-        score -= 4;
+        score -= Math.round(hrvTodayPts * 0.35);
         flags.push({
           id: 'hrv-today',
           level: 'info',
@@ -164,15 +171,15 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
           detail: `Today's HRV (${todayHrv} ms) is low, most likely from ${explainLabel}, not accumulated training fatigue, so it's left out of your 7-day trend. You may still feel flat today — swap to an easier option if so.`,
         });
       } else {
-        score -= 10;
+        score -= hrvTodayPts;
         flags.push({
           id: 'hrv-today',
           level: 'warn',
           title: 'Low HRV this morning',
-          detail: `Today's HRV (${todayHrv} ms) is unusually low. One low reading is not a trend, but consider a softer start to the week. If something explains it (alcohol, travel, a late meal), log it in the journal.`,
+          detail: `Last night's HRV (${todayHrv} ms) is well under your normal (${hrv.low}–${hrv.high} ms), so readiness is ${hrvTodayPts} lower today. If something explains it (alcohol, travel, a late meal), log it in the journal.`,
         });
       }
-    }
+    } else if (hrvTodayPts && !explainedToday.length) score -= hrvTodayPts;
     // Rolling CV: day-to-day instability often precedes a drop in the average
     const baseCvs: number[] = [];
     for (let i = 7; i <= 60; i += 7) {
@@ -218,14 +225,18 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
     rhr.avg7 = round(avg7, 1);
     rhr.baseline = round(mu, 1);
     rhr.sd = round(sigma, 1);
+    // last night graded too: −3 at 1 SD over baseline, −9 at 2 SD, up to −16
+    const kToday = rhr.today != null ? (rhr.today - mu) / Math.max(sigma, 2.5) : null;
+    const rhrTodayPts = kToday != null && kToday >= 1 ? Math.min(16, Math.round((kToday - 0.5) * 6)) : 0;
+    const rhrRebound = kToday != null && kToday < 0.5 && !explainedToday.length;
     if (avg7 > mu + Math.max(sigma, 2.5)) {
-      score -= 15;
+      score -= rhrRebound ? 8 : 15;
       rhrHigh = true;
       flags.push({
         id: 'rhr-high',
         level: 'warn',
         title: 'Resting HR elevated',
-        detail: `7-day resting HR ${round(avg7)} bpm vs your baseline ${round(mu)} bpm. Sustained elevation can indicate accumulated fatigue, heat, or illness coming on.`,
+        detail: `7-day resting HR ${round(avg7)} bpm vs your baseline ${round(mu)} bpm. Sustained elevation can indicate accumulated fatigue, heat, or illness coming on.${rhrRebound ? ` Last night (${rhr.today} bpm) was back to normal, so this counts for less today.` : ''}`,
       });
     } else if (avg7 < mu - sigma) {
       flags.push({
@@ -242,9 +253,9 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
         detail: `7-day resting HR ${round(avg7)} bpm vs baseline ${round(mu)} bpm.`,
       });
     }
-    if (rhr.today != null && rhr.today > mu + Math.max(1.5 * sigma, 5)) {
+    if (rhr.today != null && kToday != null && kToday >= 1.5 && rhr.today - mu >= 4) {
       if (explainedToday.length) {
-        score -= 3;
+        score -= Math.round(rhrTodayPts * 0.35);
         flags.push({
           id: 'rhr-today',
           level: 'info',
@@ -252,16 +263,16 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
           detail: `Today's resting HR (${rhr.today} bpm) is ${round(rhr.today - mu)} bpm above baseline, consistent with ${explainLabel}. Left out of your trend.`,
         });
       } else {
-        score -= 10;
+        score -= rhrTodayPts;
         rhrHigh = true;
         flags.push({
           id: 'rhr-today',
           level: 'warn',
           title: 'High resting HR this morning',
-          detail: `Today's resting HR (${rhr.today} bpm) is ${round(rhr.today - mu)} bpm above baseline.`,
+          detail: `Last night's resting HR (${rhr.today} bpm) is ${round(rhr.today - mu)} bpm above your baseline, so readiness is ${rhrTodayPts} lower today.`,
         });
       }
-    }
+    } else if (rhrTodayPts && !explainedToday.length) score -= rhrTodayPts;
   }
   // the same morning: HRV unusually low and resting HR unusually high (both unexplained)
   const hrvTodayLow = flags.some((f) => f.id === 'hrv-today' && f.level === 'warn');
