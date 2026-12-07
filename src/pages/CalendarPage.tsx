@@ -202,6 +202,11 @@ export function CalendarPage() {
           Showing {rider?.rider}’s recent rides and planned workouts (next 2 weeks) from the team data. Their full history shows here once they add you as a coach on intervals.icu.
         </div>
       )}
+      {viewingOther && rider && (rider.hidden_strava > 0 || other!.activities.some((a) => a.limited)) && (
+        <div className="callout">
+          <b>Some of {rider.rider}’s workouts can’t be shown.</b> {rider.hidden_strava > 0 ? `${rider.hidden_strava} of their activities this year` : 'Some of their activities'} reach intervals.icu through Strava (e.g. Peloton → Strava). You can see them on intervals.icu’s website, but Strava doesn’t allow intervals.icu to pass them on to other apps — so this app, the team dashboard and the leaderboard can’t count them. To fix it, {rider.rider} should send them to intervals.icu without going through Strava: connect the device or app directly in intervals.icu → Settings (e.g. Garmin, Wahoo, Zwift), or upload the workout files.
+        </div>
+      )}
 
       <div className="card cal">
         <div className="cal-grid cal-head" aria-hidden>
@@ -252,6 +257,12 @@ export function CalendarPage() {
                     {!acts.length && !off && evs.some((e) => e.category === 'NOTE' && /^(tacoach-\d{4}-\d{2}-\d{2}-rest-|trainingapp-\d{4}-\d{2}-\d{2}-rest$)/.test(e.externalId ?? '')) && <span className="cal-item muted">Rest day</span>}
                     {off && !race && <span className="cal-item muted">{off.category === 'HOLIDAY' ? 'Holiday' : off.category === 'SICK' ? 'Sick' : 'Injured'}</span>}
                     {acts.map((a) => {
+                      if (a.limited)
+                        return (
+                          <span key={a.id} className="cal-item done muted" title="From Strava — Strava doesn’t let intervals.icu share the details with other apps">
+                            <b>Strava</b> · details hidden
+                          </span>
+                        );
                       const label = doneLabel(a, a.ftp ?? viewFtp);
                       return (
                         <span key={a.id} className={`cal-item done s-${sportOf(a.type)}`} title={a.name}>
@@ -395,6 +406,8 @@ function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true, a
                   </a>
                 )}
               </div>
+              {a.limited && <div className="small ink2">From Strava — Strava doesn’t let intervals.icu share its time, distance or load with other apps, so it isn’t counted here. Open it in intervals.icu to see it.</div>}
+              {!a.limited && (
               <div className="row small ink2 num" style={{ gap: 14 }}>
                 <span>{fmtMinutes(Math.round(a.movingSec / 60))}</span>
                 {km(a.distanceM) && <span>{km(a.distanceM)}</span>}
@@ -404,7 +417,8 @@ function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true, a
                 {a.avgHr != null && <span>HR {Math.round(a.avgHr)}</span>}
                 {a.rpe != null && <span>RPE {a.rpe}</span>}
               </div>
-              {!a.isStrength && <DoneWorkout activity={a} athleteId={athleteId} ftp={ftp} />}
+              )}
+              {!a.isStrength && !a.limited && <DoneWorkout activity={a} athleteId={athleteId} ftp={ftp} />}
               {a.lifts && a.lifts.exercises.length > 0 && (
                 <ul className="lift-list tiny">
                   {a.lifts.exercises.map((e, i) => (
