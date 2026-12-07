@@ -248,6 +248,10 @@ export interface DayConfig {
   camp?: { name: string; index: number; length: number; minutes: number };
   /** a workout already on your intervals.icu calendar (from a coach, TrainerRoad, etc.) */
   scheduled?: { name: string; durationMin: number; tss: number | null; description?: string | null; type?: string | null; templateId?: string | null; level?: number | null; externalId?: string | null; blocks?: Block[] | null };
+  /** a rest day written in a described week: put a "Rest day" note on your intervals.icu calendar */
+  restNote?: boolean;
+  /** the coach sent a rest day (a note on your intervals.icu calendar) */
+  coachRest?: boolean;
   noLift?: boolean;
   /** an extra session on this day (e.g. a morning swim); 'none' also means no lifting */
   second?: SecondSession | null;
@@ -374,6 +378,8 @@ export interface PlannedDay {
   recommended?: PlannedWorkout | null;
   notes: string[];
   status: DayStatus;
+  /** a rest day to show on your intervals.icu calendar (as a note) */
+  restNote?: boolean;
 }
 
 // ---------- Periodization ----------

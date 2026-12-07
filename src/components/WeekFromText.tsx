@@ -7,7 +7,7 @@ import type { ExportMode } from '../engine/targets';
 import type { TeamRider } from '../engine/team';
 import type { ISODate } from '../engine/types';
 import { blocksLoad } from '../engine/workouts';
-import { sendToRiders, type SendResult } from '../lib/coach';
+import { sendRestToRiders, sendToRiders, type SendResult } from '../lib/coach';
 import { useApp } from '../lib/store';
 import { useTeam } from '../lib/team';
 import { Skyline } from './charts';
@@ -91,13 +91,13 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
     for (const d of usable) {
       const date = dateOf(d);
       if (d.rest) {
-        days[date] = { ...(days[date] ?? { maxMinutes: null }), status: 'off', pinned: undefined, group: undefined };
+        days[date] = { ...(days[date] ?? { maxMinutes: null }), status: 'off', pinned: undefined, group: undefined, restNote: true };
         app.schedule(date, null);
         rests++;
       } else if (d.workout) {
         const c = { ...toCustom(d.workout, [d.text, altNote(d)].filter(Boolean).join('\n')), ...(coach ? { coachPlan: true } : {}) };
         made.push(c);
-        if (days[date]?.status === 'off') days[date] = { ...days[date], status: 'available' };
+        if (days[date]?.status === 'off') days[date] = { ...days[date], status: 'available', restNote: undefined };
         app.schedule(date, { workoutId: c.id, durationMin: Math.round(blocksLoad(c.blocks).seconds / 60), level: 0 });
         n++;
       }
@@ -113,6 +113,14 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
     for (const d of usable) {
       const date = dateOf(d);
       const inVariants = new Set(d.variants.flatMap((_, k) => variantRiders(d, k)));
+      if (d.rest) {
+        const who = riders.filter((r) => sel.has(r.id));
+        if (!who.length) continue;
+        setBusy(`${DAY_NAMES[d.dow]}: rest day`);
+        const res = await sendRestToRiders(app.getConnection(), who, date, note);
+        out.push({ day: `${DAY_NAMES[d.dow]} ${fmtLong(date)}`, name: 'Rest day', res });
+        continue;
+      }
       const jobs: { name: string; w: Described; who: TeamRider[]; text: string; alt?: string }[] = [];
       if (d.workout) jobs.push({ name: d.workout.name, w: d.workout, text: d.text, alt: altNote(d), who: riders.filter((r) => sel.has(r.id) && !inVariants.has(r.id)) });
       d.variants.forEach((v, k) => jobs.push({ name: `${v.workout.name} (${v.names.join(', ')})`, w: v.workout, text: v.text, who: riders.filter((r) => variantRiders(d, k).includes(r.id) && sel.has(r.id)) }));
@@ -139,7 +147,7 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
         <span className="tiny muted">
           {coach
             ? 'Puts the week on your own plan — it doesn’t send anything to the team. If you ticked yourself above, you already get it as your coach’s plan.'
-            : 'Each workout goes on its day (and to intervals.icu / Garmin); rest days become days off. Nothing is added to your library.'}
+            : 'Each workout goes on its day (and to intervals.icu / Garmin); rest days become days off (and show as “Rest day” on intervals.icu). Nothing is added to your library.'}
         </span>
       </div>
       {toast && (
@@ -255,7 +263,7 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
                 </label>
               ))}
             </div>
-            <p className="tiny muted">Riders ticked for a named version of a day (e.g. “Vets, Kyle and Tin”) get that version; everyone else gets the main workout. Rest days aren’t sent.</p>
+            <p className="tiny muted">Riders ticked for a named version of a day (e.g. “Vets, Kyle and Tin”) get that version; everyone else gets the main workout. Rest days go as a “Rest day” note and replace anything you’d sent for that day.</p>
             <div className="row" style={{ alignItems: 'flex-end' }}>
               <div className="field">
                 <span>Targets</span>

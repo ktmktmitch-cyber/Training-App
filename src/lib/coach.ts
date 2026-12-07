@@ -1,6 +1,6 @@
 // Coach tools: put a workout on riders' intervals.icu calendars (coach access needed).
 import { ICU_TYPE, workoutDescription } from '../engine/icuExport';
-import { instantiate } from '../engine/planner';
+import { instantiate, isCoachRestEvent } from '../engine/planner';
 import type { ExportMode } from '../engine/targets';
 import type { TeamRider } from '../engine/team';
 import type { AthleteProfile, ISODate } from '../engine/types';
@@ -52,7 +52,8 @@ export async function sendToRiders(
       try {
         const cal = await fetchRiderCalendar(conn, r.id, date, date);
         const profile: AthleteProfile | null = cal.profile;
-        const earlier = replaceDay ? cal.events.filter((e) => e.date === date && (e.externalId ?? '').startsWith(`${COACH_PREFIX}-`)).map((e) => e.externalId!) : [];
+        // a resend replaces the coach's workout that day; a workout always replaces a coach rest day
+        const earlier = cal.events.filter((e) => e.date === date && (e.externalId ?? '').startsWith(`${COACH_PREFIX}-`) && (replaceDay || isCoachRest(e))).map((e) => e.externalId!);
         const ftp = Math.round(profile?.ftp ?? profile?.eftp ?? r.eftp_watts ?? 0);
         const lthr = (t.sport === 'run' ? profile?.runLthr : null) ?? profile?.lthr ?? null;
         if ((t.sport ?? 'ride') === 'ride' && mode === 'power' && !ftp) throw new Error(`no FTP for ${r.rider} — set one in intervals.icu`);
@@ -79,6 +80,48 @@ export async function sendToRiders(
           [...((t.sport ?? 'ride') === 'ride' ? [`trainingapp-${date}-ride`] : []), ...earlier],
         );
         out.push({ rider: r, ok: true, detail: `targets follow their ${(t.sport ?? 'ride') === 'ride' ? (mode === 'hr' ? `LTHR (${lthr} bpm now)` : `FTP (${ftp} W now)`) : mode === 'hr' ? `LTHR (${lthr} bpm now)` : 'threshold pace'}` });
+      } catch (e) {
+        out.push({ rider: r, ok: false, detail: coachError(e as Error, r.rider) });
+      }
+      onProgress?.(++done);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return riders.map((r) => out.find((x) => x.rider.id === r.id)!);
+}
+
+/** tacoach-<date>-rest-<rand>: a rest day from the coach (a note on the rider's calendar). */
+export const isCoachRest = isCoachRestEvent;
+
+/**
+ * Send a rest day: a "Rest day" note on each rider's intervals.icu calendar. It replaces any workout you
+ * sent for that day, and the rider's app takes the day off (removing its own ride from their Garmin).
+ */
+export async function sendRestToRiders(conn: Connection, riders: TeamRider[], date: ISODate, note: string, onProgress?: (done: number) => void): Promise<SendResult[]> {
+  const out: SendResult[] = [];
+  const queue = [...riders];
+  let done = 0;
+  const worker = async () => {
+    while (queue.length) {
+      const r = queue.shift()!;
+      try {
+        const cal = await fetchRiderCalendar(conn, r.id, date, date);
+        const earlier = cal.events.filter((e) => e.date === date && (e.externalId ?? '').startsWith(`${COACH_PREFIX}-`)).map((e) => e.externalId!);
+        await pushEvents(
+          { ...conn, athleteId: r.id },
+          [
+            {
+              category: 'NOTE',
+              start_date_local: `${date}T00:00:00`,
+              type: 'Note',
+              name: 'Rest day',
+              description: ['Rest day from your coach — no training today.', note.trim() ? `Coach: ${note.trim()}` : ''].filter(Boolean).join('\n\n'),
+              external_id: `${COACH_PREFIX}-${date}-rest-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+            },
+          ],
+          [`trainingapp-${date}-ride`, ...earlier],
+        );
+        out.push({ rider: r, ok: true, detail: earlier.length ? 'replaces the workout you’d sent' : 'their app takes the day off' });
       } catch (e) {
         out.push({ rider: r, ok: false, detail: coachError(e as Error, r.rider) });
       }
