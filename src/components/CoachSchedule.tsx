@@ -173,6 +173,35 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
     loadAll();
   };
 
+  // everything you've sent (next 6 weeks), for every rider, in one go: one request per rider
+  const cancelAll = async () => {
+    const groups = allSent?.groups ?? [];
+    if (!groups.length) return;
+    const n = groups.reduce((a, g) => a + g.items.length, 0);
+    if (!window.confirm(`Cancel all ${groups.length} workout${groups.length === 1 ? '' : 's'} / rest day${groups.length === 1 ? '' : 's'} you've sent (${n} in total across riders)? They come off every rider's intervals.icu calendar.`)) return;
+    setRemoving('__all');
+    const byRider = new Map<string, { rider: TeamRider; ids: string[] }>();
+    for (const g of groups)
+      for (const i of g.items) {
+        const x = byRider.get(i.rider.id) ?? { rider: i.rider, ids: [] };
+        if (i.event.externalId) x.ids.push(i.event.externalId);
+        byRider.set(i.rider.id, x);
+      }
+    const conn = app.getConnection();
+    const out = await Promise.all(
+      [...byRider.values()].map((x) =>
+        pushEvents({ ...conn, athleteId: x.rider.id }, [], x.ids)
+          .then(() => null)
+          .catch(() => x.rider.rider),
+      ),
+    );
+    setRemoving(null);
+    const failed = out.filter(Boolean);
+    onToast(failed.length ? `Cancelled everything except for ${failed.join(', ')} (couldn’t reach their calendar).` : `Cancelled everything you’d sent — ${n} item${n === 1 ? '' : 's'} across ${byRider.size} rider${byRider.size === 1 ? '' : 's'}.`);
+    if (byRider.has(app.data.profile?.id ?? '')) app.sync().catch(() => {});
+    loadAll();
+  };
+
   const remove = async (e: CalendarEvent) => {
     if (!viewRider || !e.externalId) return;
     try {
@@ -338,6 +367,11 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
           {viewId === EVERYONE && (
             <button className="btn sm ghost" onClick={loadAll}>
               Refresh
+            </button>
+          )}
+          {viewId === EVERYONE && (allSent?.groups.length ?? 0) > 0 && (
+            <button className="btn sm danger" disabled={removing != null} onClick={cancelAll}>
+              {removing === '__all' ? 'Cancelling everything…' : 'Cancel everything sent'}
             </button>
           )}
         </div>

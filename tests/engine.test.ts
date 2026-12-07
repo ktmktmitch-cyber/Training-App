@@ -434,3 +434,15 @@ describe('moving strength', () => {
     expect(moved.days.filter((d) => d.strength).length).toBe(plan.days.filter((d) => d.strength).length);
   });
 });
+
+describe('moving strength to a rest day', () => {
+  it('a lift can go on a day off the bike', () => {
+    const plan = planWeek(baseInput());
+    const from = plan.days.find((d) => d.strength)!;
+    const to = plan.days.find((d) => !d.strength && d.date !== from.date)!;
+    const moved = planWeek(baseInput({}, { days: { [from.date]: { status: 'available', maxMinutes: null, noLift: true }, [to.date]: { status: 'off', maxMinutes: null, liftHere: true } } }));
+    const day = moved.days.find((d) => d.date === to.date)!;
+    expect(day.ride).toBeNull();
+    expect(day.strength).toBeTruthy();
+  });
+});
