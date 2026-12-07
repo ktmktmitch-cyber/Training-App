@@ -259,7 +259,7 @@ export function planStrength(args: StrengthPlanArgs): { sessions: Record<ISODate
   days.forEach((d, i) => {
     const cfg = dayCfg(d.date);
     // you moved a lift here: it stays here (only a race day or the final days before an A race override it)
-    if (cfg.liftHere && cfg.status !== 'off' && d.ride?.category !== 'race' && !aRaceDates.some((r) => diffDays(r, d.date) >= 0 && diffDays(r, d.date) < 3)) {
+    if (cfg.liftHere && d.ride?.category !== 'race' && !aRaceDates.some((r) => diffDays(r, d.date) >= 0 && diffDays(r, d.date) < 3)) {
       cands.push({ i, date: d.date, score: 100, reasons: ['you moved your lift to this day'] });
       return;
     }

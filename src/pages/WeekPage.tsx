@@ -78,8 +78,8 @@ export function WeekPage() {
       strengthTargets={
         d.strength
           ? plan.days
-              .filter((x) => x.date !== d.date && x.date >= app.asOf && x.status !== 'off' && x.status !== 'race' && x.status !== 'camp' && !x.strength)
-              .map((x) => ({ date: x.date, label: `${dowLong(x.date)} ${fmtShort(x.date)}${x.ride ? ` (${x.ride.name})` : ' (rest)'}` }))
+              .filter((x) => x.date !== d.date && x.date >= app.asOf && x.status !== 'race' && x.status !== 'camp' && !x.strength)
+              .map((x) => ({ date: x.date, label: `${dowLong(x.date)} ${fmtShort(x.date)}${x.ride ? ` (${x.ride.name})` : x.status === 'off' ? ' (rest day)' : ' (no ride)'}` }))
           : []
       }
       onMoveStrength={(to) => {
