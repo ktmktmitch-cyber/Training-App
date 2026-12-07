@@ -15,6 +15,54 @@ function Factor({ status, label }: { status: ReadinessStatus; label: string }) {
   );
 }
 
+/** Last night vs the 7-day average: HRV higher is better (±5%), resting HR lower is better (±2 bpm). */
+export function lastNightVsWeek(r: Pick<Readiness, 'hrv' | 'rhr'>): { hrv: { today: number; avg7: number; verdict: 'better' | 'worse' | 'same' } | null; rhr: { today: number; avg7: number; verdict: 'better' | 'worse' | 'same' } | null } {
+  // against the 7 nights before last night when known (the 7-day average includes last night itself)
+  const h7 = r.hrv.prior7 ?? r.hrv.avg7;
+  const r7 = r.rhr.prior7 ?? r.rhr.avg7;
+  const hrv =
+    r.hrv.today != null && r.hrv.today > 0 && h7 != null
+      ? { today: Math.round(r.hrv.today), avg7: Math.round(h7), verdict: (r.hrv.today >= h7 * 1.05 ? 'better' : r.hrv.today <= h7 * 0.95 ? 'worse' : 'same') as 'better' | 'worse' | 'same' }
+      : null;
+  const rhr =
+    r.rhr.today != null && r.rhr.today > 0 && r7 != null
+      ? { today: Math.round(r.rhr.today), avg7: Math.round(r7), verdict: (r.rhr.today <= r7 - 2 ? 'better' : r.rhr.today >= r7 + 2 ? 'worse' : 'same') as 'better' | 'worse' | 'same' }
+      : null;
+  return { hrv, rhr };
+}
+
+const VERDICT = { better: 'better than', worse: 'worse than', same: 'about the same as' } as const;
+const VERDICT_STATUS = { better: 'green', worse: 'amber', same: 'unknown' } as const;
+
+/** "Last night vs your 7-day average" — HRV and resting HR, better / worse / about the same. */
+export function LastNightNote({ r }: { r: Pick<Readiness, 'hrv' | 'rhr'> }) {
+  const ln = lastNightVsWeek(r);
+  if (!ln.hrv && !ln.rhr) return null;
+  return (
+            <div className="last-night small" aria-label="Last night vs the 7 nights before">
+              <b>Last night vs the 7 nights before</b>
+              {ln.hrv && (
+                <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                  <StatusIcon status={VERDICT_STATUS[ln.hrv.verdict]} />
+                  <span>
+                    HRV <b className="num">{ln.hrv.today} ms</b> — {VERDICT[ln.hrv.verdict]} your previous 7-night average <span className="num">{ln.hrv.avg7} ms</span>
+                    {ln.hrv.verdict !== 'same' ? ` (${ln.hrv.today > ln.hrv.avg7 ? 'higher' : 'lower'})` : ''}
+                  </span>
+                </div>
+              )}
+              {ln.rhr && (
+                <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                  <StatusIcon status={VERDICT_STATUS[ln.rhr.verdict]} />
+                  <span>
+                    Resting HR <b className="num">{ln.rhr.today} bpm</b> — {VERDICT[ln.rhr.verdict]} your previous 7-night average <span className="num">{ln.rhr.avg7} bpm</span>
+                    {ln.rhr.verdict !== 'same' ? ` (${ln.rhr.today < ln.rhr.avg7 ? 'lower' : 'higher'})` : ''}
+                  </span>
+                </div>
+              )}
+            </div>
+  );
+}
+
 export function ReadinessCard({ r, asOf, checkIn, onCheckIn, extra }: { r: Readiness; asOf: string; checkIn: CheckIn | null; onCheckIn: (c: CheckIn | null) => void; extra?: ReactNode }) {
   const s = STATUS[r.status];
   const sign = (v: number) => (v > 0 ? `+${Math.round(v)}` : `${Math.round(v)}`);
@@ -71,6 +119,7 @@ export function ReadinessCard({ r, asOf, checkIn, onCheckIn, extra }: { r: Readi
               {sleepF && <Factor status={sleepF[0]} label={sleepF[1]} />}
             </div>
           </div>
+          <LastNightNote r={r} />
           <div className="flags">
             {r.flags.map((f) => (
               <div className="flag" key={f.id}>
