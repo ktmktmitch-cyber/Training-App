@@ -441,10 +441,12 @@ export interface Lap {
   np: number | null;
   hr: number | null;
   cadence: number | null;
+  /** within-lap power variability (intervals.icu w5s_variability): low = a steady effort */
+  variability?: number | null;
 }
 export async function fetchActivityLaps(conn: Connection, activityId: string): Promise<Lap[]> {
-  const r = await call<{ icu_intervals?: { start_time?: number; moving_time?: number; elapsed_time?: number; average_watts?: number | null; weighted_average_watts?: number | null; average_heartrate?: number | null; average_cadence?: number | null }[] }>(conn, `/activity/${activityId}/intervals`);
-  return (r?.icu_intervals ?? []).map((x) => ({ start: x.start_time ?? 0, secs: x.moving_time ?? x.elapsed_time ?? 0, avgW: x.average_watts ?? null, np: x.weighted_average_watts ?? null, hr: x.average_heartrate ?? null, cadence: x.average_cadence ?? null }));
+  const r = await call<{ icu_intervals?: { start_time?: number; moving_time?: number; elapsed_time?: number; average_watts?: number | null; weighted_average_watts?: number | null; average_heartrate?: number | null; average_cadence?: number | null; w5s_variability?: number | null }[] }>(conn, `/activity/${activityId}/intervals`);
+  return (r?.icu_intervals ?? []).map((x) => ({ start: x.start_time ?? 0, secs: x.moving_time ?? x.elapsed_time ?? 0, avgW: x.average_watts ?? null, np: x.weighted_average_watts ?? null, hr: x.average_heartrate ?? null, cadence: x.average_cadence ?? null, variability: x.w5s_variability ?? null }));
 }
 /** Second-by-second power / heart rate / cadence (fallback when a ride has no usable laps). */
 export async function fetchActivityStreams(conn: Connection, activityId: string): Promise<{ time: number[]; watts: number[]; hr: number[]; cadence: number[] }> {
@@ -489,4 +491,28 @@ export async function writeActivityExercises(conn: Connection, activityId: strin
   const a = await call<{ description?: string | null }>(conn, `/activity/${encodeURIComponent(activityId)}`);
   const description = withExercises(a.description ?? '', text);
   await call(conn, `/activity/${encodeURIComponent(activityId)}`, { method: 'PUT', body: JSON.stringify({ description }) });
+}
+
+export interface ManualActivity {
+  /** local start, "YYYY-MM-DDTHH:mm:ss" */
+  start_date_local: string;
+  type: string;
+  name: string;
+  description?: string;
+  moving_time: number;
+  elapsed_time?: number;
+  distance?: number;
+  icu_training_load?: number;
+  /** 1–10 */
+  icu_rpe?: number;
+  /** 1 (strong) … 5 (weak) */
+  feel?: number;
+  external_id?: string;
+}
+
+/** Log a workout done without a device (or that never synced) as a manual activity on intervals.icu.
+ * Sent once — never retried automatically — so a slow network can't create duplicates. */
+export async function createManualActivity(conn: Connection, a: ManualActivity): Promise<{ id: string }> {
+  const r = await slot(() => callOnce<{ id?: string | number }>(conn, `/athlete/${aid(conn)}/activities/manual`, { method: 'POST', body: JSON.stringify(a) }));
+  return { id: String(r?.id ?? '') };
 }
