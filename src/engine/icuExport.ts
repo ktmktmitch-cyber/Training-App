@@ -76,7 +76,8 @@ function stepLine(st: Step, mode: TargetMode, abs?: AbsTargets, sport: 'ride' | 
 export function blocksToIcuText(blocks: Block[], mode: TargetMode, abs?: AbsTargets, sport: 'ride' | 'run' | 'swim' = 'ride'): string {
   const out: string[] = [];
   blocks.forEach((b, i) => {
-    const header = b.reps > 1 ? `${b.name ?? 'Set'} ${b.reps}x` : b.name ?? (i === 0 ? 'Warmup' : 'Recover');
+    // a one-block workout (e.g. 3 h endurance) is the main set, not a warm-up
+    const header = b.reps > 1 ? `${b.name ?? 'Set'} ${b.reps}x` : b.name ?? (blocks.length === 1 ? 'Main set' : i === 0 ? 'Warmup' : 'Recover');
     out.push(header);
     for (const st of b.steps) out.push(stepLine(st, mode, abs, sport));
     out.push('');

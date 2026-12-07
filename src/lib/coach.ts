@@ -1,9 +1,9 @@
 // Coach tools: put a workout on riders' intervals.icu calendars (coach access needed).
-import { ICU_TYPE, workoutDescription } from '../engine/icuExport';
+import { blocksToIcuText, ICU_TYPE, workoutDescription } from '../engine/icuExport';
 import { instantiate, isCoachRestEvent } from '../engine/planner';
 import type { ExportMode } from '../engine/targets';
 import type { TeamRider } from '../engine/team';
-import type { AthleteProfile, ISODate } from '../engine/types';
+import type { AthleteProfile, Block, ISODate } from '../engine/types';
 import type { WorkoutTemplate } from '../engine/workouts';
 import { COACH_PREFIX, fetchRiderCalendar, pushEvents, type Connection } from './intervals';
 import { flatten, readDoc, restamp, unflatten, writeDoc, type SyncDoc } from './cloudSync';
@@ -42,6 +42,8 @@ export async function sendToRiders(
   onProgress?: (done: number) => void,
   /** a resend of a planned week: replaces the coach workout already on that day (no second copy) */
   replaceDay = false,
+  /** "if you can't: …": sent as a backup note with its own steps (not a second workout for their Garmin), so their app can swap to it */
+  backup?: { name: string; text: string; blocks: Block[] },
 ): Promise<SendResult[]> {
   const out: SendResult[] = [];
   const queue = [...riders];
@@ -61,7 +63,20 @@ export async function sendToRiders(
         const w = instantiate(t, durationMin, level, profile?.weightKg ?? null, undefined, []);
         // Relative targets (% FTP, HR zones, % pace): intervals.icu turns them into each rider's own
         // watts / bpm / pace, and keeps them right if their FTP or zones change later.
-        const desc = [note.trim() ? `Coach: ${note.trim()}` : '', workoutDescription(w, mode)].filter(Boolean).join('\n\n');
+        const desc = [note.trim() ? `Coach: ${note.trim()}` : '', workoutDescription(w, mode), backup ? `If you can’t: ${backup.name} (${backup.text})` : ''].filter(Boolean).join('\n\n');
+        const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+        const backupEv = backup
+          ? [
+              {
+                category: 'NOTE' as const,
+                start_date_local: `${date}T00:00:00`,
+                type: ICU_TYPE[backup.blocks.length ? (t.sport ?? 'ride') : 'ride'],
+                name: `Backup: ${backup.name}`,
+                description: [`If you can’t do “${w.name}”: ${backup.text}`, blocksToIcuText(backup.blocks, mode, undefined, t.sport ?? 'ride')].join('\n\n'),
+                external_id: `${COACH_PREFIX}-${date}-backup-${stamp}`,
+              },
+            ]
+          : [];
         await pushEvents(
           { ...conn, athleteId: r.id },
           [
@@ -75,6 +90,7 @@ export async function sendToRiders(
               icu_training_load: w.tss,
               external_id: coachExternalId(date, w.templateId, w.level ?? level),
             },
+            ...backupEv,
           ],
           // the coach's ride replaces the rider's own app ride that day (no second ride on their Garmin)
           [...((t.sport ?? 'ride') === 'ride' ? [`trainingapp-${date}-ride`] : []), ...earlier],

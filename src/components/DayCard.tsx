@@ -7,6 +7,7 @@ import { paceLabel, type Sport } from '../engine/runswim';
 import { ALL_WORKOUTS, WORKOUT_BY_ID, blocksLoad } from '../engine/workouts';
 import { backupFromNotes, newCustomId, type CustomWorkout } from '../engine/custom';
 import { describeWorkout, DESCRIBE_VERSION } from '../engine/describe';
+import { parseIcuDescription } from '../engine/workoutDoc';
 import { useApp } from '../lib/store';
 import { Skyline } from './charts';
 import { ExportBar } from './ExportBar';
@@ -192,8 +193,11 @@ export function DayCard(props: {
   const [liftTo, setLiftTo] = useState<ISODate>('');
   // "If you can't: …" written for this day: swap to the backup (kept as a one-off workout), and back
   const curCustom = r?.templateId?.startsWith('custom-') ? (app.settings.customWorkouts ?? []).find((c) => c.id === r.templateId) : undefined;
-  const backup = r && !curCustom?.backupOf ? backupFromNotes(curCustom?.notes ?? r.purpose) : null;
-  const backupW = backup ? describeWorkout(backup.text, ftp) : null;
+  // the coach's backup note for the day (its own steps) comes first; else the "If you can't" line in the notes
+  const backupEv = r && !curCustom?.backupOf ? app.events.find((e) => e.date === day.date && e.category === 'NOTE' && /^tacoach-\d{4}-\d{2}-\d{2}-backup-/.test(e.externalId ?? '')) : undefined;
+  const backupEvBlocks = backupEv ? parseIcuDescription(backupEv.description) : null;
+  const backup = backupEv && backupEvBlocks?.length ? { name: backupEv.name.replace(/^Backup:\s*/, ''), text: backupEv.description ?? '' } : r && !curCustom?.backupOf ? backupFromNotes(curCustom?.notes ?? r.purpose) : null;
+  const backupW = backupEv && backupEvBlocks?.length ? { name: backup!.name, sport: (r?.sport ?? 'ride') as Sport, blocks: backupEvBlocks } : backup ? describeWorkout(backup.text, ftp) : null;
   const useBackup = () => {
     if (!r || !backup || !backupW?.blocks.length) return;
     const c: CustomWorkout = { id: newCustomId(), name: backupW.name, sport: backupW.sport, blocks: backupW.blocks, notes: `Backup for “${r.name}” (if you can’t do it).`, updatedAt: Date.now(), oneOff: true, parsedWith: DESCRIBE_VERSION, ...(curCustom?.coachPlan ? { coachPlan: true } : {}), backupOf: { id: r.fixed === 'calendar' ? null : r.templateId, name: r.name, durationMin: r.durationMin, level: r.level } };
