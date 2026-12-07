@@ -14,6 +14,8 @@ import { Skyline } from './charts';
 import { BlocksDifficulty } from './insights';
 import { Seg } from './ui';
 
+/** "If you can't: 4×6 min Z4 (4x6 mins z4, 4 mins rest)" — a day's fallback, for the workout's notes. */
+const altNote = (d: WeekDay) => (d.alt ? `If you can’t: ${d.alt.workout ? `${d.alt.workout.name} (${d.alt.text})` : d.alt.text}` : '');
 const toCustom = (d: Described, notes: string): CustomWorkout => ({ id: newCustomId(), name: d.name, sport: d.sport, blocks: d.blocks, notes: notes.trim(), updatedAt: Date.now(), oneOff: true, parsedWith: DESCRIBE_VERSION });
 
 /** Match written names ("Kyle", "Tin") to team riders by first name or full name. */
@@ -93,7 +95,7 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
         app.schedule(date, null);
         rests++;
       } else if (d.workout) {
-        const c = { ...toCustom(d.workout, d.text), ...(coach ? { coachPlan: true } : {}) };
+        const c = { ...toCustom(d.workout, [d.text, altNote(d)].filter(Boolean).join('\n')), ...(coach ? { coachPlan: true } : {}) };
         made.push(c);
         if (days[date]?.status === 'off') days[date] = { ...days[date], status: 'available' };
         app.schedule(date, { workoutId: c.id, durationMin: Math.round(blocksLoad(c.blocks).seconds / 60), level: 0 });
@@ -111,15 +113,15 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
     for (const d of usable) {
       const date = dateOf(d);
       const inVariants = new Set(d.variants.flatMap((_, k) => variantRiders(d, k)));
-      const jobs: { name: string; w: Described; who: TeamRider[]; text: string }[] = [];
-      if (d.workout) jobs.push({ name: d.workout.name, w: d.workout, text: d.text, who: riders.filter((r) => sel.has(r.id) && !inVariants.has(r.id)) });
+      const jobs: { name: string; w: Described; who: TeamRider[]; text: string; alt?: string }[] = [];
+      if (d.workout) jobs.push({ name: d.workout.name, w: d.workout, text: d.text, alt: altNote(d), who: riders.filter((r) => sel.has(r.id) && !inVariants.has(r.id)) });
       d.variants.forEach((v, k) => jobs.push({ name: `${v.workout.name} (${v.names.join(', ')})`, w: v.workout, text: v.text, who: riders.filter((r) => variantRiders(d, k).includes(r.id) && sel.has(r.id)) }));
       for (const j of jobs) {
         if (!j.who.length) continue;
         // a version for named riders says so in its name, so it can't be mistaken for the main workout
         const t = customTemplate({ ...toCustom(j.w, j.text), name: j.name });
         setBusy(`${DAY_NAMES[d.dow]}: ${j.name}`);
-        const res = await sendToRiders(app.getConnection(), j.who, t, t.minMin, 0, date, mode, note, undefined, true);
+        const res = await sendToRiders(app.getConnection(), j.who, t, t.minMin, 0, date, mode, [note.trim(), j.alt].filter(Boolean).join('\n'), undefined, true);
         out.push({ day: `${DAY_NAMES[d.dow]} ${fmtLong(date)}`, name: j.name, res });
       }
     }
@@ -181,6 +183,14 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
                 ) : (
                   <>
                     {d.workout ? <WorkoutLine w={d.workout} onOpen={() => onOpen(toCustom(d.workout!, d.text))} /> : !d.variants.length && <span className="small warn-text">Couldn’t read a workout: “{d.text}”</span>}
+                    {d.alt && (
+                      <div className="week-variant stack" style={{ gap: 4 }}>
+                        <span className="tiny">
+                          <b>If you can’t</b> <span className="muted">— goes in the workout’s notes</span>
+                        </span>
+                        {d.alt.workout ? <WorkoutLine w={d.alt.workout} onOpen={() => onOpen(toCustom(d.alt!.workout!, d.alt!.text))} /> : <span className="small">{d.alt.text}</span>}
+                      </div>
+                    )}
                     {d.variants.map((v, k) => {
                       const m = matchRiders(v.names, riders);
                       return (

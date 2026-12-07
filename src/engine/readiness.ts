@@ -7,7 +7,14 @@
 //    in HRV-guided cycling studies (e.g. Javaloyes et al. 2019) and HRV4Training-style apps.
 //    A single low morning matters less than a suppressed rolling average.
 //  * RHR: 7-day mean vs baseline; a sustained rise is a classic fatigue/illness sign.
-//  * Convergent signals (HRV down AND RHR up) carry more weight than either alone.
+//  * Convergent signals (HRV down AND RHR up) carry more weight than either alone — over the week, and
+//    on a single morning.
+//  * Explained nights (journal: alcohol, travel…) are kept out of the baseline and, for one-offs, the
+//    7-day trend — but a habit (the same thing on more than ~1 in 4 nights) is your normal, so it counts.
+//  * HRV above normal with resting HR below it is usually good — except deep in a fatigue block, where
+//    it can mean parasympathetic saturation (functional overreaching; Le Meur et al. 2013, Plews et al. 2012).
+//  * Form (TSB) is from the last completed day: intervals.icu's value for today already counts today's
+//    planned workout, which would read as fatigue before you've trained.
 import { addDays, diffDays } from './dates';
 import { clamp, mean, round, sd } from './stats';
 import { JOURNAL_READINESS_PTS, TAG_BY_KEY, type MorningEffect } from './journal';
@@ -34,9 +41,36 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
   let signals = 0;
 
   const todayW = wellness.find((w) => w.date === asOf) ?? null;
-  const latest = [...wellness].reverse().find((w) => w.ctl != null) ?? null;
+  const trainedToday = (opts.activities ?? []).some((a) => a.date === asOf && (a.movingSec > 0 || (a.tss ?? 0) > 0));
+  const latest = [...wellness].reverse().find((w) => w.ctl != null && (w.date < asOf || trainedToday)) ?? [...wellness].reverse().find((w) => w.ctl != null) ?? null;
 
-  const eff = opts.effects ?? {};
+  // Habits aren't confounders: a lifestyle tag on more than ~1 in 4 of the last 8 weeks' nights is your
+  // normal physiology, so those nights stay in your baseline and trend (excluding them would make your
+  // normal range look better than your real recovery)
+  const HABIT_FAMILY: Partial<Record<string, string>> = { alcohol_light: 'alcohol', alcohol_heavy: 'alcohol', cannabis: 'cannabis', late_meal: 'late_meal', caffeine_late: 'caffeine_late' };
+  const rawEff = opts.effects ?? {};
+  const famNights: Record<string, number> = {};
+  for (const [d, e] of Object.entries(rawEff)) {
+    if (diffDays(asOf, d) < 0 || diffDays(asOf, d) > 56) continue;
+    for (const f of new Set(e.tags.map((t) => HABIT_FAMILY[t]).filter(Boolean) as string[])) famNights[f] = (famNights[f] ?? 0) + 1;
+  }
+  const habitual = new Set(Object.entries(famNights).filter(([, n]) => n > 56 * 0.25).map(([f]) => f));
+  const eff: Record<ISODate, MorningEffect> = {};
+  for (const [d, e] of Object.entries(rawEff)) {
+    const counted = e.tags.filter((t) => !habitual.has(HABIT_FAMILY[t] ?? ''));
+    eff[d] = { ...e, excludeBaseline: counted.some((t) => TAG_BY_KEY[t]?.excludeBaseline), excludeTrend: counted.some((t) => TAG_BY_KEY[t]?.excludeTrend) };
+  }
+  if (habitual.size) {
+    const names = [...habitual].map((f) => ({ alcohol: 'drinking', cannabis: 'cannabis', late_meal: 'late meals', caffeine_late: 'late caffeine' })[f] ?? f);
+    flags.push({
+      id: 'journal-habit',
+      level: 'info',
+      title: `${names.join(' and ')[0].toUpperCase()}${names.join(' and ').slice(1)} counted as normal`,
+      detail: `Logged on ${[...habitual].map((f) => famNights[f]).join(' and ')} of the last 56 nights — often enough that it’s part of your normal, so those nights now count in your baseline and 7-day trend instead of being explained away.`,
+    });
+  }
+  // form deep in the red (for reading a high HRV correctly)
+  const fatigueBlock = latest?.ctl != null && latest.atl != null && (latest.ctl - latest.atl < -20 || (latest.ctl >= 20 && (latest.ctl - latest.atl) / latest.ctl < -0.3));
   const okBase = (w: Wellness) => !eff[w.date]?.excludeBaseline;
   const okTrend = (w: Wellness) => !eff[w.date]?.excludeTrend;
   const explainedToday = eff[asOf]?.tags.filter((t) => TAG_BY_KEY[t]?.excludeTrend) ?? [];
@@ -96,6 +130,14 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
         level: 'warn',
         title: 'HRV below normal range',
         detail: `7-day HRV ${hrv.avg7} ms is below your normal range (${hrv.low}–${hrv.high} ms). Keep intensity low until it recovers.`,
+      });
+    } else if (avg7 > hi && fatigueBlock && rhrBelowNormal(wellness, asOf, okBase, okTrend)) {
+      score -= 8;
+      flags.push({
+        id: 'hrv-high-fatigued',
+        level: 'warn',
+        title: 'HRV high and resting HR low — while very fatigued',
+        detail: `7-day HRV ${hrv.avg7} ms is above your usual range and resting HR below it, deep in a hard block. Usually that's good news, but under heavy fatigue it can be parasympathetic saturation — a sign of functional overreaching. Check how your legs and motivation feel; plan easier days soon.`,
       });
     } else if (avg7 > hi) {
       flags.push({
@@ -221,6 +263,13 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
       }
     }
   }
+  // the same morning: HRV unusually low and resting HR unusually high (both unexplained)
+  const hrvTodayLow = flags.some((f) => f.id === 'hrv-today' && f.level === 'warn');
+  const rhrTodayHigh = flags.some((f) => f.id === 'rhr-today' && f.level === 'warn');
+  if (hrvTodayLow && rhrTodayHigh && !(hrvBelow && rhrHigh)) {
+    score -= 5;
+    flags.push({ id: 'convergent-today', level: 'warn', title: 'Low HRV and high resting HR this morning', detail: 'Both markers are off on the same morning — more telling than either alone. Keep today easy, especially if you feel off too.' });
+  }
   if (hrvBelow && rhrHigh) {
     score -= 10;
     flags.push({
@@ -235,7 +284,7 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
   const excludedBase = Object.entries(eff).filter(([d, e]) => e.excludeBaseline && diffDays(asOf, d) >= 0 && diffDays(asOf, d) <= 67);
   if (excludedBase.length) {
     const counts: Record<string, number> = {};
-    for (const [, e] of excludedBase) for (const t of e.tags) if (TAG_BY_KEY[t]?.excludeBaseline) counts[TAG_BY_KEY[t].short] = (counts[TAG_BY_KEY[t].short] ?? 0) + 1;
+    for (const [, e] of excludedBase) for (const t of e.tags) if (TAG_BY_KEY[t]?.excludeBaseline && !habitual.has(HABIT_FAMILY[t] ?? '')) counts[TAG_BY_KEY[t].short] = (counts[TAG_BY_KEY[t].short] ?? 0) + 1;
     flags.push({
       id: 'journal-excluded',
       level: 'info',
@@ -449,4 +498,13 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
         : 'Multiple fatigue signals — two easy days first, one fewer key session and ~25% less volume.';
 
   return { status, score, flags, hrv, rhr, tsb, ctl, atl, rampRate, sleepAvg3h, ...mods, summary };
+}
+
+/** 7-day resting HR below the normal range (baseline − 1 SD). */
+function rhrBelowNormal(wellness: Wellness[], asOf: ISODate, okBase: (w: Wellness) => boolean, okTrend: (w: Wellness) => boolean): boolean {
+  const pts = wellness.filter((w) => w.rhr && w.rhr > 0);
+  const recent = pts.filter((w) => okTrend(w) && inWindow(w, addDays(asOf, -6), asOf)).map((w) => w.rhr as number);
+  const base = pts.filter((w) => okBase(w) && inWindow(w, addDays(asOf, -67), addDays(asOf, -7))).map((w) => w.rhr as number);
+  if (recent.length < 3 || base.length < 7) return false;
+  return mean(recent) < mean(base) - Math.max(sd(base), 1.5);
 }

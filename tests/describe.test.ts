@@ -210,3 +210,38 @@ describe('zone ranges', () => {
     expect(parseTarget('z2-4', 290)).toMatchObject({ low: 62, high: 103 });
   });
 });
+
+import { describeWeek as dw2 } from '../src/engine/describeWeek';
+describe('week text with short day names and fallbacks', () => {
+  const txt = `M- off
+T- nice day, ride 3 hrs outside if you can. if you can’t: 
+4x6 mins z4, 4 mins rest
+W- 1 hr
+Th- 6x4 mins 100%
+Fr- 1 hr
+Sat- 3 hrs outside
+Sun- 3x10 mins z3-4 (5 mins rest)`;
+  const wk = dw2(txt, 280);
+  it('reads all seven days from M- / T- / W- / Th- / Fr- / Sat- / Sun-', () => {
+    expect(wk.days.map((d) => d.dow)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(wk.days[0].rest).toBe(true);
+    expect(wk.days[2].workout?.name).toBe('1h Endurance');
+  });
+  it('“if you can’t:” becomes the fallback, not part of the ride', () => {
+    expect(wk.days[1].workout?.name).toBe('3h Endurance');
+    expect(wk.days[1].workout?.blocks).toHaveLength(1);
+    expect(wk.days[1].alt?.workout?.name).toBe('4×6 min Z4');
+  });
+  it('interval days get a 10 min warm-up and cool-down', () => {
+    for (const d of [wk.days[3], wk.days[6], { workout: wk.days[1].alt!.workout }]) {
+      const b = d.workout!.blocks;
+      expect(b[0].name).toBe('Warmup');
+      expect(b[0].steps.reduce((a, s) => a + s.durationSec, 0)).toBeGreaterThanOrEqual(600);
+      expect(b[b.length - 1].name).toBe('Cooldown');
+      expect(b[b.length - 1].steps.reduce((a, s) => a + s.durationSec, 0)).toBeGreaterThanOrEqual(600);
+    }
+  });
+  it('a lone T or S is read from the order', () => {
+    expect(dw2(`M: rest\nT: 1h\nW: 2x20 tempo\nT: 1h\nF: off\nS: 3h\nS: 2h`, 280).days.map((d) => d.dow)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+});
