@@ -72,6 +72,7 @@ export async function sendToRiders(
                 start_date_local: `${date}T00:00:00`,
                 type: ICU_TYPE[backup.blocks.length ? (t.sport ?? 'ride') : 'ride'],
                 name: `Backup: ${backup.name}`,
+                moving_time: Math.round(backup.blocks.reduce((a, b) => a + b.reps * b.steps.reduce((x, s) => x + s.durationSec, 0), 0)),
                 description: [`If you can’t do “${w.name}”: ${backup.text}`, blocksToIcuText(backup.blocks, mode, undefined, t.sport ?? 'ride')].join('\n\n'),
                 external_id: `${COACH_PREFIX}-${date}-backup-${stamp}`,
               },

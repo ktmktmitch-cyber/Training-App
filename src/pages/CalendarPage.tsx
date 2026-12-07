@@ -10,6 +10,9 @@ import { TAGS } from '../engine/journal';
 import { macroWeekFor, PHASE_LABELS, withAwayWeeks } from '../engine/periodization';
 import type { Activity, CalendarEvent, ISODate, PlannedDay } from '../engine/types';
 import { StepsTable } from '../components/DayCard';
+import { Skyline } from '../components/charts';
+import { parseIcuDescription } from '../engine/workoutDoc';
+import { blocksLoad } from '../engine/workouts';
 import { ExportBar } from '../components/ExportBar';
 import { C_COLOR, C_ICON } from '../components/insights';
 import { MobilityBlock } from '../components/MobilityCard';
@@ -245,6 +248,7 @@ export function CalendarPage() {
                       {tags.length > 0 && <span className="cal-tag" title={tags.map((t) => TAGS.find((x) => x.key === t)?.short ?? t).join(', ')} />}
                     </span>
                     {race && <span className={`cal-item race pri-${race.category.slice(5)}`}>{race.category.slice(5)} · {race.name}</span>}
+                    {!acts.length && evs.some((e) => e.category === 'NOTE' && /^tacoach-\d{4}-\d{2}-\d{2}-backup-/.test(e.externalId ?? '')) && <span className="cal-item plan muted" title="Backup if you can’t">⇄ {evs.find((e) => /^tacoach-\d{4}-\d{2}-\d{2}-backup-/.test(e.externalId ?? ''))!.name.replace(/^Backup:\s*/, 'Backup: ')}</span>}
                     {!acts.length && !off && evs.some((e) => e.category === 'NOTE' && /^(tacoach-\d{4}-\d{2}-\d{2}-rest-|trainingapp-\d{4}-\d{2}-\d{2}-rest$)/.test(e.externalId ?? '')) && <span className="cal-item muted">Rest day</span>}
                     {off && !race && <span className="cal-item muted">{off.category === 'HOLIDAY' ? 'Holiday' : off.category === 'SICK' ? 'Sick' : 'Injured'}</span>}
                     {acts.map((a) => {
@@ -357,11 +361,25 @@ function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true, a
       )}
       {tags.length > 0 && <div className="small">Journal: {tags.map((t) => TAGS.find((x) => x.key === t)?.short ?? t).join(', ')}</div>}
 
-      {notes.map((e) => (
-        <div key={e.id} className="callout">
-          <b>{e.category.startsWith('RACE_') ? `${e.category.slice(5)} race` : e.category === 'NOTE' ? 'Note' : e.category.toLowerCase()}:</b> {e.name}
-        </div>
-      ))}
+      {notes.map((e) => {
+        const bk = /^tacoach-\d{4}-\d{2}-\d{2}-backup-/.test(e.externalId ?? '') ? parseIcuDescription(e.description) : null;
+        if (bk?.length) {
+          const l = blocksLoad(bk);
+          return (
+            <div key={e.id} className="callout stack" style={{ gap: 6 }}>
+              <span>
+                <b>Backup if you can’t:</b> {e.name.replace(/^Backup:\s*/, '')} <span className="tiny muted num">· {fmtMinutes(Math.round(l.seconds / 60))} · {l.tss} TSS</span>
+              </span>
+              <Skyline blocks={bk} ftp={app.ftp} />
+            </div>
+          );
+        }
+        return (
+          <div key={e.id} className="callout">
+            <b>{e.category.startsWith('RACE_') ? `${e.category.slice(5)} race` : e.category === 'NOTE' ? 'Note' : e.category.toLowerCase()}:</b> {e.name}
+          </div>
+        );
+      })}
 
       {acts.length > 0 && (
         <div className="stack">

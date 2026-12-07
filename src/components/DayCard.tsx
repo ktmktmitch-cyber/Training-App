@@ -416,6 +416,14 @@ export function DayCard(props: {
             </div>
           )}
           {day.mobility && <MobilityBlock session={day.mobility} />}
+          {backupW && backupW.blocks.length > 0 && (
+            <div className="stack backup-preview" aria-label="Backup workout">
+              <h3>
+                Backup if you can’t: {backupW.name} <span className="tiny muted num">· {fmtMinutes(Math.round(blocksLoad(backupW.blocks).seconds / 60))} · {blocksLoad(backupW.blocks).tss} TSS</span>
+              </h3>
+              <Skyline blocks={backupW.blocks} large ftp={ftp} />
+            </div>
+          )}
 
           <div className="divider" />
           {day.coachRest && props.onUseRecommended && (
@@ -442,8 +450,9 @@ export function DayCard(props: {
                     <button className="alt alt-backup" onClick={useBackup}>
                       <b>⇄ Backup option</b>
                       <span>
-                        {backupW.name} · {fmtMinutes(Math.round(blocksLoad(backupW.blocks).seconds / 60))}
+                        {backupW.name} · {fmtMinutes(Math.round(blocksLoad(backupW.blocks).seconds / 60))} · {blocksLoad(backupW.blocks).tss} TSS
                       </span>
+                      <Skyline blocks={backupW.blocks} />
                       <span className="muted">The “if you can’t” workout written for this day</span>
                     </button>
                   )}
