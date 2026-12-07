@@ -849,6 +849,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       notes: ctx.notes[d],
       status: ctx.cfg[d].status,
       ...(ctx.cfg[d].status === 'off' && ctx.cfg[d].restNote && !ctx.cfg[d].coachRest ? { restNote: true } : {}),
+      ...(ctx.cfg[d].coachRest ? { coachRest: true } : {}),
     };
   });
 

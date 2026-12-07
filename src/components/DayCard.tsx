@@ -168,7 +168,7 @@ export function DayCard(props: {
   const paceFor = (sp: Sport) => (sp === 'run' ? (app.settings.prefs.runPaceMps ?? profile?.runThresholdMps ?? null) : sp === 'swim' ? (app.settings.prefs.swimCssMps ?? profile?.swimCssMps ?? null) : null);
   const extras = day.extras ?? [];
   // The coach's workout for this day, if the rider has replaced it (kept on their calendar as a note)
-  const coachEv0 = r?.fixed !== 'calendar' ? app.events.find((e) => e.date === day.date && (e.externalId ?? '').startsWith('tacoach-')) : undefined;
+  const coachEv0 = r?.fixed !== 'calendar' && !day.coachRest ? app.events.find((e) => e.date === day.date && (e.externalId ?? '').startsWith('tacoach-') && !/^tacoach-\d{4}-\d{2}-\d{2}-backup-/.test(e.externalId ?? '')) : undefined;
   const hasRec = r?.fixed === 'calendar' && day.recommended !== undefined;
   const rec = hasRec ? day.recommended : null;
   const off = day.status === 'off';
@@ -211,7 +211,7 @@ export function DayCard(props: {
     else if (props.onBackToCoach) props.onBackToCoach();
     else props.onReset?.();
   };
-  const title = r ? r.name : extras[0] ? extras[0].name : off ? 'Unavailable' : 'Rest day';
+  const title = r ? r.name : extras[0] ? extras[0].name : day.coachRest ? 'Rest day · from your coach' : off ? 'Unavailable' : 'Rest day';
   const allMin = (r?.durationMin ?? 0) + extras.reduce((a, x) => a + x.durationMin, 0);
   const allTss = (r?.tss ?? 0) + extras.reduce((a, x) => a + x.tss, 0);
   const d = fromISO(day.date);
@@ -418,6 +418,18 @@ export function DayCard(props: {
           {day.mobility && <MobilityBlock session={day.mobility} />}
 
           <div className="divider" />
+          {day.coachRest && props.onUseRecommended && (
+            <div className="stack">
+              <h3>Swap</h3>
+              <div className="alts">
+                <button className="alt alt-reset" onClick={props.onUseRecommended}>
+                  <b>↺ Recommended</b>
+                  <span>Train as the plan suggests</span>
+                  <span className="muted">Instead of your coach’s rest day — “Coach’s plan” brings the rest day back</span>
+                </button>
+              </div>
+            </div>
+          )}
           {(r || customized || coachEv) && (() => {
             const alts = r ? workoutAlternatives(r, props.progression, profile?.weightKg ?? null) : [];
             const coachBtns = (coachEv && props.onBackToCoach && !props.movedTo) || (showRec && (fromCoach || hasRec || coachEv) && props.onUseRecommended);

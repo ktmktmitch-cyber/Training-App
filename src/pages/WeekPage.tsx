@@ -1,3 +1,4 @@
+import { isCoachRestEvent } from '../engine/planner';
 import { useState } from 'react';
 import { addDays, diffDays, dowLong, dowShort, fmtMinutes, fmtShort, mondayOf, range } from '../engine/dates';
 import { workoutDescription } from '../engine/icuExport';
@@ -31,7 +32,8 @@ export function WeekPage() {
   const groups = plan.days.filter((d) => d.status === 'group').map((d) => dowShort(d.date));
   const mw = plan.macroWeek;
   /** a workout on your intervals.icu calendar that day (your coach's, another app's) — not one this app sent */
-  const onCalendar = (date: string) => app.events.some((e) => e.date === date && e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith('trainingapp-'));
+  // a workout (or a coach's rest day) on your intervals.icu calendar that "Recommended" has to step over
+  const onCalendar = (date: string) => app.events.some((e) => e.date === date && ((e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith('trainingapp-')) || isCoachRestEvent(e)));
 
   const copyText = async () => {
     const lines = plan.days.map((d) => {
