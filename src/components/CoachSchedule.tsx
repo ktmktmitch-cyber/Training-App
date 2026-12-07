@@ -19,16 +19,21 @@ export interface SentGroup {
   name: string;
   plannedSec?: number | null;
   /** changed: the rider swapped it for something else (it's kept on their calendar as a note) */
-  items: { rider: TeamRider; event: CalendarEvent; changed?: boolean }[];
+  items: { rider: TeamRider; event: CalendarEvent; changed?: boolean; /** its backup note ("if you can't"), cancelled with it */ extra?: string[] }[];
 }
 
 /** Group the coach's sends across riders: one send to many riders = one group (same date, workout and level). */
 export function groupSent(cals: { rider: TeamRider; events: CalendarEvent[] }[]): SentGroup[] {
   const map = new Map<string, SentGroup>();
+  const backups: { rider: TeamRider; e: CalendarEvent }[] = [];
   for (const { rider, events } of cals)
     for (const e of events) {
       const x = e.externalId ?? '';
       if (!x.startsWith(`${COACH_PREFIX}-`)) continue;
+      if (/^tacoach-\d{4}-\d{2}-\d{2}-backup-/.test(x)) {
+        backups.push({ rider, e });
+        continue;
+      }
       // one send = one group, whether the rider kept it or changed their day (then it's a note)
       const key = x.replace(/-[a-z0-9]+$/, '');
       const changed = isReplacedCoachNote(e);
@@ -37,6 +42,17 @@ export function groupSent(cals: { rider: TeamRider; events: CalendarEvent[] }[])
       if (!g.items.some((i) => i.rider.id === rider.id)) g.items.push({ rider, event: e, changed });
       map.set(key, g);
     }
+  // a backup rides along with the workout it backs up (same rider, same day); on its own it's listed as itself
+  for (const { rider, e } of backups) {
+    const it = [...map.values()].filter((g) => g.date === e.date).flatMap((g) => g.items).find((i) => i.rider.id === rider.id && !/-rest-/.test(i.event.externalId ?? ''));
+    if (it) it.extra = [...(it.extra ?? []), e.externalId!];
+    else {
+      const key = (e.externalId ?? '').replace(/-[a-z0-9]+$/, '');
+      const g: SentGroup = map.get(key) ?? { key, date: e.date, name: e.name, plannedSec: null, items: [] };
+      g.items.push({ rider, event: e });
+      map.set(key, g);
+    }
+  }
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
 }
 
@@ -161,7 +177,7 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
     const conn = app.getConnection();
     const out = await Promise.all(
       list.map((i) =>
-        pushEvents({ ...conn, athleteId: i.rider.id }, [], [i.event.externalId!])
+        pushEvents({ ...conn, athleteId: i.rider.id }, [], [i.event.externalId!, ...(i.extra ?? [])])
           .then(() => true)
           .catch(() => false),
       ),
@@ -184,7 +200,7 @@ export function CoachSchedule({ riders, onToast }: { riders: TeamRider[]; onToas
     for (const g of groups)
       for (const i of g.items) {
         const x = byRider.get(i.rider.id) ?? { rider: i.rider, ids: [] };
-        if (i.event.externalId) x.ids.push(i.event.externalId);
+        if (i.event.externalId) x.ids.push(i.event.externalId, ...(i.extra ?? []));
         byRider.set(i.rider.id, x);
       }
     const conn = app.getConnection();

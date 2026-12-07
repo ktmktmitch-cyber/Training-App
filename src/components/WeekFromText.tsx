@@ -121,15 +121,17 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
         out.push({ day: `${DAY_NAMES[d.dow]} ${fmtLong(date)}`, name: 'Rest day', res });
         continue;
       }
-      const jobs: { name: string; w: Described; who: TeamRider[]; text: string; alt?: string }[] = [];
-      if (d.workout) jobs.push({ name: d.workout.name, w: d.workout, text: d.text, alt: altNote(d), who: riders.filter((r) => sel.has(r.id) && !inVariants.has(r.id)) });
+      const jobs: { name: string; w: Described; who: TeamRider[]; text: string; alt?: string; backup?: { name: string; text: string; blocks: Described['blocks'] } }[] = [];
+      // a backup that reads as a workout goes as its own note with steps; otherwise its text goes in the coach note
+      const backup = d.alt?.workout ? { name: d.alt.workout.name, text: d.alt.text, blocks: d.alt.workout.blocks } : undefined;
+      if (d.workout) jobs.push({ name: d.workout.name, w: d.workout, text: d.text, alt: backup ? undefined : altNote(d), backup, who: riders.filter((r) => sel.has(r.id) && !inVariants.has(r.id)) });
       d.variants.forEach((v, k) => jobs.push({ name: `${v.workout.name} (${v.names.join(', ')})`, w: v.workout, text: v.text, who: riders.filter((r) => variantRiders(d, k).includes(r.id) && sel.has(r.id)) }));
       for (const j of jobs) {
         if (!j.who.length) continue;
         // a version for named riders says so in its name, so it can't be mistaken for the main workout
         const t = customTemplate({ ...toCustom(j.w, j.text), name: j.name });
         setBusy(`${DAY_NAMES[d.dow]}: ${j.name}`);
-        const res = await sendToRiders(app.getConnection(), j.who, t, t.minMin, 0, date, mode, [note.trim(), j.alt].filter(Boolean).join('\n'), undefined, true);
+        const res = await sendToRiders(app.getConnection(), j.who, t, t.minMin, 0, date, mode, [note.trim(), j.alt].filter(Boolean).join('\n'), undefined, true, j.backup);
         out.push({ day: `${DAY_NAMES[d.dow]} ${fmtLong(date)}`, name: j.name, res });
       }
     }

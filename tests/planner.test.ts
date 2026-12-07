@@ -209,3 +209,28 @@ describe('coach: everyone view with riders who changed their day', () => {
     expect(g[0].items.map((i) => [i.rider.rider, !!i.changed])).toEqual([['A', false], ['Kyle', true]]);
   });
 });
+
+describe('backup workouts sent by the coach', () => {
+  it('a backup note rides with its main workout in the Everyone view', () => {
+    const ev = (x: string, name: string, category = 'WORKOUT') => ({ id: x, date: '2026-12-08', category, name, externalId: x }) as any;
+    const g = groupSent([{ rider: { id: 'a', rider: 'A' } as any, events: [ev('tacoach-2026-12-08-custom_x-L0-aaa1', '3h Endurance'), ev('tacoach-2026-12-08-backup-bbb2', 'Backup: 4×6 min Z4', 'NOTE')] }]);
+    expect(g.map((x) => x.name)).toEqual(['3h Endurance']);
+    expect(g[0].items[0].extra).toEqual(['tacoach-2026-12-08-backup-bbb2']);
+  });
+  it('the backup note carries steps the rider app can read back', async () => {
+    const { blocksToIcuText } = await import('../src/engine/icuExport');
+    const { parseIcuDescription } = await import('../src/engine/workoutDoc');
+    const { describeWorkout } = await import('../src/engine/describe');
+    const w = describeWorkout('4x6 mins z4, 4 mins rest', 290);
+    const desc = [`If you can’t do “3h Endurance”: 4x6 mins z4, 4 mins rest`, blocksToIcuText(w.blocks, 'power')].join('\n\n');
+    const back = parseIcuDescription(desc)!;
+    // 4 × 6 min of work (the last rep has no rest after it, so it's written on its own)
+    const work = back.flatMap((b) => Array.from({ length: b.reps }, () => b.steps.filter((s) => s.durationSec === 360 && s.low >= 90))).flat();
+    expect(work.length).toBe(4);
+  });
+  it('a one-block workout is the main set, not a warm-up', async () => {
+    const { blocksToIcuText } = await import('../src/engine/icuExport');
+    const { describeWorkout } = await import('../src/engine/describe');
+    expect(blocksToIcuText(describeWorkout('ride 3 hrs outside', 290).blocks, 'power')).toMatch(/^Main set/);
+  });
+});
