@@ -200,6 +200,7 @@ export function computeTrends(activities: Activity[], wellness: Wellness[], asOf
     hardSessions14,
     strengthSessions28,
     daysSinceStrength,
+    strengthDates7: [...new Set(strength.filter((a) => diffDays(asOf, a.date) < 7).map((a) => a.date))],
     monotony7,
     strain7,
     daysSinceHard,

@@ -446,3 +446,30 @@ describe('moving strength to a rest day', () => {
     expect(day.strength).toBeTruthy();
   });
 });
+
+describe('lifts already done this week', () => {
+  // Tuesday: you did a lift yesterday (Monday) — it counts toward this week's number
+  const tue = addDays(START, 1);
+  const input = (freq: number) => {
+    const b = baseInput();
+    return {
+      ...b,
+      startDate: tue,
+      asOf: tue,
+      week: { startDate: tue, hours: 9, days: {} },
+      strength: { ...DEFAULT_STRENGTH, frequency: freq as 1 | 2, goal: 'build' as const, followPhaseCaps: false },
+      trends: { ...b.trends, daysSinceStrength: 1, strengthSessions28: 8, strengthDates7: [START] },
+    };
+  };
+  const thisWeek = (p: ReturnType<typeof planWeek>) => p.days.filter((d) => d.strength && mondayOf(d.date) === START);
+
+  it('once a week: no second lift later in the week', () => {
+    expect(thisWeek(planWeek(input(1)))).toHaveLength(0);
+  });
+
+  it('twice a week: only one more this week', () => {
+    const p = planWeek(input(2));
+    expect(thisWeek(p)).toHaveLength(1);
+    expect(p.summary.join(' ')).toMatch(/already done this week/);
+  });
+});

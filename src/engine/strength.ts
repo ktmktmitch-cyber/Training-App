@@ -1,7 +1,7 @@
 // Strength training for cyclists: phase-based prescriptions (anatomical adaptation →
 // max strength → strength-power → maintenance → taper), equipment-specific exercise
 // choices, and day placement that keeps easy days easy and protects key sessions.
-import { addDays, diffDays, dowShort } from './dates';
+import { addDays, diffDays, dowShort, mondayOf } from './dates';
 import type {
   DayConfig,
   Equipment,
@@ -306,12 +306,28 @@ export function planStrength(args: StrengthPlanArgs): { sessions: Record<ISODate
     return { sessions, notes };
   }
 
+  // Lifts already done this calendar week count toward this week's number (the plan starts today, so
+  // without this a lift you moved earlier and did would be planned again later in the week)
+  const firstDay = days[0]?.date;
+  const doneBefore = (trends.strengthDates7 ?? []).filter((d) => firstDay && d < firstDay);
+  const doneIn = (m: ISODate) => doneBefore.filter((d) => mondayOf(d) === m).length;
+  const forced = (m: ISODate) => cands.filter((c) => mondayOf(c.date) === m && c.score >= 100).length;
+  const budget = (m: ISODate) => Math.max(forced(m), target - doneIn(m));
+  const weeksIn = [...new Set(cands.map((c) => mondayOf(c.date)))];
+  const fit = weeksIn.reduce((a, m) => a + Math.min(budget(m), cands.filter((c) => mondayOf(c.date) === m).length), 0);
+  const firstWeekDone = firstDay ? doneIn(mondayOf(firstDay)) : 0;
+  if (firstWeekDone > 0) notes.push(`${firstWeekDone} lift${firstWeekDone === 1 ? '' : 's'} already done this week — counted toward your ${target} a week.`);
+
   // Choose best combination (spacing ≥ 2 days preferred)
-  const n = Math.min(target, cands.length);
+  const n = Math.max(cands.filter((c) => c.score >= 100).length, Math.min(target, cands.length, fit));
+  if (n <= 0) return { sessions, notes };
   let best: Cand[] = [];
   let bestScore = -Infinity;
   const combo = (start: number, chosen: Cand[]) => {
     if (chosen.length === n) {
+      if (weeksIn.some((m) => chosen.filter((c) => mondayOf(c.date) === m).length > budget(m))) return;
+      // a lift you moved to a day always stays
+      if (cands.some((c) => c.score >= 100 && !chosen.includes(c))) return;
       let s = chosen.reduce((a, c) => a + c.score, 0);
       for (let k = 1; k < chosen.length; k++) {
         const gap = chosen[k].i - chosen[k - 1].i;
@@ -331,7 +347,8 @@ export function planStrength(args: StrengthPlanArgs): { sessions: Record<ISODate
 
   best.forEach((c, k) => {
     const d = days[c.i];
-    const session = buildStrengthSession(phase, settings.equipment, settings.experience, (k % 2) as 0 | 1);
+    // alternate A/B, continuing from any lift already done this week
+    const session = buildStrengthSession(phase, settings.equipment, settings.experience, ((k + firstWeekDone) % 2) as 0 | 1);
     session.timing = isHardDay(d)
       ? 'Ride first, lift later — ideally 6+ h after the ride (or straight after if that is your only window). Never lift legs right before intervals.'
       : d.ride
