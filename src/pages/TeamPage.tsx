@@ -231,7 +231,7 @@ export function TeamPage() {
       {isCoach && (
         <details className="card more coach-sched">
           <summary>
-            <b>Coach: team training settings</b> <span className="tiny muted">strength goal, periodization, intensity, loading, rest weeks</span>
+            <b>Coach: team training settings</b> <span className="tiny muted">goal event, races, periodization, intensity, strength, rest weeks, camps</span>
           </summary>
           <div style={{ marginTop: 10 }}>
             <CoachTeamSettings riders={ok} onToast={showToast} />

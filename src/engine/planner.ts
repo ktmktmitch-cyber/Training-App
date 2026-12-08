@@ -152,6 +152,8 @@ import { blocksZoneLevel, classify } from './custom';
 import { parseIcuDescription, parseWorkoutDoc } from './workoutDoc';
 
 function raceIf(min: number): number {
+  if (min <= 5) return 1.3; // one flat-out lap (a qualifying run): well above FTP
+  if (min <= 20) return 1.1;
   if (min <= 60) return 0.95;
   if (min <= 120) return 0.9;
   if (min <= 240) return 0.82;
@@ -423,18 +425,24 @@ export function planWeek(input: PlanInput): WeekPlan {
       const ev = isGoal || c.race.priority === 'A' ? eventProfile(goal.eventType) : null;
       if (isGoal) ctx.cfg[d] = { ...c, race: { ...c.race, name: goal.eventName || ev?.label || 'Goal event', durationMin: Math.round((goal.eventDurationHours || 3) * 60) } };
       const race = ctx.cfg[d].race!;
-      const ifac = raceIf(race.durationMin);
+      // A short race (a qualifying lap, a prologue) is mostly warm-up on the day: count it
+      const warm = race.durationMin < 30 ? 30 : 0;
+      const raceTss = tssFromIf(race.durationMin, raceIf(race.durationMin)) + (warm ? tssFromIf(warm, 0.65) : 0);
+      const dayMin = race.durationMin + warm;
+      const ifac = Math.round(Math.sqrt(raceTss / (dayMin / 60) / 100) * 100) / 100;
       const w: PlannedWorkout = {
         templateId: 'race',
         ...(ev?.kind === 'run' ? { sport: 'run' as const } : {}),
         name: `${race.priority} race: ${race.name}${ev && ev.kind !== 'bike' && !race.name.toLowerCase().includes(ev.label.toLowerCase()) ? ` (${ev.label})` : ''}`,
         category: 'race',
         intensity: 'hard',
-        durationMin: race.durationMin,
-        tss: tssFromIf(race.durationMin, ifac),
+        durationMin: dayMin,
+        tss: raceTss,
         ifactor: ifac,
         blocks: [],
-        purpose: race.priority === 'A' ? 'Goal event. Trust the taper, pace and fuel to plan.' : race.priority === 'B' ? 'B race — race it, with a short mini-taper.' : 'C race — a hard training day with a number on.',
+        purpose:
+          (race.priority === 'A' ? 'Goal event. Trust the taper, pace and fuel to plan.' : race.priority === 'B' ? 'B race — race it, with a short mini-taper.' : 'C race — a hard training day with a number on.') +
+          (warm ? ` The effort is only ${race.durationMin} min, so warm up well first: about ${warm} min easy with 2–3 short hard openers, finishing 5–10 min before your start.` : ''),
         why: [],
         fueling: '',
         key: true,

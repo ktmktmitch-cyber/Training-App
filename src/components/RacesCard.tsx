@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { addDays, diffDays, fmtMinutes, fmtShort, fromISO } from '../engine/dates';
-import { isAppRace } from '../engine/periodization';
+import { isAppRace, raceLengthOptions } from '../engine/periodization';
 import type { ISODate, PlannedRace, RacePriority } from '../engine/types';
 import { useApp } from '../lib/store';
 import { Seg } from './ui';
@@ -132,7 +132,7 @@ export function RacesCard() {
           <label className="field" style={{ flex: '0 1 120px' }}>
             <span>Length</span>
             <select className="select" value={dur} onChange={(e) => setDur(Number(e.target.value))} aria-label="Race length">
-              {[30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360, 480, 600].map((m) => (
+              {raceLengthOptions(dur).map((m) => (
                 <option key={m} value={m}>
                   {fmtMinutes(m)}
                 </option>
