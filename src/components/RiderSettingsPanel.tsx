@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { addDays, fmtShort, mondayOf } from '../engine/dates';
+import { addDays, fmtMinutes, fmtShort, mondayOf } from '../engine/dates';
 import { TAGS } from '../engine/journal';
 import { SPORT_LABEL } from '../engine/multisport';
 import type { EventType, IntensityModel, LoadPattern, PeriodizationModel, PlannedRace, RacePriority, SportMode } from '../engine/types';
-import { EVENT_LABELS } from '../engine/periodization';
+import { EVENT_LABELS, raceLengthOptions } from '../engine/periodization';
 import { riderAvailability, type DeepRider } from '../engine/team';
 import { coachError } from '../lib/coach';
 import { flatten, readDoc, restamp, unflatten, writeDoc, type SyncDoc } from '../lib/cloudSync';
@@ -185,7 +185,7 @@ export function RiderSettingsPanel({ r, deep }: { r: TeamRider; deep?: DeepRider
                 {[...(goal.races ?? [])].sort((a, b) => a.date.localeCompare(b.date)).map((x) => (
                   <li key={x.id}>
                     <span className={`chip pri-${x.priority}`}>{x.priority}</span>
-                    {x.name} · {fmtShort(x.date)}
+                    {x.name} · {fmtShort(x.date)} · {fmtMinutes(x.durationMin)}
                     <span className="spacer" />
                     <button className="btn sm ghost" onClick={() => setGoal({ ...goal, races: (goal.races ?? []).filter((y) => y.id !== x.id) })}>
                       Remove
@@ -202,6 +202,13 @@ export function RiderSettingsPanel({ r, deep }: { r: TeamRider; deep?: DeepRider
               <select className="select" style={{ flex: '0 1 80px' }} value={race.priority} onChange={(e) => setRace({ ...race, priority: e.target.value as RacePriority })} aria-label="Rider race priority">
                 {(['A', 'B', 'C'] as RacePriority[]).map((p) => (
                   <option key={p}>{p}</option>
+                ))}
+              </select>
+              <select className="select" style={{ flex: '0 1 90px' }} value={race.durationMin} onChange={(e) => setRace({ ...race, durationMin: Number(e.target.value) })} aria-label="Rider race length">
+                {raceLengthOptions(race.durationMin).map((m) => (
+                  <option key={m} value={m}>
+                    {fmtMinutes(m)}
+                  </option>
                 ))}
               </select>
               <button

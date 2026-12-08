@@ -1,5 +1,6 @@
 import { addDays, dowShort, fmtMinutes, fromISO, range } from '../engine/dates';
 import type { DayConfig, DayStatus, GroupIntensity, ISODate, WeekConfig } from '../engine/types';
+import { raceLengthOptions } from '../engine/periodization';
 import { WORKOUTS } from '../engine/workouts';
 import { SecondSessionSelect } from './SecondSessionSelect';
 import { useApp } from '../lib/store';
@@ -148,7 +149,7 @@ export function WeekSetup({ week, onChange, onSaveUsual, onResetUsual }: { week:
                         <label className="field" style={{ flex: '0 1 110px' }}>
                           <span>Duration</span>
                           <select className="select" value={c.race.durationMin} onChange={(e) => set(d, { race: { ...c.race!, durationMin: Number(e.target.value) } })}>
-                            {[30, 45, 60, 90, 120, 180, 240, 300, 360, 480].map((m) => (
+                            {raceLengthOptions(c.race.durationMin).map((m) => (
                               <option key={m} value={m}>
                                 {fmtMinutes(m)}
                               </option>

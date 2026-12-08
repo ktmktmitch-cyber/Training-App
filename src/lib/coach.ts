@@ -1,12 +1,12 @@
 // Coach tools: put a workout on riders' intervals.icu calendars (coach access needed).
-import { blocksToIcuText, ICU_TYPE, workoutDescription } from '../engine/icuExport';
+import { blocksToIcuText, ICU_TYPE, workoutDescription, type IcuEvent } from '../engine/icuExport';
 import { instantiate, isCoachRestEvent } from '../engine/planner';
 import type { ExportMode } from '../engine/targets';
 import type { TeamRider } from '../engine/team';
-import type { AthleteProfile, Block, ISODate } from '../engine/types';
+import type { AthleteProfile, Block, ISODate, PlannedRace } from '../engine/types';
 import type { WorkoutTemplate } from '../engine/workouts';
 import { COACH_PREFIX, fetchRiderCalendar, pushEvents, type Connection } from './intervals';
-import { flatten, readDoc, restamp, unflatten, writeDoc, type SyncDoc } from './cloudSync';
+import { flatten, RACE_PREFIX, readDoc, restamp, unflatten, writeDoc, type SyncDoc } from './cloudSync';
 
 /** tacoach-<date>-<templateId>-L<level>-<rand>: lets the rider's app rebuild the exact workout with their own numbers. */
 export function coachExternalId(date: ISODate, templateId: string, level: number): string {
@@ -167,4 +167,38 @@ export async function updateRiderSettings(conn: Connection, athleteId: string, m
   const after = flatten(data);
   const stamps = restamp(before, after, cur.stamps ?? {});
   await writeDoc(c, { ...cur, savedAt: Date.now(), device: 'coach', stamps, data: unflatten(after) });
+}
+
+/** The intervals.icu race event for a race added in the app (same external id the rider's own app uses, so it never doubles up). */
+export function raceEvent(r: PlannedRace): IcuEvent {
+  return {
+    category: `RACE_${r.priority}`,
+    start_date_local: `${r.date}T00:00:00`,
+    type: 'Ride',
+    name: r.name,
+    description: 'Added by your coach in Training App.',
+    moving_time: r.durationMin * 60,
+    external_id: `${RACE_PREFIX}${r.id}`,
+  };
+}
+
+/** Coach: add (or change) a race for a rider — in their app settings and straight onto their intervals.icu calendar. */
+export async function addRiderRace(conn: Connection, athleteId: string, race: PlannedRace): Promise<void> {
+  await updateRiderSettings(conn, athleteId, (s) => {
+    const goal = { ...((s.goal as Record<string, unknown>) ?? {}) };
+    const races = ((goal.races as PlannedRace[] | undefined) ?? []).filter((x) => x.id !== race.id);
+    goal.races = [...races, race].sort((a, b) => a.date.localeCompare(b.date));
+    return { ...s, goal };
+  });
+  await pushEvents({ ...conn, athleteId }, [raceEvent(race)], []);
+}
+
+/** Coach: remove a race from a rider's settings and their intervals.icu calendar. */
+export async function removeRiderRace(conn: Connection, athleteId: string, raceId: string): Promise<void> {
+  await updateRiderSettings(conn, athleteId, (s) => {
+    const goal = { ...((s.goal as Record<string, unknown>) ?? {}) };
+    goal.races = ((goal.races as PlannedRace[] | undefined) ?? []).filter((x) => x.id !== raceId);
+    return { ...s, goal };
+  });
+  await pushEvents({ ...conn, athleteId }, [], [`${RACE_PREFIX}${raceId}`]);
 }

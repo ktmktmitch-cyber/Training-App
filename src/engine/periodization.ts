@@ -43,6 +43,11 @@ export const EVENT_LABELS: Record<EventType, string> = {
   fitness: 'General fitness (no event)',
 };
 
+/** Race / event lengths offered in the app (minutes), down to a single short lap like a qualifying run. */
+export const RACE_LENGTHS = [3, 5, 10, 15, 20, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360, 480, 600, 720, 900, 1440];
+/** The lengths to offer, including the current value if it isn't one of them. */
+export const raceLengthOptions = (cur?: number | null) => [...new Set([...RACE_LENGTHS, ...(cur && cur > 0 ? [Math.round(cur)] : [])])].sort((a, b) => a - b);
+
 export const PHASE_LABELS: Record<Phase, string> = {
   prep: 'Prep',
   base: 'Base',

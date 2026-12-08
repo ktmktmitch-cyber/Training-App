@@ -1,5 +1,5 @@
-import { addDays, diffDays, fmtShort, mondayOf } from '../engine/dates';
-import { canChooseRest, canSkipRest, EVENT_LABELS, PHASE_LABELS, taperDaysFor } from '../engine/periodization';
+import { addDays, diffDays, fmtMinutes, fmtShort, mondayOf } from '../engine/dates';
+import { canChooseRest, canSkipRest, EVENT_LABELS, PHASE_LABELS, raceLengthOptions, taperDaysFor } from '../engine/periodization';
 import { projectSeason } from '../engine/projection';
 import type { EventType, GoalSettings, IntensityModel, LoadPattern, Phase, PeriodizationModel } from '../engine/types';
 import { LineChart } from '../components/charts';
@@ -107,8 +107,14 @@ export function SeasonPage() {
               ))}
             </select>
           </Field>
-          <Field label="Expected event duration (h)">
-            <NumberInput min={0.25} max={24} step={0.25} value={g.eventDurationHours} onChange={(v) => v != null && set({ eventDurationHours: v })} />
+          <Field label="Expected event length">
+            <select className="select" value={Math.round(g.eventDurationHours * 60)} onChange={(e) => set({ eventDurationHours: Math.round((Number(e.target.value) / 60) * 1000) / 1000 })} aria-label="Event length">
+              {raceLengthOptions(Math.round(g.eventDurationHours * 60)).map((m) => (
+                <option key={m} value={m}>
+                  {fmtMinutes(m)}
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label="Typical hours / week" hint="Used for the season projection; you set exact hours each week.">
             <NumberInput min={2} max={30} step={0.5} value={g.typicalWeeklyHours} onChange={(v) => v != null && set({ typicalWeeklyHours: v })} />
