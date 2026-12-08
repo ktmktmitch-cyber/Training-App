@@ -495,6 +495,8 @@ export interface Trends {
   hardSessions14: number;
   strengthSessions28: number;
   daysSinceStrength: number | null;
+  /** dates of strength sessions in the last 7 days (to count lifts already done this week) */
+  strengthDates7?: ISODate[];
   monotony7: number | null;
   strain7: number | null;
   daysSinceHard: number | null;
