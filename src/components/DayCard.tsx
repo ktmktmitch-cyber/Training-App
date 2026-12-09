@@ -306,8 +306,9 @@ export function DayCard(props: {
                 <b>Plan’s recommendation</b> for this day: {rec ? `${rec.name} · ${fmtMinutes(rec.durationMin)} · ${rec.tss} TSS` : 'rest'}
               </span>
               <span className="spacer" />
-              {rec && WORKOUT_BY_ID[rec.templateId] && (
-                <button className="btn sm" onClick={() => props.onSwap(rec.templateId, rec.durationMin, rec.level)}>
+              {(props.onUseRecommended || (rec && WORKOUT_BY_ID[rec.templateId])) && (
+                // the plan's choice for the day, kept up to date (not frozen as your pick)
+                <button className="btn sm" onClick={() => (props.onUseRecommended ? props.onUseRecommended() : rec && props.onSwap(rec.templateId, rec.durationMin, rec.level))}>
                   Use this instead
                 </button>
               )}
