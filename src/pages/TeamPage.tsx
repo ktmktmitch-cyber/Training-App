@@ -24,6 +24,8 @@ function stateOf(r: TeamRider, mine: boolean, myStatus: { state: StateResult } |
   return m?.status?.state ?? riderTrainingState(r, asOf);
 }
 import { analyzePerformance } from '../engine/performance';
+import { doneLabel } from '../components/DoneWorkout';
+import type { Activity } from '../engine/types';
 import { today } from '../engine/dates';
 
 const dash = '—';
@@ -135,6 +137,24 @@ export function TeamPage() {
     setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
   const selRider = ok.find((r) => r.id === sel) ?? null;
+
+  // Recent activity: everyone's, or just the rider you picked (their feed + recent rides)
+  const feedRows = useMemo(() => {
+    if (!team) return [];
+    if (!selRider) return team.feed;
+    const seen = new Set<string>();
+    return [...team.feed.filter((f) => f.rider === selRider.rider), ...selRider.recent_rides.map((x) => ({ ...x, rider: selRider.rider }))]
+      .filter((x) => (seen.has(x.start) ? false : (seen.add(x.start), true)))
+      .sort((a, b) => b.start.localeCompare(a.start));
+  }, [team, selRider]);
+  // The workout it was (as on the Calendar), from the rider's activities where they're loaded here
+  const workoutLabel = (rider: string, start: string, date: string, hours: number): string | null => {
+    const r = ok.find((x) => x.rider === rider);
+    if (!r) return null;
+    const acts: Activity[] = r.id === meId ? app.data.activities : (t.deep[r.id]?.activities ?? []);
+    const a = acts.find((x) => x.startTime === start) ?? acts.find((x) => x.date === date && Math.abs(x.movingSec / 3600 - hours) < 0.1);
+    return a ? doneLabel(a, a.ftp ?? ftpEst[r.id]?.watts ?? null) : null;
+  };
 
   if (app.data.source !== 'intervals')
     return (
@@ -561,8 +581,13 @@ export function TeamPage() {
         </div>
         <div className="card">
           <div className="card-head">
-            <h2>Recent activity</h2>
-            <span className="small muted">last 14 days</span>
+            <h2>Recent activity{selRider ? ` — ${selRider.rider}` : ''}</h2>
+            <span className="small muted">{selRider ? 'their latest activities' : 'last 14 days'}</span>
+            {selRider && (
+              <button className="btn sm ghost" onClick={() => setSel(null)}>
+                Show everyone
+              </button>
+            )}
           </div>
           <div className="table-wrap" style={{ maxHeight: 380 }}>
             <table className="steps">
@@ -577,20 +602,27 @@ export function TeamPage() {
                 </tr>
               </thead>
               <tbody>
-                {team.feed.map((a, i) => (
+                {feedRows.map((a, i) => {
+                  const label = workoutLabel(a.rider, a.start, a.date, a.hours);
+                  return (
                   <tr key={i}>
                     <td style={{ whiteSpace: 'nowrap' }}>{fmtShort(a.date)}</td>
-                    <td>{a.rider}</td>
                     <td>
-                      {a.name}
+                      <button className="link-btn" onClick={() => open(ok.find((r) => r.rider === a.rider)?.id ?? '')} title={`Show ${a.rider}`}>
+                        {a.rider}
+                      </button>
+                    </td>
+                    <td title={label ? a.name : undefined}>
+                      {label ?? a.name}
                       <span className="tiny muted"> · {a.type}</span>
                     </td>
                     <td className="num">{h1(a.hours)}</td>
                     <td className="num">{a.miles?.toFixed(1) ?? dash}</td>
                     <td className="num">{a.load ?? dash}</td>
                   </tr>
-                ))}
-                {!team.feed.length && (
+                  );
+                })}
+                {!feedRows.length && (
                   <tr>
                     <td colSpan={6} className="muted">
                       Nothing yet
