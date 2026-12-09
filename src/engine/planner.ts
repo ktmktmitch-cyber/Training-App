@@ -562,7 +562,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       const wb = dow(b) === 0 || dow(b) === 6 ? 1 : 0;
       return wb - wa;
     });
-    const eventCap = longRideCap(goal.eventType, goal.eventDurationHours);
+    const eventCap = longRideCap(goal.eventType, goal.eventDurationHours, mw.phase);
     const progressionCap = trends.longestRideMin28 > 0 ? Math.max(150, Math.round(trends.longestRideMin28 * 1.25 + 15)) : 180;
     const share = profile.longRideShare + (input.loadFocus?.shortage === 'low' ? 0.05 : 0) + (trends.aerobic?.verdict === 'needs_work' && ['base', 'prep', 'accumulation', 'volume'].includes(mw.phase) ? 0.03 : 0);
     const target = Math.max(90, budget * share);
@@ -586,9 +586,11 @@ export function planWeek(input: PlanInput): WeekPlan {
       const t = getTemplate(id);
       const why = [
         `Long ride on ${dowLong(longDay)} — your day with the most time.`,
-        progressionCap < target && progressionCap < ctx.cap[longDay]
+        progressionCap < target && progressionCap < ctx.cap[longDay] && progressionCap <= eventCap
           ? `Capped at ${fmtMinutes(progressionCap)} (~25% above your recent longest ride) to progress safely.`
-          : `About ${Math.round((duration / Math.max(1, budget)) * 100)}% of this week’s riding.`,
+          : eventCap < target && eventCap < ctx.cap[longDay]
+            ? `Capped at ${fmtMinutes(eventCap)}: longer rides add little for your goal event in the ${PHASE_LABELS[mw.phase].toLowerCase()} phase — the extra time goes to other days.`
+            : `About ${Math.round((duration / Math.max(1, budget)) * 100)}% of this week’s riding.`,
       ];
       ctx.rides[longDay] = makeWorkout(t, duration, levelFor(t, ctx, duration), ctx, why);
       ctx.locked.add(longDay);
@@ -853,7 +855,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       const room = Math.min(ctx.cap[d], t.maxMin) - w.durationMin;
       if (room < 15) continue;
       const add = Math.min(room, remaining);
-      const longCap = d === longDay ? Math.min(longRideCap(goal.eventType, goal.eventDurationHours), Math.max(150, trends.longestRideMin28 * 1.25 + 15)) : Infinity;
+      const longCap = d === longDay ? Math.min(longRideCap(goal.eventType, goal.eventDurationHours, mw.phase), Math.max(150, trends.longestRideMin28 * 1.25 + 15)) : Infinity;
       const newDur = Math.min(w.durationMin + add, longCap);
       if (newDur - w.durationMin < 15) continue;
       const nw = makeWorkout(t, newDur, w.level ?? levelFor(t, ctx, newDur), ctx, w.why);

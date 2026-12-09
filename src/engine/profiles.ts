@@ -1,7 +1,7 @@
 // What a week should contain, given its phase/week type, the event and the chosen
 // intensity-distribution model.
 import { eventProfile } from './goals';
-import type { EventType, GoalSettings, IntensityModel, MacroWeek } from './types';
+import type { EventType, GoalSettings, IntensityModel, MacroWeek, Phase } from './types';
 
 export interface WeekProfile {
   keySessions: number;
@@ -42,7 +42,10 @@ const EVENT_SPECIFIC: Record<EventType, { slots: string[][]; long: string[] }> =
 
 const LONG_EVENTS: EventType[] = ['road_race', 'gran_fondo', 'gravel', 'stage_race', 'ultra', 'tri_70_3', 'tri_ironman', 'run_marathon', 'run_ultra'];
 
-export function longRideCap(type: EventType, eventHours: number): number {
+/** Longest useful long ride for the goal. */
+export function longRideCap(type: EventType, eventHours: number, phase?: Phase): number {
+  const early = !phase || ['prep', 'base', 'accumulation', 'volume', 'maintain', 'transition'].includes(phase);
+  const middle = !!phase && ['build', 'intensity', 'transmutation'].includes(phase);
   const ev = eventProfile(type);
   if (ev?.longRide) return ev.longRide;
   switch (type) {
@@ -55,12 +58,14 @@ export function longRideCap(type: EventType, eventHours: number): number {
     case 'road_race':
       return 270;
     case 'hill_climb':
-      return 180;
+      return early ? 240 : middle ? 210 : 180;
     case 'crit':
     case 'mtb_xc':
     case 'cx':
     case 'tt':
-      return 150;
+      // No goal-based cap: long Zone 2 rides build the durability and aerobic base short races still need.
+      // Availability, your recent longest ride and the week's share keep it sensible.
+      return 360;
     default:
       return 240;
   }
@@ -77,7 +82,9 @@ export function weekProfile(week: MacroWeek, goal: GoalSettings, hours: number):
   const dist = resolveDistribution(goal.intensity, week, hours);
   const ev = EVENT_SPECIFIC[goal.eventType];
   const longEvent = LONG_EVENTS.includes(goal.eventType);
-  const share = goal.eventType === 'ultra' ? 0.4 : ['crit', 'cx', 'mtb_xc'].includes(goal.eventType) ? 0.25 : 0.32;
+  // Short-event riders still build the base with a proper long ride; the share drops as racing gets closer
+  const baseBlock = ['prep', 'base', 'accumulation', 'volume', 'maintain', 'transition'].includes(week.phase);
+  const share = goal.eventType === 'ultra' ? 0.4 : ['crit', 'cx', 'mtb_xc'].includes(goal.eventType) ? (baseBlock ? 0.32 : 0.25) : 0.32;
   const late = week.phaseWeeks > 1 ? (week.weekInPhase - 1) / (week.phaseWeeks - 1) > 0.5 : false;
 
   const p = (o: Partial<WeekProfile>): WeekProfile => ({
