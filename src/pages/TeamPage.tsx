@@ -10,6 +10,7 @@ import type { ReadinessStatus } from '../engine/types';
 import { useApp } from '../lib/store';
 import { useTeam } from '../lib/team';
 import { CoachSchedule } from '../components/CoachSchedule';
+import { CoachTeamEvents } from '../components/CoachTeamEvents';
 import { CoachTeamSettings } from '../components/CoachTeamSettings';
 import { RiderSettingsPanel } from '../components/RiderSettingsPanel';
 import { ConnectPrompt } from '../components/EmptyStates';
@@ -245,6 +246,16 @@ export function TeamPage() {
           </summary>
           <div style={{ marginTop: 10 }}>
             <CoachSchedule riders={ok} onToast={showToast} />
+          </div>
+        </details>
+      )}
+      {isCoach && (
+        <details className="card more coach-sched">
+          <summary>
+            <b>Coach: team rides and meetings</b> <span className="tiny muted">time, place, who it goes to, replies</span>
+          </summary>
+          <div style={{ marginTop: 10 }}>
+            <CoachTeamEvents riders={ok} onToast={showToast} />
           </div>
         </details>
       )}

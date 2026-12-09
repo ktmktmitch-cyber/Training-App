@@ -133,6 +133,12 @@ export function effectiveDayConfig(date: ISODate, week: WeekConfig, events: Cale
   if (goalDate === date) return { ...base, status: 'race', race: { name: 'Goal event', durationMin: 180, priority: 'A' } };
   // A rest day from the coach (sending a workout for the day removes it)
   if (evs.some((e) => e.date === date && isCoachRestEvent(e)) && !user?.skipCalendar) return { ...base, status: 'off', coachRest: true };
+  // A team ride from the coach (one you haven't said no to): your ride that day is the group ride —
+  // unless it's the coach workout already on your calendar, which then stays as the workout
+  const team = teamEventsOn(evs, date).find((t) => t.kind === 'ride' && !t.workoutName);
+  if (team && !user?.skipCalendar && !base.group) {
+    return { ...base, status: 'group', group: { durationMin: team.durationMin, intensity: team.intensity ?? 'social', name: `Team ride: ${team.title}` } };
+  }
   // A ride already on the intervals.icu calendar (coach, TrainerRoad, …) — not one this app sent
   // (a coach workout you'd replaced is kept on the calendar as a note — with no change of yours on the day
   // any more, e.g. after "Coach's plan", it's the coach's workout again)
@@ -155,6 +161,7 @@ export { campDayOf, campMinutes, campSession } from './camps';
 import { campDayOf, campSession } from './camps';
 import { blocksZoneLevel, classify } from './custom';
 import { parseIcuDescription, parseWorkoutDoc } from './workoutDoc';
+import { teamEventsOn } from './teamEvents';
 
 function raceIf(min: number): number {
   if (min <= 5) return 1.3; // one flat-out lap (a qualifying run): well above FTP

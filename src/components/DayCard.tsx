@@ -1,3 +1,4 @@
+import { TeamEventsDay } from './TeamEventsDay';
 import { Fragment, useState } from 'react';
 import { dowLong, dowShort, fmtMinutes, fromISO } from '../engine/dates';
 import type { AthleteProfile, Block, GroupIntensity, ISODate, PlannedDay, TargetMode } from '../engine/types';
@@ -229,7 +230,7 @@ export function DayCard(props: {
             {r && <IntensityChip intensity={r.intensity} category={r.category} />}
             {r && r.key && <DifficultyChip difficulty={r.progression?.difficulty} />}
             {day.strength && <span className="chip">🏋 {day.strength.title}</span>}
-            {r?.fixed === 'group' && <span className="chip">Your group ride</span>}
+            {r?.fixed === 'group' && <span className="chip">{r.name.startsWith('Team ride: ') ? 'Team ride' : 'Your group ride'}</span>}
             {r?.fixed === 'camp' && <span className="chip camp-chip">⛺ Training camp</span>}
             {r?.fixed === 'pinned' && !fromCoach && <span className="chip">{r.why[0]?.startsWith('Moved here') ? 'Moved' : 'Your pick'}</span>}
             {fromCoach && (
@@ -267,6 +268,7 @@ export function DayCard(props: {
           )}
         </div>
       </div>
+      <TeamEventsDay date={day.date} />
       {open && (
         <div className="day-body">
           {r && (

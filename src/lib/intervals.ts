@@ -299,6 +299,7 @@ export function normalizeEvent(e: RawEvent): CalendarEvent {
     id: String(e.id),
     date: e.start_date_local.slice(0, 10),
     endDate: lastDay(e.start_date_local, e.end_date_local),
+    ...(e.start_date_local.length >= 16 && e.start_date_local.slice(11, 16) !== '00:00' ? { time: e.start_date_local.slice(11, 16) } : {}),
     category: e.category,
     name: e.name ?? e.category,
     type: e.type ?? undefined,

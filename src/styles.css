@@ -1596,3 +1596,10 @@ button.tl-week:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .week-totals { margin: 6px 2px 14px; line-height: 1.7; }
 .week-totals .form-badge.sm { font-size: 11px; padding: 0 6px 0 1px; gap: 3px; vertical-align: middle; }
 .week-totals .form-badge .form-icon { width: 14px; height: 14px; font-size: 9px; }
+.team-event-row { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border); }
+.team-event { border-left: 3px solid var(--accent); padding: 6px 10px; margin: 6px 0; border-radius: 6px; background: var(--surface-2, transparent); }
+.team-event .row { gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.bad-ink { color: var(--critical-ink); }
+.team-events { padding: 0 12px 8px; }
+.team-event.declined { opacity: 0.65; border-left-color: var(--border-strong); }
+.team-event a.btn { text-decoration: none; }
