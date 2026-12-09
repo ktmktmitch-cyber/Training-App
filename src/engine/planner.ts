@@ -712,8 +712,15 @@ export function planWeek(input: PlanInput): WeekPlan {
   const open = () => days.filter((d) => !ctx.locked.has(d));
   const formNow = (readiness.ctl ?? trends.ctl) != null && (readiness.atl ?? trends.atl) != null ? (readiness.ctl ?? trends.ctl)! - (readiness.atl ?? trends.atl)! : null;
   const deepFatigue = formNow != null && formNow < -25;
-  const needsRecovery = readiness.status === 'amber' || deepFatigue || (trends.monotony7 != null && trends.monotony7 > 2.2);
-  const extraRest = needsRecovery && mw.weekType !== 'taper' && days.length >= 6 ? 1 : 0;
+  // Only add rest when it pays off: readiness already trims volume for amber, so a whole extra rest day
+  // is kept for real fatigue (very negative form, red readiness, or amber with clearly negative form).
+  const needsRecovery = deepFatigue || readiness.status === 'red' || (readiness.status === 'amber' && formNow != null && formNow < -15);
+  // A planned rest week within the next ~10 days already brings the recovery — keep training until then
+  const restWeekSoon = [0, 7, 10].some((k) => {
+    const w = macroWeekFor(macro, addDays(days[0], k));
+    return !!w && w.weekType === 'recovery' && w !== mw;
+  });
+  const extraRest = needsRecovery && mw.weekType === 'load' && !(restWeekSoon && !deepFatigue) && days.length >= 6 ? 1 : 0;
   const restNeeded = Math.max(0, prefs.minRestDays + extraRest - ctx.rest.size);
   // days in a row of training up to (not including) d, with the rest days chosen so far
   const runBefore = (d: ISODate) => {
@@ -764,7 +771,7 @@ export function planWeek(input: PlanInput): WeekPlan {
   };
   pickRest(restNeeded, null);
   if (extraRest && ctx.rest.size > prefs.minRestDays)
-    ctx.summary.push(needsRecovery && deepFatigue ? 'An extra rest day this week: fatigue is high.' : 'An extra rest day this week: recovery is lagging.');
+    ctx.summary.push(deepFatigue ? 'An extra rest day this week: fatigue is high.' : 'An extra rest day this week: recovery is lagging.');
 
   // ---------- 7. endurance fill ----------
   let remaining = budget - used();
@@ -793,7 +800,10 @@ export function planWeek(input: PlanInput): WeekPlan {
   let varietyUsed = false;
   for (const d of fillDays) {
     let mins = Math.round(alloc[d] / 5) * 5;
-    const afterHard = isHard(ctx.rides[addDays(d, -1)]) || addDays(d, -1) === longDay;
+    // Only intensity calls for an easier next day: a long Zone 2 ride doesn't need a recovery spin after it
+    const afterHard = isHard(ctx.rides[addDays(d, -1)]);
+    const afterLong = !afterHard && addDays(d, -1) === longDay;
+    const sandwiched = afterHard && isHard(ctx.rides[addDays(d, 1)]);
     if (mins < 30) {
       ctx.locked.add(d);
       ctx.rest.add(d);
@@ -802,17 +812,31 @@ export function planWeek(input: PlanInput): WeekPlan {
     }
     let t: WorkoutTemplate;
     const why: string[] = [];
-    if ((afterHard && (mins <= 60 || readiness.status !== 'green')) || mins < 45) {
+    if (mins < 45 || (afterHard && (readiness.status === 'red' || (sandwiched && mins <= 75)))) {
       t = getTemplate('recovery');
       mins = Math.min(mins, 60);
-      why.push(afterHard ? 'Easy day after a hard one — absorb the work.' : 'Short, easy spin — keeps the legs moving without adding fatigue.');
+      why.push(
+        !afterHard
+          ? 'Short, easy spin — keeps the legs moving without adding fatigue.'
+          : readiness.status === 'red'
+            ? 'Easy day after a hard one — recovery is lagging, so keep it very light.'
+            : 'Easy spin between two hard days — fresh legs for tomorrow.',
+      );
     } else if (!varietyUsed && !afterHard && profile.variety.length && mins >= 60 && focus !== 'low') {
       t = getTemplate(focus === 'anaerobic' ? 'end_sprints' : profile.variety[mw.index % profile.variety.length]);
       varietyUsed = true;
       why.push('Easy aerobic ride with a little neuromuscular work for variety.');
     } else {
       t = getTemplate('endurance');
-      why.push(afterHard ? 'Easy endurance after a hard day — keep it truly Zone 2.' : 'Aerobic volume — stay below LT1 (you can talk in full sentences).');
+      why.push(
+        afterHard
+          ? readiness.status === 'amber'
+            ? 'Easy endurance after a hard day — recovery is a bit behind, so keep it low Zone 2 and cut it short if your legs feel heavy.'
+            : 'Easy endurance after a hard day — keep it truly Zone 2.'
+          : afterLong
+            ? 'Zone 2 after the long ride — steady and easy; no need for a recovery spin after aerobic work.'
+            : 'Aerobic volume — stay below LT1 (you can talk in full sentences).',
+      );
     }
     ctx.rides[d] = makeWorkout(t, Math.max(t.minMin, mins), levelFor(t, ctx, mins), ctx, why);
     ctx.locked.add(d);

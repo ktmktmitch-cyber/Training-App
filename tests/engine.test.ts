@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays, diffDays, dow, mondayOf } from '../src/engine/dates';
 import { blocksToIcuText, dayToIcuEvents } from '../src/engine/icuExport';
 import { buildMacroPlan, macroWeekFor } from '../src/engine/periodization';
-import { planWeek, type PlanInput } from '../src/engine/planner';
+import { isHard, planWeek, type PlanInput } from '../src/engine/planner';
 import { projectSeason } from '../src/engine/projection';
 import { assessReadiness } from '../src/engine/readiness';
 import { buildStrengthSession } from '../src/engine/strength';
@@ -512,6 +512,12 @@ describe('strategic rest days', () => {
     expect(tired.days.slice(0, 2).some((d) => !d.ride)).toBe(true);
   });
 
+  it('amber readiness with only mild fatigue does not add a whole rest day', () => {
+    const b = baseInput();
+    const p = planWeek({ ...b, readiness: { ...b.readiness, status: 'amber', ctl: 50, atl: 58 } });
+    expect(p.summary.join(' ')).not.toMatch(/extra rest day/i);
+  });
+
   it('rest days are spread out, not back to back', () => {
     const b = baseInput();
     const p = planWeek({ ...b, prefs: { ...b.prefs, minRestDays: 2 } });
@@ -522,5 +528,18 @@ describe('strategic rest days', () => {
   it('a day with little time is the one that rests', () => {
     const p = planWeek(baseInput({}, { days: { [addDays(START, 2)]: { status: 'available', maxMinutes: 30 } } }));
     expect(p.days[2].ride).toBeNull();
+  });
+});
+
+describe('easy days after hard or long rides', () => {
+  it('with time available, Zone 2 follows the long ride and hard days (no recovery spins)', () => {
+    const b = baseInput({}, { hours: 12 });
+    for (const status of ['green', 'amber'] as const) {
+      const p = planWeek({ ...b, readiness: { ...b.readiness, status } });
+      p.days.forEach((d, i) => {
+        if (d.ride?.templateId === 'recovery') expect(d.ride.durationMin < 45 || isHard(p.days[i + 1]?.ride)).toBe(true);
+      });
+      expect(p.days.filter((d) => d.ride?.templateId === 'recovery').length).toBeLessThanOrEqual(1);
+    }
   });
 });
