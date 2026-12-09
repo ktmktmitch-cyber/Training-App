@@ -1593,3 +1593,6 @@ button.tl-week:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .log-workout input[type='range'] { width: 100%; max-width: 360px; }
 
 .last-night { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); }
+.week-totals { margin: 6px 2px 14px; line-height: 1.7; }
+.week-totals .form-badge.sm { font-size: 11px; padding: 0 6px 0 1px; gap: 3px; vertical-align: middle; }
+.week-totals .form-badge .form-icon { width: 14px; height: 14px; font-size: 9px; }
