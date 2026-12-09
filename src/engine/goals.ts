@@ -95,7 +95,6 @@ export const EVENT_PROFILES: Partial<Record<EventType, EventProfile>> = {
 };
 
 export const eventProfile = (t: EventType | undefined | null): EventProfile | null => (t ? (EVENT_PROFILES[t] ?? null) : null);
-export const isTriEvent = (t: EventType | undefined | null) => !!t && TRI_EVENTS.includes(t);
 export const isRunEvent = (t: EventType | undefined | null) => !!t && RUN_EVENTS.includes(t);
 
 /** Which group of run sessions this phase calls for. */
@@ -131,7 +130,3 @@ export function longFraction(p: Phase): number {
   }
 }
 
-/** Sport the goal event is raced in, for the race-day entry. */
-export function raceSport(t: EventType | undefined | null): 'ride' | 'run' | null {
-  return isRunEvent(t) ? 'run' : null;
-}

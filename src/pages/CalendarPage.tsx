@@ -351,6 +351,8 @@ export function CalendarPage() {
 function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true, athleteId = null, riderName, canLog = false, ftp = null, onLogged }: { date: ISODate; acts: Activity[]; evs: CalendarEvent[]; planned?: PlannedDay; snapshot?: { name: string; durationMin: number; tss: number }; onToast: (m: string) => void; self?: boolean; athleteId?: string | null; riderName?: string; canLog?: boolean; ftp?: number | null; onLogged?: () => void }) {
   const app = useApp();
   const w = self ? app.data.wellness.find((x) => x.date === date) : undefined;
+  // Form for a day uses the evening before (as on the Trends chart and the readiness card)
+  const wPrev = self ? app.data.wellness.find((x) => x.date === addDays(date, -1)) : undefined;
   const tags = self ? (app.journal[date] ?? []) : [];
   const past = diffDays(date, app.asOf) < 0;
   const plannedEvs = evs.filter((e) => e.category === 'WORKOUT' && (!self || !(e.externalId ?? '').startsWith('trainingapp')));
@@ -367,7 +369,7 @@ function DayDetail({ date, acts, evs, planned, snapshot, onToast, self = true, a
           {w.hrv != null && <span>HRV {Math.round(w.hrv)} ms</span>}
           {w.rhr != null && <span>Resting HR {Math.round(w.rhr)}</span>}
           {w.sleepSec != null && <span>Sleep {(w.sleepSec / 3600).toFixed(1)} h</span>}
-          {w.ctl != null && w.atl != null && <span>Form {Math.round(w.ctl - w.atl)}</span>}
+          {wPrev?.ctl != null && wPrev.atl != null && <span>Form {Math.round(wPrev.ctl - wPrev.atl)}</span>}
         </div>
       )}
       {tags.length > 0 && <div className="small">Journal: {tags.map((t) => TAGS.find((x) => x.key === t)?.short ?? t).join(', ')}</div>}
