@@ -21,7 +21,7 @@ import { computeProgression, type Feedback, type Progression } from '../engine/p
 import { trainingStatus, type TrainingStatus } from '../engine/status';
 import { buildMacroPlan, macroWeekFor, withAppRaces, withAwayWeeks } from '../engine/periodization';
 import { deviceName, flatten, mergeDocs, readDoc, restamp, syncRaces, trim, unflatten, writeDoc, type SyncState } from './cloudSync';
-import { coachWorkoutName, isReplacedCoachNote, planWeek } from '../engine/planner';
+import { coachWorkoutName, isHard, isReplacedCoachNote, planWeek } from '../engine/planner';
 import { applySecondSessions, applySports, bikeHoursFor } from '../engine/multisport';
 import { targetsLabel, type ExportTargets } from '../engine/targets';
 import { assessReadiness } from '../engine/readiness';
@@ -145,11 +145,13 @@ export function buildWindow(weeks: Record<ISODate, WeekConfig>, start: ISODate, 
   const first7 = dates.slice(0, 7);
   const hours = Math.round((first7.reduce((a, d) => a + weekHoursAt(weeks, mondayOf(d), usual), 0) / first7.length) * 2) / 2;
   const rideCaps: Record<ISODate, number> = {};
+  const hoursByWeek: Record<ISODate, number> = {};
+  for (const d of first7) hoursByWeek[mondayOf(d)] = weekHoursAt(weeks, mondayOf(d), usual);
   for (const d of dates) {
     const m = weekMaxRideAt(weeks, mondayOf(d), usual);
     if (m != null) rideCaps[d] = m;
   }
-  return { startDate: start, hours, days, span, ...(Object.keys(rideCaps).length ? { rideCaps } : {}) };
+  return { startDate: start, hours, days, span, hoursByWeek, ...(Object.keys(rideCaps).length ? { rideCaps } : {}) };
 }
 
 /** Save a window/calendar week back as calendar weeks. Days missing from `w.days` go back to your usual week. */
@@ -856,12 +858,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const wk = at(addDays(startDate, -1));
     return { ctl, atl, from, weekStartCtl: wk && startDate <= from ? (wk.ctl as number) : ctl, today: from === asOf ? { date: asOf, load: doneLoad(asOf) } : undefined };
   }, [data.wellness, data.activities, startDate, asOf]);
+  // For a mixed-sport plan the bike share of each week's hours
+  const bikeWeek = useCallback(
+    (w: WeekConfig): WeekConfig => ({
+      ...w,
+      hours: bikeHoursFor(sport, w.hours, settings.goal.eventType),
+      ...(w.hoursByWeek ? { hoursByWeek: Object.fromEntries(Object.entries(w.hoursByWeek).map(([m, h]) => [m, bikeHoursFor(sport, h, settings.goal.eventType)])) } : {}),
+    }),
+    [sport, settings.goal.eventType],
+  );
+  // Riding already done this calendar week before the plan starts (the rest of the week is planned from
+  // what's left of its hours), and the hard sessions of the last 6 days (a ride the plan had as a quality
+  // session and you rode most of counts, as does any ride hard by its zones)
+  const priorMinutes = useMemo(
+    () => Math.round(data.activities.filter((a) => a.isRide && a.date >= mondayOf(startDate) && a.date < startDate).reduce((t, a) => t + a.movingSec, 0) / 60),
+    [data.activities, startDate],
+  );
+  const priorHard = useMemo(() => {
+    const out: ISODate[] = [];
+    for (let d = addDays(startDate, -6); d < startDate; d = addDays(d, 1)) {
+      const rides = data.activities.filter((a) => a.date === d && !a.isStrength);
+      const snap = snapshots[d];
+      const rodeMost = snap?.key && rides.reduce((t, a) => t + a.movingSec, 0) / 60 >= snap.durationMin * 0.5;
+      if (rides.some(isHardSession) || rodeMost) out.push(d);
+    }
+    return out;
+  }, [data.activities, snapshots, startDate]);
   const planInput = useMemo(
     () => ({
         load: loadBasis,
+        priorMinutes,
+        priorHard,
         startDate,
         asOf,
-        week: sport === 'run_bike' || sport === 'triathlon' ? { ...week, hours: bikeHoursFor(sport, week.hours, settings.goal.eventType) } : week,
+        week: sport === 'run_bike' || sport === 'triathlon' ? bikeWeek(week) : week,
         goal: settings.goal,
         macro,
         prefs: settings.prefs,
@@ -886,7 +916,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         carryOver,
         limiter,
       }),
-    [loadBasis, startDate, asOf, week, settings.goal, macro, settings.prefs, settings.strength, readiness, trends, effProfile, ftp, events, progression, loadFocus, carryOver, limiter],
+    [loadBasis, priorMinutes, priorHard, startDate, asOf, week, settings.goal, macro, settings.prefs, settings.strength, readiness, trends, effProfile, ftp, events, progression, loadFocus, carryOver, limiter],
   );
   const basePlan = useMemo(() => planWeek(planInput), [planInput]);
   // What "↺ Recommended" gives on a day you changed (or that has your coach's / a calendar workout): the plan
@@ -927,14 +957,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const start2 = addDays(startDate, 7);
     if (!effProfile || diffDays(addDays(mondayOf(startDate), 13), start2) < 0) return null;
     const neutral: Readiness = { ...readiness, volumeModifier: 1, maxKeySessionsDelta: 0, firstDayEasy: false, easyDays: 0, flags: readiness.flags.filter((f) => f.id !== 'sick'), status: readiness.status === 'unknown' ? 'unknown' : 'green' };
-    const w2: WeekConfig = { ...week, startDate: start2, span: 7, hours: buildWindow(weeks, start2, 7, usual).hours };
-    const input2 = { ...planInput, startDate: start2, week: sport === 'run_bike' || sport === 'triathlon' ? { ...w2, hours: bikeHoursFor(sport, w2.hours, settings.goal.eventType) } : w2, readiness: neutral, carryOver: [],
+    const win2 = buildWindow(weeks, start2, 7, usual);
+    const w2: WeekConfig = { ...week, startDate: start2, span: 7, hours: win2.hours, hoursByWeek: win2.hoursByWeek };
+    // what this plan already has in start2's calendar week, and its hard days just before start2
+    const before = plan.days.filter((d) => d.date >= mondayOf(start2) && d.date < start2);
+    const input2 = { ...planInput, startDate: start2, week: sport === 'run_bike' || sport === 'triathlon' ? bikeWeek(w2) : w2, readiness: neutral, carryOver: [],
+      priorMinutes: before.reduce((t, d) => t + (d.ride?.durationMin ?? 0), 0),
+      priorHard: plan.days.filter((d) => d.date >= addDays(start2, -6) && d.date < start2 && isHard(d.ride)).map((d) => d.date),
       // next week starts where this week is projected to end
       load: plan.projectedCtl != null && plan.projectedAtl != null ? { ctl: plan.projectedCtl, atl: plan.projectedAtl, from: start2, weekStartCtl: plan.projectedCtl } : undefined };
     const p2 = planWeek(input2);
     const sp = applySports({ plan: p2, sport, hours: w2.hours, macroWeek: p2.macroWeek, readiness: neutral, activities: data.activities, asOf, weightKg: effProfile?.weightKg ?? null, minRestDays: settings.prefs.minRestDays, event: settings.goal.eventType });
     return applySecondSessions(sp, (d) => week.days[d], effProfile?.weightKg ?? null, neutral);
-  }, [plan.projectedCtl, plan.projectedAtl, startDate, effProfile, readiness, week, weeks, usual, planInput, sport, settings.goal.eventType, data.activities, asOf, settings.prefs.minRestDays]);
+  }, [plan.days, bikeWeek, plan.projectedCtl, plan.projectedAtl, startDate, effProfile, readiness, week, weeks, usual, planInput, sport, settings.goal.eventType, data.activities, asOf, settings.prefs.minRestDays]);
 
   // Remember what was planned (today onward) so compliance works even without pushing to intervals.icu
   useEffect(() => {

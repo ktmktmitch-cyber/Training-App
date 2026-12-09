@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays, diffDays, dow, mondayOf } from '../src/engine/dates';
 import { blocksToIcuText, dayToIcuEvents } from '../src/engine/icuExport';
 import { buildMacroPlan, macroWeekFor } from '../src/engine/periodization';
-import { isHard, planWeek, type PlanInput } from '../src/engine/planner';
+import { defaultDayCap, isHard, planWeek, type PlanInput } from '../src/engine/planner';
 import { projectSeason } from '../src/engine/projection';
 import { assessReadiness } from '../src/engine/readiness';
 import { buildStrengthSession } from '../src/engine/strength';
@@ -571,5 +571,43 @@ describe('form guard', () => {
     expect(min).toBeGreaterThanOrEqual(-28);
     // still a solid week, not a gutted one
     expect(p.days.reduce((s, d) => s + (d.ride?.tss ?? 0), 0)).toBeGreaterThan(450);
+  });
+});
+
+describe('calendar-week aware planning', () => {
+  const wed = addDays(START, 2);
+  const mid = (over: Partial<PlanInput> = {}, hours = 10) => {
+    const b = baseInput({}, { hours, startDate: wed });
+    return planWeek({ ...b, startDate: wed, asOf: addDays(wed, -1), readiness: { ...b.readiness, status: 'green', volumeModifier: 1, maxKeySessionsDelta: 0, easyDays: 0 }, ...over });
+  };
+  const minsThisWeek = (p: ReturnType<typeof planWeek>) => p.days.filter((d) => d.date <= addDays(START, 6)).reduce((s, d) => s + (d.ride?.durationMin ?? 0), 0);
+
+  it('plans the rest of the week from what is left of its hours', () => {
+    const fresh = mid({ priorMinutes: 0 });
+    const bigStart = mid({ priorMinutes: 300 });
+    expect(minsThisWeek(bigStart)).toBeLessThan(minsThisWeek(fresh));
+  });
+
+  it('hard sessions already done this week count toward its quality sessions', () => {
+    const none = mid({ priorHard: [] });
+    const two = mid({ priorHard: [START, addDays(START, 1)] });
+    const hardThisWeek = (p: ReturnType<typeof planWeek>) => p.days.filter((d) => d.date <= addDays(START, 6) && isHard(d.ride)).length;
+    expect(hardThisWeek(two)).toBeLessThan(hardThisWeek(none));
+    // and nothing hard right after yesterday's hard session
+    expect(isHard(two.days[0].ride)).toBe(false);
+  });
+
+  it('days in a coming recovery week get no quality sessions', () => {
+    const b = baseInput();
+    const rec = b.macro.weeks.find((w) => w.weekType === 'recovery' && w.start > START);
+    expect(rec).toBeTruthy();
+    const start = addDays(rec!.start, -3);
+    const p = planWeek({ ...b, startDate: start, asOf: addDays(start, -1), week: { startDate: start, hours: 10, days: {} }, readiness: { ...b.readiness, status: 'green', volumeModifier: 1, maxKeySessionsDelta: 0, easyDays: 0 } });
+    expect(p.days.filter((d) => d.date >= rec!.start && isHard(d.ride)).length).toBe(0);
+  });
+
+  it('default weekend time is capped at 5 h on big weeks', () => {
+    expect(defaultDayCap(addDays(START, 5), 18)).toBe(300);
+    expect(defaultDayCap(addDays(START, 5), 8)).toBe(195);
   });
 });
