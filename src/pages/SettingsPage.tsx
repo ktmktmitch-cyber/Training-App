@@ -1,3 +1,4 @@
+import { calendarFeedUrl } from '../engine/teamEvents';
 import { useEffect, useState } from 'react';
 import type { PlannerPrefs, TargetMode } from '../engine/types';
 import { SportCard } from '../components/SportCard';
@@ -17,6 +18,7 @@ export function SettingsPage() {
   const [newKey, setNewKey] = useState('');
   const c = settings.connection;
   const [toast, showToast] = useToast();
+  const feedUrl = app.data.profile?.id ? calendarFeedUrl(app.settings.teamUrl || DEFAULT_TEAM_URL, app.data.profile.id) : null;
   const [testing, setTesting] = useState(false);
   const setConn = (patch: Partial<typeof c>) => app.updateSettings((s) => ({ ...s, connection: { ...s.connection, ...patch } }));
   const setPrefs = (patch: Partial<PlannerPrefs>) => app.updateSettings((s) => ({ ...s, prefs: { ...s.prefs, ...patch } }));
@@ -184,6 +186,35 @@ export function SettingsPage() {
           </p>
         )}
       </div>
+
+      {feedUrl && (
+        <div className="card stack">
+          <h2>Your calendar app</h2>
+          <p className="small ink2">
+            Subscribe once and your team rides, meetings, races and planned workouts show up in Google, Apple or Outlook Calendar, and stay up to date. The feed refreshes every hour; Google can take up to a day to pick up changes, so for a last-minute change check the app.
+          </p>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+            <input className="input" readOnly value={feedUrl} onFocus={(e) => e.target.select()} aria-label="Calendar feed link" style={{ flex: '1 1 260px' }} />
+            <button className="btn" onClick={() => navigator.clipboard?.writeText(feedUrl).then(() => showToast('Link copied.'), () => {})}>
+              Copy link
+            </button>
+          </div>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+            <a className="btn" href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(feedUrl.replace(/^https:/, 'webcal:'))}`} target="_blank" rel="noreferrer">
+              Add to Google Calendar
+            </a>
+            <a className="btn" href={feedUrl.replace(/^https:/, 'webcal:')}>
+              Add to Apple Calendar
+            </a>
+            <a className="btn" href={`https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(feedUrl)}&name=${encodeURIComponent('Training')}`} target="_blank" rel="noreferrer">
+              Add to Outlook
+            </a>
+          </div>
+          <p className="tiny muted">
+            If a button doesn’t work: in Google Calendar use Other calendars → + → From URL; on iPhone, Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar; in Outlook, Add calendar → Subscribe from web. Paste the link above. Anyone with the link can see this calendar, the same as the team dashboard. The feed is there once the team dashboard has run after you joined the team.
+          </p>
+        </div>
+      )}
 
       <div className="card stack">
         <h2>Team (coach view)</h2>

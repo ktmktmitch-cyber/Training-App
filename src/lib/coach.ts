@@ -6,6 +6,7 @@ import type { TeamRider } from '../engine/team';
 import type { AthleteProfile, Block, ISODate, PlannedRace } from '../engine/types';
 import type { WorkoutTemplate } from '../engine/workouts';
 import { COACH_PREFIX, fetchRiderCalendar, pushEvents, type Connection } from './intervals';
+import { isTeamEventId, teamEventExternalId, teamEventIcu, type Rsvp, type TeamEvent } from '../engine/teamEvents';
 import { flatten, RACE_PREFIX, readDoc, restamp, unflatten, writeDoc, type SyncDoc } from './cloudSync';
 
 /** tacoach-<date>-<templateId>-L<level>-<rand>: lets the rider's app rebuild the exact workout with their own numbers. */
@@ -55,7 +56,7 @@ export async function sendToRiders(
         const cal = await fetchRiderCalendar(conn, r.id, date, date);
         const profile: AthleteProfile | null = cal.profile;
         // a resend replaces the coach's workout that day; a workout always replaces a coach rest day
-        const earlier = cal.events.filter((e) => e.date === date && (e.externalId ?? '').startsWith(`${COACH_PREFIX}-`) && (replaceDay || isCoachRest(e))).map((e) => e.externalId!);
+        const earlier = cal.events.filter((e) => e.date === date && (e.externalId ?? '').startsWith(`${COACH_PREFIX}-`) && !isTeamEventId(e.externalId) && (replaceDay || isCoachRest(e))).map((e) => e.externalId!);
         const ftp = Math.round(profile?.ftp ?? profile?.eftp ?? r.eftp_watts ?? 0);
         const lthr = (t.sport === 'run' ? profile?.runLthr : null) ?? profile?.lthr ?? null;
         if ((t.sport ?? 'ride') === 'ride' && mode === 'power' && !ftp) throw new Error(`no FTP for ${r.rider} — set one in intervals.icu`);
@@ -123,7 +124,7 @@ export async function sendRestToRiders(conn: Connection, riders: TeamRider[], da
       const r = queue.shift()!;
       try {
         const cal = await fetchRiderCalendar(conn, r.id, date, date);
-        const earlier = cal.events.filter((e) => e.date === date && (e.externalId ?? '').startsWith(`${COACH_PREFIX}-`)).map((e) => e.externalId!);
+        const earlier = cal.events.filter((e) => e.date === date && (e.externalId ?? '').startsWith(`${COACH_PREFIX}-`) && !isTeamEventId(e.externalId)).map((e) => e.externalId!);
         await pushEvents(
           { ...conn, athleteId: r.id },
           [
@@ -201,4 +202,97 @@ export async function removeRiderRace(conn: Connection, athleteId: string, raceI
     return { ...s, goal };
   });
   await pushEvents({ ...conn, athleteId }, [], [`${RACE_PREFIX}${raceId}`]);
+}
+
+/** The coach workouts already on riders' calendars for a day (to pick one as the team ride): name → riders who have it. */
+export async function coachWorkoutsOn(conn: Connection, riders: TeamRider[], date: ISODate): Promise<{ name: string; riderIds: string[] }[]> {
+  const found = new Map<string, string[]>();
+  await Promise.all(
+    riders.map(async (r) => {
+      try {
+        const cal = await fetchRiderCalendar(conn, r.id, date, date);
+        for (const e of cal.events) {
+          if (e.date !== date || e.category !== 'WORKOUT' || !(e.externalId ?? '').startsWith(`${COACH_PREFIX}-`)) continue;
+          found.set(e.name, [...(found.get(e.name) ?? []), r.id]);
+        }
+      } catch {
+        // no access to this rider's calendar: nothing to offer
+      }
+    }),
+  );
+  return [...found].map(([name, riderIds]) => ({ name, riderIds })).sort((a, b) => b.riderIds.length - a.riderIds.length);
+}
+
+/**
+ * Send (or update) a team ride or meeting: a note on each rider's intervals.icu calendar with the start
+ * time, place and details. A team ride that uses the day's coach workout is linked to it only for riders
+ * who have that workout; everyone else gets it as a group ride of that length.
+ * `previous` (an edit that moved the date) is removed first.
+ */
+export async function sendTeamEvent(
+  conn: Connection,
+  riders: TeamRider[],
+  ev: TeamEvent,
+  previous: TeamEvent | null,
+  onProgress?: (done: number) => void,
+): Promise<SendResult[]> {
+  const out: SendResult[] = [];
+  const queue = [...riders];
+  let done = 0;
+  const stale = previous && teamEventExternalId(previous) !== teamEventExternalId(ev) ? [teamEventExternalId(previous)] : [];
+  const worker = async () => {
+    while (queue.length) {
+      const r = queue.shift()!;
+      try {
+        let mine = ev;
+        let detail = 'on their calendar and in their week';
+        if (ev.kind === 'ride' && ev.workoutName) {
+          const cal = await fetchRiderCalendar(conn, r.id, ev.date, ev.date);
+          const has = cal.events.some((e) => e.date === ev.date && e.category === 'WORKOUT' && e.name === ev.workoutName && (e.externalId ?? '').startsWith(`${COACH_PREFIX}-`));
+          if (!has) {
+            mine = { ...ev, workoutName: null };
+            detail = `they don’t have “${ev.workoutName}”, so it’s in their week as a group ride`;
+          } else detail = `“${ev.workoutName}” is the team ride`;
+        } else if (ev.kind === 'meeting') detail = 'on their calendar';
+        await pushEvents({ ...conn, athleteId: r.id }, [teamEventIcu(mine)], stale);
+        out.push({ rider: r, ok: true, detail });
+      } catch (e) {
+        out.push({ rider: r, ok: false, detail: coachError(e as Error, r.rider) });
+      }
+      onProgress?.(++done);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return riders.map((r) => out.find((x) => x.rider.id === r.id)!);
+}
+
+/** Cancel a team event: remove it from these riders' calendars. */
+export async function cancelTeamEvent(conn: Connection, riderIds: string[], ev: TeamEvent): Promise<string[]> {
+  const failed: string[] = [];
+  await Promise.all(
+    riderIds.map(async (id) => {
+      try {
+        await pushEvents({ ...conn, athleteId: id }, [], [teamEventExternalId(ev)]);
+      } catch {
+        failed.push(id);
+      }
+    }),
+  );
+  return failed;
+}
+
+/** Each rider's reply to a team event (from their synced app settings): going, not going, or no reply (null). */
+export async function teamEventReplies(conn: Connection, riderIds: string[], eventId: string): Promise<Record<string, Rsvp | null>> {
+  const out: Record<string, Rsvp | null> = {};
+  await Promise.all(
+    riderIds.map(async (id) => {
+      try {
+        const { settings } = await readRiderSettings(conn, id);
+        out[id] = ((settings.teamRsvp as Record<string, Rsvp> | undefined) ?? {})[eventId] ?? null;
+      } catch {
+        out[id] = null;
+      }
+    }),
+  );
+  return out;
 }

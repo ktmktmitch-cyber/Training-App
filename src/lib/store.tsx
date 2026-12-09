@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { withoutDeclined, type Rsvp, type TeamEvent } from '../engine/teamEvents';
 import { addDays, diffDays, dow, mondayOf, range, today } from '../engine/dates';
 import { ewma } from '../engine/stats';
 import { computeCompliance, missedKeySessions, type ComplianceDay, type PlanSnapshot } from '../engine/compliance';
@@ -82,6 +83,10 @@ export interface AppSettings {
   liftEdits?: Record<string, LiftSummary>;
   cloudSync?: boolean; // sync settings across devices via intervals.icu (default on)
   shareJournalWithCoach?: boolean; // let coaches see your journal in their Team tab (default off)
+  /** your replies to team rides and meetings, by event id ("not" takes a team ride out of your week) */
+  teamRsvp?: Record<string, Rsvp>;
+  /** coach: team rides and meetings you've sent, and to whom (rider ids) */
+  sentTeamEvents?: (TeamEvent & { to: string[] })[];
 }
 
 export interface DataState {
@@ -769,7 +774,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [profile, ftp],
   );
 
-  const events = useMemo(() => withAwayWeeks(withAppRaces(data.events, settings.goal.races), settings.goal.awayWeeks, settings.goal.offRanges), [data.events, settings.goal.races, settings.goal.awayWeeks, settings.goal.offRanges]);
+  const events = useMemo(
+    () => withAwayWeeks(withAppRaces(withoutDeclined(data.events, settings.teamRsvp), settings.goal.races), settings.goal.awayWeeks, settings.goal.offRanges),
+    [data.events, settings.teamRsvp, settings.goal.races, settings.goal.awayWeeks, settings.goal.offRanges],
+  );
   const macro = useMemo(() => buildMacroPlan(settings.goal, events, asOf, data.activities), [settings.goal, events, asOf, data.activities]);
   const readiness = useMemo(
     () => assessReadiness(data.wellness, asOf, { checkIn: effectiveCheckIn, model: settings.goal.model, effects, activities: data.activities }),

@@ -122,6 +122,8 @@ export interface CalendarEvent {
   id: string;
   date: ISODate;
   endDate?: ISODate;
+  /** start time "HH:MM" when the event has one (team rides and meetings) */
+  time?: string;
   category: EventCategory;
   name: string;
   type?: string;
