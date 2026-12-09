@@ -200,6 +200,14 @@ export function computeTrends(activities: Activity[], wellness: Wellness[], asOf
     hardSessions14,
     strengthSessions28,
     daysSinceStrength,
+    trainedInRow: (() => {
+      let n = 0;
+      for (let d = addDays(asOf, -1); n < 30; d = addDays(d, -1)) {
+        if (!past.some((a) => a.date === d && (a.movingSec >= 20 * 60 || (a.tss ?? 0) >= 15))) break;
+        n++;
+      }
+      return n;
+    })(),
     strengthDates7: [...new Set(strength.filter((a) => diffDays(asOf, a.date) < 7).map((a) => a.date))],
     monotony7,
     strain7,

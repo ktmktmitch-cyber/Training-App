@@ -10,7 +10,7 @@
 //  * At least one full rest day; days after hard days are recovery/easy.
 //  * Respect the CTL ramp-rate limit; readiness can trim volume and delay intensity.
 import { eventProfile } from './goals';
-import { addDays, diffDays, dow, dowLong, dowShort, fmtMinutes, range } from './dates';
+import { addDays, diffDays, dow, dowLong, dowShort, fmtMinutes, fmtShort, range } from './dates';
 import { fuelingFor } from './fueling';
 import { EXTERNAL_PREFIX } from './icuExport';
 import { buildMobility, type MobilitySession } from './mobility';
@@ -239,7 +239,7 @@ export function levelForTarget(t: WorkoutTemplate, durationMin: number, target: 
   return best;
 }
 
-function isHard(w: PlannedWorkout | null | undefined): boolean {
+export function isHard(w: PlannedWorkout | null | undefined): boolean {
   return !!w && (w.key || w.intensity === 'hard' || w.category === 'race');
 }
 
@@ -706,26 +706,65 @@ export function planWeek(input: PlanInput): WeekPlan {
   });
 
   // ---------- 6. rest days ----------
+  // Picked one at a time where recovery is most useful: after hard/long days, before key ones, on days
+  // with the least time, breaking up long runs of training (counting the days you've already trained in a
+  // row), and spread out rather than bunched. A second rest day when fatigue is high or recovery is lagging.
   const open = () => days.filter((d) => !ctx.locked.has(d));
-  const restNeeded = Math.max(0, prefs.minRestDays - ctx.rest.size);
+  const formNow = (readiness.ctl ?? trends.ctl) != null && (readiness.atl ?? trends.atl) != null ? (readiness.ctl ?? trends.ctl)! - (readiness.atl ?? trends.atl)! : null;
+  const deepFatigue = formNow != null && formNow < -25;
+  const needsRecovery = readiness.status === 'amber' || deepFatigue || (trends.monotony7 != null && trends.monotony7 > 2.2);
+  const extraRest = needsRecovery && mw.weekType !== 'taper' && days.length >= 6 ? 1 : 0;
+  const restNeeded = Math.max(0, prefs.minRestDays + extraRest - ctx.rest.size);
+  // days in a row of training up to (not including) d, with the rest days chosen so far
+  const runBefore = (d: ISODate) => {
+    let n = 0;
+    for (let x = addDays(d, -1); ; x = addDays(x, -1)) {
+      if (x < days[0]) return n + (trends.trainedInRow ?? 0);
+      if (ctx.rest.has(x)) return n;
+      n++;
+    }
+  };
+  const restWhy = (d: ISODate): string => {
+    const prev = addDays(d, -1);
+    const run = runBefore(d);
+    if (deepFatigue && formNow != null && d <= addDays(days[0], 2)) return `Rest day — fatigue is high (form ${Math.round(formNow)}); recovering now lets the next sessions count.`;
+    if (run >= 5) return `Rest day — after ${run} days of training in a row.`;
+    if (isHard(ctx.rides[prev])) return `Rest day — recover from ${dowLong(prev)}’s hard session.`;
+    if (prev === longDay) return `Rest day — after ${dowLong(prev)}’s long ride.`;
+    if (isHard(ctx.rides[addDays(d, 1)])) return `Rest day — fresh legs for ${dowLong(addDays(d, 1))}’s key session.`;
+    if (ctx.cap[d] < 60) return 'Rest day — you have the least time this day.';
+    return 'Rest day — adaptation happens when you recover.';
+  };
   const restScore = (d: ISODate) => {
     let s = 0;
     if (isHard(ctx.rides[addDays(d, -1)]) || addDays(d, -1) === longDay) s += 3;
     if (isHard(ctx.rides[addDays(d, 1)])) s += 1.5;
-    if (dow(d) === 1) s += 1;
+    if (dow(d) === 1) s += 0.5;
     if (easyLead.has(d)) s += 1;
     s += (150 - Math.min(150, ctx.cap[d])) / 60;
+    // too little time for a proper ride: better as a rest day than a token spin
+    if (ctx.cap[d] < 45) s += 3;
+    // break up long runs of training days
+    s += Math.min(4, Math.max(0, runBefore(d) - 3));
+    // high fatigue: rest sooner rather than later
+    if (needsRecovery) s += Math.max(0, 2 - days.indexOf(d)) * (deepFatigue ? 1 : 0.5);
+    // spread rest days out
+    if (ctx.rest.has(addDays(d, -1)) || ctx.rest.has(addDays(d, 1))) s -= 2;
     return s;
   };
-  const pickRest = (n: number, reason: string) => {
-    const ranked = open().sort((a, b) => restScore(b) - restScore(a));
-    for (const d of ranked.slice(0, n)) {
+  const pickRest = (n: number, reason: string | null) => {
+    for (let k = 0; k < n; k++) {
+      const ranked = open().sort((a, b) => restScore(b) - restScore(a));
+      const d = ranked[0];
+      if (!d) return;
       ctx.locked.add(d);
+      ctx.notes[d].push(reason ?? restWhy(d));
       ctx.rest.add(d);
-      ctx.notes[d].push(reason);
     }
   };
-  pickRest(restNeeded, 'Rest day — adaptation happens when you recover.');
+  pickRest(restNeeded, null);
+  if (extraRest && ctx.rest.size > prefs.minRestDays)
+    ctx.summary.push(needsRecovery && deepFatigue ? 'An extra rest day this week: fatigue is high.' : 'An extra rest day this week: recovery is lagging.');
 
   // ---------- 7. endurance fill ----------
   let remaining = budget - used();
@@ -891,7 +930,7 @@ export function planWeek(input: PlanInput): WeekPlan {
 
   const totalMin = planned.reduce((a, p) => a + (p.ride?.durationMin ?? 0), 0);
   const totalTss = planned.reduce((a, p) => a + (p.ride?.tss ?? 0), 0);
-  const hardDays = planned.filter((p) => isHard(p.ride)).map((p) => dowShort(p.date));
+  const hardDays = planned.filter((p) => isHard(p.ride)).map((p) => `${dowShort(p.date)} ${fmtShort(p.date)}`);
   ctx.summary.push(
     `${fmtMinutes(totalMin)} riding (${fmtMinutes(budget)} target from ${week.hours} h available) · ~${totalTss} TSS · quality: ${hardDays.join(', ') || 'none'}.`,
   );
