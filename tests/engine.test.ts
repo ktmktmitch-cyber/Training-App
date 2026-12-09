@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, diffDays, dow, mondayOf } from '../src/engine/dates';
 import { blocksToIcuText, dayToIcuEvents } from '../src/engine/icuExport';
-import { buildMacroPlan, macroWeekFor } from '../src/engine/periodization';
+import { buildMacroPlan, macroWeekFor, resolveGoalDate } from '../src/engine/periodization';
 import { defaultDayCap, isHard, planWeek, type PlanInput } from '../src/engine/planner';
 import { projectSeason } from '../src/engine/projection';
 import { assessReadiness } from '../src/engine/readiness';
@@ -606,8 +606,8 @@ describe('calendar-week aware planning', () => {
     expect(p.days.filter((d) => d.date >= rec!.start && isHard(d.ride)).length).toBe(0);
   });
 
-  it('default weekend time is capped at 5 h on big weeks', () => {
-    expect(defaultDayCap(addDays(START, 5), 18)).toBe(300);
+  it('default weekend time is 40% of the week, with no cap', () => {
+    expect(defaultDayCap(addDays(START, 5), 18)).toBe(435);
     expect(defaultDayCap(addDays(START, 5), 8)).toBe(195);
   });
 });
@@ -628,5 +628,26 @@ describe('time off', () => {
     const p = planWeek({ ...b, readiness: green(b) });
     expect(isHard(p.days[0].ride) || isHard(p.days[1].ride)).toBe(false);
     expect(p.days.some((d) => isHard(d.ride))).toBe(true);
+  });
+});
+
+describe('what the season builds toward', () => {
+  const race = (id: string, date: string, category: 'RACE_A' | 'RACE_B' | 'RACE_C', name: string) => ({ id: `race-${id}`, date, category, name }) as never;
+  it('the goal event first, then the next A race (after a recovery week), then B, then general fitness', () => {
+    const g = goal({ eventType: 'crit', eventDate: '2026-11-08', eventDurationHours: 1, planStart: '2026-09-01' });
+    const events = [race('a', '2027-02-20', 'RACE_A', 'Spring A'), race('b', '2027-01-30', 'RACE_B', 'Winter B')];
+    // before the goal: the goal event
+    expect(resolveGoalDate(g, events, '2026-11-01').date).toBe('2026-11-08');
+    // after it: the next A race, and the week after the goal race is a recovery week
+    const m = buildMacroPlan(g, events, AS_OF);
+    expect(m.goalDate).toBe('2027-02-20');
+    expect(m.weeks[0].start).toBe('2026-11-09');
+    expect(m.weeks[0].weekType).toBe('recovery');
+    // only a B race left: it becomes the target, with a short taper
+    const onlyB = resolveGoalDate(g, [events[1]], AS_OF);
+    expect(onlyB).toMatchObject({ date: '2027-01-30', priority: 'B' });
+    expect(buildMacroPlan(g, [events[1]], AS_OF).taperDays).toBeLessThanOrEqual(4);
+    // nothing left: general fitness
+    expect(resolveGoalDate(g, [race('c', '2027-01-10', 'RACE_C', 'C')], AS_OF).date).toBeNull();
   });
 });

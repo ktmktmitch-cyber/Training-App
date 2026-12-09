@@ -299,19 +299,34 @@ export function withAppRaces(events: CalendarEvent[], races: PlannedRace[] = [])
   return extra.length ? [...events, ...extra] : events;
 }
 
-export function resolveGoalDate(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate): { date: ISODate | null; name: string } {
-  if (goal.eventDate && goal.eventType !== 'fitness' && diffDays(goal.eventDate, asOf) >= 0) return { date: goal.eventDate, name: goal.eventName || 'Goal event' };
-  const nextA = (pred: (e: CalendarEvent) => boolean) =>
-    events.filter((e) => e.category === 'RACE_A' && diffDays(e.date, asOf) >= 0 && pred(e)).sort((x, y) => x.date.localeCompare(y.date))[0];
+/**
+ * What the season builds toward: your goal event until it's past, then your next A race, then your next
+ * B race (a smaller build with a short taper), and with no races left, general fitness.
+ */
+export function resolveGoalDate(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate): { date: ISODate | null; name: string; priority?: 'A' | 'B' } {
+  if (goal.eventDate && goal.eventType !== 'fitness' && diffDays(goal.eventDate, asOf) >= 0) return { date: goal.eventDate, name: goal.eventName || 'Goal event', priority: 'A' };
+  const next = (cat: string, pred: (e: CalendarEvent) => boolean) =>
+    events.filter((e) => e.category === cat && diffDays(e.date, asOf) >= 0 && pred(e)).sort((x, y) => x.date.localeCompare(y.date))[0];
+  const usable = (e: CalendarEvent) => isAppRace(e) || Boolean(goal.useCalendarRaces);
   // An A race you add in the app always becomes the season goal (build → peak → taper)
-  const mine = nextA((e) => isAppRace(e));
-  if (mine) return { date: mine.date, name: mine.name || 'A race' };
+  const mine = next('RACE_A', isAppRace);
+  if (mine) return { date: mine.date, name: mine.name || 'A race', priority: 'A' };
   if (goal.eventType === 'fitness') return { date: null, name: goal.eventName || 'General fitness' };
-  if (goal.useCalendarRaces) {
-    const a = nextA(() => true);
-    if (a) return { date: a.date, name: a.name || 'A race' };
-  }
+  const a = next('RACE_A', usable);
+  if (a) return { date: a.date, name: a.name || 'A race', priority: 'A' };
+  const b = next('RACE_B', usable);
+  if (b) return { date: b.date, name: b.name || 'B race', priority: 'B' };
   return { date: null, name: goal.eventName || 'General fitness' };
+}
+
+/** The most recent goal-level race already done (your goal event or an A race) since the plan started. */
+function lastGoalRace(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate): { date: ISODate; name: string } | null {
+  const since = goal.planStart ?? '0000-01-01';
+  const past: { date: ISODate; name: string }[] = [];
+  if (goal.eventDate && goal.eventType !== 'fitness' && goal.eventDate < asOf && goal.eventDate >= since) past.push({ date: goal.eventDate, name: goal.eventName || 'your goal event' });
+  for (const e of events)
+    if (e.category === 'RACE_A' && e.date < asOf && e.date >= since && (isAppRace(e) || goal.useCalendarRaces)) past.push({ date: e.date, name: e.name || 'your A race' });
+  return past.sort((x, y) => y.date.localeCompare(x.date))[0] ?? null;
 }
 
 export interface DetectedRest {
@@ -344,10 +359,14 @@ export function detectRestWeeks(activities: Activity[], asOf: ISODate, lookback 
 }
 
 export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate, activities?: Activity[]): MacroPlan {
-  const { date: goalDate, name } = resolveGoalDate(goal, events, asOf);
+  const { date: goalDate, name, priority } = resolveGoalDate(goal, events, asOf);
   const cycleLen = cycleLength(goal.loadPattern);
   const currentMonday = mondayOf(addDays(asOf, 1));
   let start = mondayOf(goal.planStart ?? currentMonday);
+  // Once a goal race is behind you, the next block starts the week after it (with a recovery week first)
+  const prevRace = lastGoalRace(goal, events, asOf);
+  const afterPrev = prevRace ? addDays(mondayOf(prevRace.date), 7) : null;
+  if (afterPrev && afterPrev > start && afterPrev <= currentMonday) start = afterPrev;
   const summary: string[] = [];
 
   let segs: Seg[];
@@ -376,6 +395,8 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
       goal.eventType === 'fitness' && goalRace
         ? taperDaysFor('road_race', (goalRace.plannedSec ?? 7200) / 3600)
         : taperDaysFor(goal.eventType, goal.eventDurationHours);
+    // A B race is a smaller target: a short taper, not a full one
+    if (priority === 'B') taperDays = Math.min(taperDays, 4);
     const raceOffset = (diffDays(goalDate, raceMonday) + 7) % 7;
     const taperWeeks = n >= 2 && taperDays - raceOffset > 2 ? 1 : 0;
     segs = allocate(goal, n, taperWeeks);
@@ -435,7 +456,7 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
         (e) => ['RACE_A', 'RACE_B', 'RACE_C'].includes(e.category) && diffDays(e.date, wStart) >= 0 && diffDays(wEnd, e.date) >= 0,
       );
       if (goalDate && diffDays(goalDate, wStart) >= 0 && diffDays(wEnd, goalDate) >= 0 && !races.some((r) => r.date === goalDate)) {
-        races.push({ id: 'goal', date: goalDate, category: 'RACE_A', name });
+        races.push({ id: 'goal', date: goalDate, category: priority === 'B' ? 'RACE_B' : 'RACE_A', name });
       }
       let focus = FOCUS[seg.phase];
       if (weekType === 'recovery') focus = 'Recovery week — ~40% less volume, light intensity, absorb the block';
@@ -458,6 +479,11 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
     }
   });
 
+  // The week after a goal race you've done: recovery, then the next block builds from there
+  if (prevRace && afterPrev && weeks[0]?.start === afterPrev && weeks[0].weekType !== 'taper' && weeks[0].weekType !== 'race') {
+    weeks[0] = { ...weeks[0], weekType: 'recovery', loadStep: 0, volumeFactor: 0.6, estTssPerHour: 42, strengthPhase: 'DL', focus: `Recovery after ${prevRace.name} — easy riding while you absorb the race and the block before it` };
+    summary.push(`${prevRace.name} is done — the plan now builds toward ${goalDate ? name : 'general fitness'}, starting with a recovery week.`);
+  }
   const away = [...(goal.awayWeeks ?? []), ...awayWeeksFromRanges(goal.offRanges)];
   // Past loading weeks that were rest weeks in practice count as rest weeks (the loading cycle restarts
   // from them, so an unplanned easy week isn't followed by another planned one soon after)

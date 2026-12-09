@@ -84,7 +84,7 @@ const FALLBACK_WEEK: MacroWeek = {
 
 export function defaultDayCap(date: ISODate, hours: number): number {
   const d = dow(date);
-  if (d === 0 || d === 6) return Math.min(300, Math.max(120, Math.round((hours * 60 * 0.4) / 15) * 15));
+  if (d === 0 || d === 6) return Math.max(120, Math.round((hours * 60 * 0.4) / 15) * 15);
   return hours >= 12 ? 150 : hours >= 8 ? 120 : 90;
 }
 
