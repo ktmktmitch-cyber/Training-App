@@ -14,6 +14,8 @@ import { WeekSetup } from '../components/WeekSetup';
 import { DataGapNotes } from '../components/EmptyStates';
 import { toggleIgnoreDetectedRest, toggleRestWeek, toggleSkipRest } from '../lib/restWeeks';
 import { useApp } from '../lib/store';
+import { weekTotals, type WeekTotals } from '../engine/weekTotals';
+import { FormBadge } from '../components/FormBadge';
 
 export function WeekPage() {
   const app = useApp();
@@ -59,6 +61,17 @@ export function WeekPage() {
   const nextWeek = range(nextMonday, 7)
     .map((date) => plan.days.find((d) => d.date === date) ?? app.nextPlan?.days.find((d) => d.date === date))
     .filter((d): d is (typeof plan.days)[number] => !!d);
+  // Totals for each week: what you did + what's still planned, and where fitness/fatigue/form end up on Sunday
+  const allPlanned = [...plan.days, ...(app.nextPlan?.days.filter((d) => !plan.days.some((x) => x.date === d.date)) ?? [])];
+  const thisTotals = weekTotals({ monday, asOf: app.asOf, activities: app.data.activities, days: allPlanned, snapshots: app.snapshots, start: plan.load });
+  const nextTotals = weekTotals({
+    monday: nextMonday,
+    asOf: app.asOf,
+    activities: app.data.activities,
+    days: allPlanned,
+    snapshots: app.snapshots,
+    start: thisTotals.end ? { ctl: thisTotals.end.ctl, atl: thisTotals.end.atl, from: nextMonday } : undefined,
+  });
   const editWeek = editing === 'next' ? app.calWeek(nextMonday) : app.calWeek(monday);
   const renderDay = (d: (typeof plan.days)[number]) => (
           <DayCard
@@ -363,6 +376,7 @@ export function WeekPage() {
         ))}
         {thisWeek.map((d) => renderDay(d))}
       </div>
+      <WeekTotalsNote t={thisTotals} label="This week" now={app.asOf > monday} />
       {nextWeek.length > 0 && (
         <>
           <h2 className="week-next">
@@ -370,9 +384,34 @@ export function WeekPage() {
           </h2>
           {nextWeek.some((d) => !plan.days.includes(d)) && <p className="tiny muted" style={{ margin: '-4px 0 8px' }}>The later days are planned ahead from your usual recovery; they adjust to your readiness as they get closer.</p>}
           <div className="days">{nextWeek.map((d) => renderDay(d))}</div>
+          <WeekTotalsNote t={nextTotals} label="Next week" now={false} />
         </>
       )}
       {toast}
     </>
+  );
+}
+
+/** A small note under a week: total TSS and time, how you're doing against the plan, and fitness/fatigue/form at the end of Sunday. */
+function WeekTotalsNote({ t, label, now }: { t: WeekTotals; label: string; now: boolean }) {
+  const sign = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+  return (
+    <p className="tiny muted week-totals" aria-label={`${label} totals`}>
+      <b>{label}:</b> {fmtMinutes(t.minutes)} · {t.tss} TSS{now ? ' expected' : ' planned'}
+      {now && t.doneMinutes > 0 && (
+        <>
+          {' '}
+          (done {fmtMinutes(t.doneMinutes)} · {t.doneTss} TSS
+          {t.vsPlanTss != null && Math.abs(t.vsPlanTss) >= 5 ? `, ${Math.abs(t.vsPlanTss)} TSS ${t.vsPlanTss > 0 ? 'over' : 'under'} plan so far` : t.vsPlanTss != null ? ', on plan so far' : ''})
+        </>
+      )}
+      {t.end && (
+        <>
+          {' '}
+          · End of Sunday: fitness {Math.round(t.end.ctl)}
+          {t.startCtl != null ? ` (${sign(Math.round(t.end.ctl - t.startCtl))})` : ''} · fatigue {Math.round(t.end.atl)} · form <FormBadge tsb={t.end.tsb} size="sm" />
+        </>
+      )}
+    </p>
   );
 }
