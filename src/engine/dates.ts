@@ -69,6 +69,3 @@ export function fmtMinutes(min: number): string {
   return `${h}h${String(r).padStart(2, '0')}`;
 }
 
-export function weeksBetween(a: ISODate, b: ISODate): number {
-  return Math.floor(diffDays(b, a) / 7);
-}

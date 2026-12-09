@@ -1,5 +1,5 @@
 import { addDays, mondayOf } from '../engine/dates';
-import type { GoalSettings, ISODate, PlannerPrefs, StrengthSettings, WeekConfig } from '../engine/types';
+import type { GoalSettings, ISODate, PlannerPrefs, StrengthSettings } from '../engine/types';
 
 export function defaultGoal(asOf: ISODate): GoalSettings {
   return {
@@ -35,6 +35,3 @@ export const DEFAULT_PREFS: PlannerPrefs = {
   indoorFriendly: false,
 };
 
-export function defaultWeek(startDate: ISODate, hours = 8): WeekConfig {
-  return { startDate, hours, days: {} };
-}

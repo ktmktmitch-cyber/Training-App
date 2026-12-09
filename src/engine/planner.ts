@@ -549,6 +549,10 @@ export function planWeek(input: PlanInput): WeekPlan {
   // ---------- 4. long ride ----------
   const used = () => days.reduce((a, d) => a + (ctx.rides[d]?.durationMin ?? 0), 0);
   let longDay: ISODate | null = null;
+  // The long ride's limits, shared by the first pick and the later extension with spare time:
+  // the goal event's useful length, and ~25% above your recent longest ride (progress safely)
+  const eventCap = longRideCap(goal.eventType, goal.eventDurationHours, mw.phase);
+  const progressionCap = trends.longestRideMin28 > 0 ? Math.max(150, Math.round(trends.longestRideMin28 * 1.25 + 15)) : 180;
   const groupLong = days.find((d) => ctx.rides[d]?.fixed === 'group' && (ctx.rides[d]?.durationMin ?? 0) >= 150);
   if (profile.longRide && !groupLong) {
     const free = days.filter((d) => !ctx.locked.has(d) && !easyLead.has(d) && ctx.cap[d] >= 90);
@@ -562,8 +566,6 @@ export function planWeek(input: PlanInput): WeekPlan {
       const wb = dow(b) === 0 || dow(b) === 6 ? 1 : 0;
       return wb - wa;
     });
-    const eventCap = longRideCap(goal.eventType, goal.eventDurationHours, mw.phase);
-    const progressionCap = trends.longestRideMin28 > 0 ? Math.max(150, Math.round(trends.longestRideMin28 * 1.25 + 15)) : 180;
     const share = profile.longRideShare + (input.loadFocus?.shortage === 'low' ? 0.05 : 0) + (trends.aerobic?.verdict === 'needs_work' && ['base', 'prep', 'accumulation', 'volume'].includes(mw.phase) ? 0.03 : 0);
     const target = Math.max(90, budget * share);
     const pick = (d: ISODate) => {
@@ -855,7 +857,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       const room = Math.min(ctx.cap[d], t.maxMin) - w.durationMin;
       if (room < 15) continue;
       const add = Math.min(room, remaining);
-      const longCap = d === longDay ? Math.min(longRideCap(goal.eventType, goal.eventDurationHours, mw.phase), Math.max(150, trends.longestRideMin28 * 1.25 + 15)) : Infinity;
+      const longCap = d === longDay ? Math.min(eventCap, progressionCap) : Infinity;
       const newDur = Math.min(w.durationMin + add, longCap);
       if (newDur - w.durationMin < 15) continue;
       const nw = makeWorkout(t, newDur, w.level ?? levelFor(t, ctx, newDur), ctx, w.why);

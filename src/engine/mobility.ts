@@ -90,8 +90,6 @@ export const MOVES: MobilityMove[] = [
   { id: 'nerve_glide', name: 'Ulnar/median nerve glides', areas: ['wrists', 'neck_shoulders'], kind: 'dynamic', dose: '8 / side', secs: 60, how: 'Helps hand numbness from the bars: slow, gentle sweeps of the arm with the wrist extended.' },
 ];
 
-export const MOVE_BY_ID: Record<string, MobilityMove> = Object.fromEntries(MOVES.map((m) => [m.id, m]));
-
 export type MobilityKind = 'rest_day' | 'post_ride' | 'pre_ride';
 
 export const KIND_LABEL: Record<MobilityKind, string> = {
