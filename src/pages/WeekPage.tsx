@@ -1,4 +1,4 @@
-import { isCoachRestEvent } from '../engine/planner';
+import { isCoachRestEvent, isHard } from '../engine/planner';
 import { useState } from 'react';
 import { addDays, diffDays, dowLong, dowShort, fmtMinutes, fmtShort, mondayOf, range } from '../engine/dates';
 import { workoutDescription } from '../engine/icuExport';
@@ -72,6 +72,16 @@ export function WeekPage() {
     snapshots: app.snapshots,
     start: thisTotals.end ? { ctl: thisTotals.end.ctl, atl: thisTotals.end.atl, from: nextMonday } : undefined,
   });
+  // The summary's totals use the same Mon–Sun numbers as the notes under each week, so they always agree
+  const qualityDays = (ds: typeof plan.days) => ds.filter((d) => isHard(d.ride)).map((d) => `${dowShort(d.date)} ${fmtShort(d.date)}`);
+  const weekLine = (label: string, t: WeekTotals, ds: typeof plan.days, expected: boolean) => {
+    const q = qualityDays(ds);
+    return `${label}: ${fmtMinutes(t.minutes)} · ~${t.tss} TSS${expected ? ' (done + still planned)' : ''} · quality: ${q.join(', ') || 'none'}.`;
+  };
+  const isTotalsLine = (s: string) => /riding \(|training across sports|^Projected fitness/.test(s);
+  const totalsAt = plan.summary.findIndex(isTotalsLine);
+  const summaryLines = plan.summary.filter((s) => !isTotalsLine(s));
+  summaryLines.splice(totalsAt >= 0 ? totalsAt : summaryLines.length, 0, weekLine(`This week (${fmtShort(monday)} – ${fmtShort(sunday)})`, thisTotals, thisWeek, app.asOf > monday), ...(nextWeek.length ? [weekLine('Next week', nextTotals, nextWeek, false)] : []));
   const editWeek = editing === 'next' ? app.calWeek(nextMonday) : app.calWeek(monday);
   const renderDay = (d: (typeof plan.days)[number]) => (
           <DayCard
@@ -352,7 +362,7 @@ export function WeekPage() {
           </p>
         )}
         <ul className="why">
-          {plan.summary.map((s, i) => (
+          {summaryLines.map((s, i) => (
             <li key={i}>{s}</li>
           ))}
         </ul>

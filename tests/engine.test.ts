@@ -491,3 +491,36 @@ describe('longest ride limit', () => {
     for (const d of p.days.slice(0, 3)) if (d.ride && d.ride.fixed !== 'race') expect(d.ride.durationMin).toBeLessThanOrEqual(60);
   });
 });
+
+describe('strategic rest days', () => {
+  const restDays = (p: ReturnType<typeof planWeek>) => p.days.filter((d) => !d.ride && d.status !== 'off');
+  it('after many days of training in a row, rest comes early', () => {
+    const b = baseInput();
+    const p = planWeek({ ...b, trends: { ...b.trends, trainedInRow: 6 } });
+    const first = p.days.findIndex((d) => !d.ride);
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(first).toBeLessThanOrEqual(1);
+    expect(p.days[first].notes.join(' ')).toMatch(/in a row|Rest/);
+  });
+
+  it('high fatigue adds a second rest day, early in the week', () => {
+    const b = baseInput();
+    const normal = planWeek(b);
+    const tired = planWeek({ ...b, readiness: { ...b.readiness, ctl: 50, atl: 85 } });
+    expect(restDays(tired).length).toBeGreaterThanOrEqual(restDays(normal).length);
+    expect(tired.summary.join(' ')).toMatch(/extra rest day/i);
+    expect(tired.days.slice(0, 2).some((d) => !d.ride)).toBe(true);
+  });
+
+  it('rest days are spread out, not back to back', () => {
+    const b = baseInput();
+    const p = planWeek({ ...b, prefs: { ...b.prefs, minRestDays: 2 } });
+    const idx = p.days.map((d, i) => (!d.ride && d.status !== 'off' ? i : -1)).filter((i) => i >= 0);
+    for (let k = 1; k < idx.length; k++) expect(idx[k] - idx[k - 1]).toBeGreaterThan(1);
+  });
+
+  it('a day with little time is the one that rests', () => {
+    const p = planWeek(baseInput({}, { days: { [addDays(START, 2)]: { status: 'available', maxMinutes: 30 } } }));
+    expect(p.days[2].ride).toBeNull();
+  });
+});
