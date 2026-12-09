@@ -911,6 +911,30 @@ export function planWeek(input: PlanInput): WeekPlan {
       proj = project();
     }
     if (guard > 0) ctx.summary.push(`Easy rides trimmed to keep fitness (CTL) ramp ≤ ${prefs.maxRampPerWeek}/week.`);
+    // Form guard: keep form out of the high-risk zone (below −30) on every day of the window. Deep
+    // fatigue there raises illness/injury risk and blunts the quality sessions without adding fitness.
+    // Easy rides are shortened first (longest first), the long ride last since it's the most valuable.
+    const FORM_FLOOR = -27;
+    const startTsb = loadBasis.ctl - loadBasis.atl;
+    let formGuard = 0;
+    while (proj.minTsb < FORM_FLOOR && proj.minTsb < startTsb && formGuard++ < 40) {
+      const easy = days
+        .filter((d) => d >= loadBasis.from && ctx.rides[d] && !ctx.rides[d]!.fixed && !ctx.rides[d]!.key && !isHard(ctx.rides[d]))
+        .filter((d) => ctx.rides[d]!.durationMin - 15 >= Math.max(getTemplate(ctx.rides[d]!.templateId).minMin, d === longDay ? 120 : 45))
+        .sort((a, b) => (a === longDay ? 1 : 0) - (b === longDay ? 1 : 0) || ctx.rides[b]!.durationMin - ctx.rides[a]!.durationMin);
+      const d = easy[0];
+      if (!d) break;
+      const w = ctx.rides[d]!;
+      const t = getTemplate(w.templateId);
+      ctx.rides[d] = makeWorkout(t, w.durationMin - 15, w.level ?? levelFor(t, ctx, w.durationMin - 15), ctx, w.why);
+      proj = project();
+    }
+    if (formGuard > 0)
+      ctx.summary.push(
+        proj.minTsb < FORM_FLOOR
+          ? 'Easy rides shortened to limit fatigue, but your fixed sessions still take form into the high-risk zone — consider an easier day.'
+          : 'Easy rides shortened so form stays out of the high-risk zone (below −30) — enough load to build fitness without digging a hole.',
+      );
     projectedCtl = round(proj.ctl, 1);
     projectedTsb = round(proj.tsb, 1);
     projectedAtl = proj.atl;
