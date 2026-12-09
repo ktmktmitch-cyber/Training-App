@@ -543,3 +543,12 @@ describe('easy days after hard or long rides', () => {
     }
   });
 });
+
+describe('long ride for short-event goals', () => {
+  it('a criterium goal does not cap the long ride at 2.5 h', () => {
+    const b = baseInput({ goal: goal({ eventType: 'crit', eventDate: '2027-05-15', eventDurationHours: 1 }) }, { hours: 12 });
+    const p = planWeek({ ...b, trends: { ...b.trends, longestRideMin28: 240 } });
+    const longest = Math.max(...p.days.map((d) => d.ride?.durationMin ?? 0));
+    expect(longest).toBeGreaterThan(150);
+  });
+});
