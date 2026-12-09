@@ -10,7 +10,7 @@
 //  * At least one full rest day; days after hard days are recovery/easy.
 //  * Respect the CTL ramp-rate limit; readiness can trim volume and delay intensity.
 import { eventProfile } from './goals';
-import { addDays, diffDays, dow, dowLong, dowShort, fmtMinutes, fmtShort, range } from './dates';
+import { addDays, diffDays, dow, dowLong, fmtMinutes, mondayOf, range } from './dates';
 import { fuelingFor } from './fueling';
 import { EXTERNAL_PREFIX } from './icuExport';
 import { buildMobility, type MobilitySession } from './mobility';
@@ -60,6 +60,11 @@ export interface PlanInput {
   /** fitness/fatigue the evening before startDate + load actually done per day (see WeekPlan.load);
    * without it the projection starts from today's readiness values */
   load?: LoadBasis;
+  /** riding minutes already done (or planned) in startDate's calendar week before startDate — the rest of
+   *  that week is planned from what's left of its hours */
+  priorMinutes?: number;
+  /** hard sessions in the days just before startDate (done, or planned in an earlier window) */
+  priorHard?: ISODate[];
 }
 
 const FALLBACK_WEEK: MacroWeek = {
@@ -79,7 +84,7 @@ const FALLBACK_WEEK: MacroWeek = {
 
 export function defaultDayCap(date: ISODate, hours: number): number {
   const d = dow(date);
-  if (d === 0 || d === 6) return Math.max(120, Math.round((hours * 60 * 0.4) / 15) * 15);
+  if (d === 0 || d === 6) return Math.min(300, Math.max(120, Math.round((hours * 60 * 0.4) / 15) * 15));
   return hours >= 12 ? 150 : hours >= 8 ? 120 : 90;
 }
 
@@ -318,7 +323,30 @@ export function planWeek(input: PlanInput): WeekPlan {
     ctx.notes[d] = [];
   }
 
-  const budget = Math.round(week.hours * 60 * mw.volumeFactor * readiness.volumeModifier);
+  // The window (7 days from startDate) can span two calendar weeks. Each week's part is planned from that
+  // week's own hours and type (load / recovery / taper…): this week from what's left of its hours after
+  // what you've already ridden (not cramming missed time in, not ignoring a big start), next week's days as
+  // their share of next week.
+  const weekOf = (d: ISODate) => mondayOf(d);
+  const groups = [...new Set(days.map(weekOf))].map((monday) => {
+    const gDays = days.filter((d) => weekOf(d) === monday);
+    const gmw = macroWeekFor(macro, monday) ?? mw;
+    const hours = week.hoursByWeek?.[monday] ?? week.hours;
+    const full = hours * 60 * gmw.volumeFactor * readiness.volumeModifier;
+    const share = full * (gDays.length / 7);
+    let minutes = share;
+    if (monday === weekOf(startDate) && input.priorMinutes != null && gDays.length < 7) {
+      const left = full - input.priorMinutes;
+      minutes = Math.max(share * 0.5, Math.min(share * 1.25, left));
+    }
+    return { monday, days: gDays, mw: gmw, hours, minutes, profile: gmw === mw && hours === week.hours ? profile : weekProfile(gmw, goal, hours) };
+  });
+  const groupOf = (d: ISODate) => groups.find((g) => g.monday === weekOf(d))!;
+  const budget = Math.round(groups.reduce((a, g) => a + g.minutes, 0));
+  // hard sessions just before the window: done ones count toward this week's quality sessions and
+  // keep new ones from landing right after them
+  const priorHard = new Set(input.priorHard ?? []);
+  const hardOn = (d: ISODate) => isHard(ctx.rides[d]) || priorHard.has(d);
   ctx.summary.push(
     `${PHASE_LABELS[mw.phase]} · week ${mw.weekInPhase}/${mw.phaseWeeks}${mw.weekType !== 'load' ? ` · ${mw.weekType.replace('_', ' ')} week` : ''}: ${mw.focus}.`,
   );
@@ -506,7 +534,11 @@ export function planWeek(input: PlanInput): WeekPlan {
       ctx.locked.add(before2);
     }
     if (days.includes(after1) && !ctx.locked.has(after1)) {
-      ctx.rides[after1] = makeWorkout(getTemplate('recovery'), 45, 0, ctx, ['Day after racing: flush the legs.']);
+      if (ctx.cap[after1] >= 30) ctx.rides[after1] = makeWorkout(getTemplate('recovery'), Math.min(45, ctx.cap[after1]), 0, ctx, ['Day after racing: flush the legs.']);
+      else {
+        ctx.rest.add(after1);
+        ctx.notes[after1].push('Day after racing: rest.');
+      }
       ctx.locked.add(after1);
     }
   }
@@ -603,9 +635,21 @@ export function planWeek(input: PlanInput): WeekPlan {
 
   // ---------- 5. key sessions ----------
   const longIsHard = longDay ? isHard(ctx.rides[longDay]) : false;
-  let k = profile.keySessions + readiness.maxKeySessionsDelta - fixedHard;
-  if (longIsHard && week.hours < 8) k -= 1;
-  if (week.hours < 4) k = Math.min(k, 1);
+  // Quality sessions per calendar week: that week's target (its own type — none in a recovery week),
+  // less hard sessions already done in it, less fixed hard sessions; a partial next week gets its share.
+  const kByWeek = new Map<ISODate, number>();
+  for (const g of groups) {
+    let kg = g.profile.keySessions + readiness.maxKeySessionsDelta;
+    if (g.days.length < 7) {
+      if (g.monday === weekOf(startDate)) kg -= [...priorHard].filter((d) => d >= g.monday && d < startDate).length;
+      else kg = Math.round((kg * g.days.length) / 7);
+    }
+    kg -= g.days.filter((d) => isHard(ctx.rides[d]) && d !== longDay).length;
+    if (longIsHard && longDay && g.days.includes(longDay) && g.hours < 8) kg -= 1;
+    if (g.hours < 4) kg = Math.min(kg, 1);
+    kByWeek.set(g.monday, Math.max(0, kg));
+  }
+  let k = [...kByWeek.values()].reduce((a, b) => a + b, 0);
   const hardCap = profile.allowBackToBack ? 5 : 3;
   const alreadyHard = days.filter((d) => isHard(ctx.rides[d])).length;
   k = Math.max(0, Math.min(k, hardCap - alreadyHard));
@@ -614,12 +658,13 @@ export function planWeek(input: PlanInput): WeekPlan {
 
   const candidates = days.filter((d) => !ctx.locked.has(d) && !easyLead.has(d) && ctx.cap[d] >= 50);
   const raceDays = days.filter((d) => ctx.cfg[d].status === 'race');
-  const hardSet = (extra: ISODate[]) => new Set([...days.filter((d) => isHard(ctx.rides[d])), ...extra]);
+  const hardSet = (extra: ISODate[]) => new Set([...days.filter((d) => isHard(ctx.rides[d])), ...priorHard, ...extra]);
   const prevHard = trends.daysSinceHard === 0;
 
   let bestCombo: ISODate[] = [];
   let bestScore = -Infinity;
-  const kk = Math.min(k, candidates.length);
+  let kk = Math.min(k, candidates.length);
+  const fitsWeeks = (combo: ISODate[]) => groups.every((g) => combo.filter((d) => groupOf(d) === g).length <= (kByWeek.get(g.monday) ?? 0));
   const evalCombo = (combo: ISODate[]) => {
     const hs = hardSet(combo);
     let s = 0;
@@ -641,6 +686,7 @@ export function planWeek(input: PlanInput): WeekPlan {
   };
   const choose = (start: number, chosen: ISODate[]) => {
     if (chosen.length === kk) {
+      if (!fitsWeeks(chosen)) return;
       const s = evalCombo(chosen);
       if (s > bestScore) {
         bestScore = s;
@@ -650,7 +696,11 @@ export function planWeek(input: PlanInput): WeekPlan {
     }
     for (let i = start; i < candidates.length; i++) choose(i + 1, [...chosen, candidates[i]]);
   };
-  if (kk > 0) choose(0, []);
+  while (kk > 0) {
+    choose(0, []);
+    if (bestCombo.length) break;
+    kk--;
+  }
   const campWeek = days.some((d) => ctx.cfg[d].status === 'camp' || ctx.rides[d]?.why[0]?.includes(' camp'));
   if (kk < k && !campWeek) ctx.warnings.push(`Only room for ${kk} of ${k} planned quality sessions with your availability.`);
 
@@ -671,7 +721,10 @@ export function planWeek(input: PlanInput): WeekPlan {
   const carry = (input.carryOver ?? []).find((c) => WORKOUT_BY_ID[c.templateId]?.key && mw.weekType !== 'recovery' && mw.weekType !== 'race');
   if (carry && bestCombo.length) ctx.summary.push(`You missed ${carry.name} on ${dowLong(carry.date)} — it’s been rescheduled as this week’s first quality session.`);
   bestCombo.forEach((d, i) => {
-    const slot = profile.slots[Math.min(i, profile.slots.length - 1)] ?? ['sweetspot'];
+    // the session slot from that day's own week (its n-th quality session there)
+    const gp = groupOf(d).profile;
+    const gi = bestCombo.filter((x) => x < d && groupOf(x) === groupOf(d)).length;
+    const slot = gp.slots[Math.min(gi, gp.slots.length - 1)] ?? profile.slots[Math.min(i, profile.slots.length - 1)] ?? ['sweetspot'];
     const rotated = slot.map((_, k) => slot[(mw.index + i + k) % slot.length]);
     const ranked = [...rotated].sort((a, b) => prefer(b) - prefer(a));
     let id = ranked[0];
@@ -740,7 +793,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     const run = runBefore(d);
     if (deepFatigue && formNow != null && d <= addDays(days[0], 2)) return `Rest day — fatigue is high (form ${Math.round(formNow)}); recovering now lets the next sessions count.`;
     if (run >= 5) return `Rest day — after ${run} days of training in a row.`;
-    if (isHard(ctx.rides[prev])) return `Rest day — recover from ${dowLong(prev)}’s hard session.`;
+    if (hardOn(prev)) return `Rest day — recover from ${dowLong(prev)}’s hard session.`;
     if (prev === longDay) return `Rest day — after ${dowLong(prev)}’s long ride.`;
     if (isHard(ctx.rides[addDays(d, 1)])) return `Rest day — fresh legs for ${dowLong(addDays(d, 1))}’s key session.`;
     if (ctx.cap[d] < 60) return 'Rest day — you have the least time this day.';
@@ -748,7 +801,7 @@ export function planWeek(input: PlanInput): WeekPlan {
   };
   const restScore = (d: ISODate) => {
     let s = 0;
-    if (isHard(ctx.rides[addDays(d, -1)]) || addDays(d, -1) === longDay) s += 3;
+    if (hardOn(addDays(d, -1)) || addDays(d, -1) === longDay) s += 3;
     if (isHard(ctx.rides[addDays(d, 1)])) s += 1.5;
     if (dow(d) === 1) s += 0.5;
     if (easyLead.has(d)) s += 1;
@@ -805,7 +858,7 @@ export function planWeek(input: PlanInput): WeekPlan {
   for (const d of fillDays) {
     let mins = Math.round(alloc[d] / 5) * 5;
     // Only intensity calls for an easier next day: a long Zone 2 ride doesn't need a recovery spin after it
-    const afterHard = isHard(ctx.rides[addDays(d, -1)]);
+    const afterHard = hardOn(addDays(d, -1));
     const afterLong = !afterHard && addDays(d, -1) === longDay;
     const sandwiched = afterHard && isHard(ctx.rides[addDays(d, 1)]);
     if (mins < 30) {
@@ -826,7 +879,7 @@ export function planWeek(input: PlanInput): WeekPlan {
             ? 'Easy day after a hard one — recovery is lagging, so keep it very light.'
             : 'Easy spin between two hard days — fresh legs for tomorrow.',
       );
-    } else if (!varietyUsed && !afterHard && profile.variety.length && mins >= 60 && focus !== 'low') {
+    } else if (!varietyUsed && !afterHard && !hardOn(addDays(d, 1)) && profile.variety.length && mins >= 60 && focus !== 'low') {
       t = getTemplate(focus === 'anaerobic' ? 'end_sprints' : profile.variety[mw.index % profile.variety.length]);
       varietyUsed = true;
       why.push('Easy aerobic ride with a little neuromuscular work for variety.');
@@ -890,7 +943,6 @@ export function planWeek(input: PlanInput): WeekPlan {
   // (without a basis: today's values, projected over the days from today)
   const loadBasis: LoadBasis | undefined =
     input.load ?? (c0 != null && a0 != null ? { ctl: c0, atl: a0, from: input.asOf > days[0] ? addDays(input.asOf, 1) : days[0], weekStartCtl: c0 } : undefined);
-  const ctl0 = loadBasis?.weekStartCtl ?? null;
   let projectedCtl: number | null = null;
   let projectedTsb: number | null = null;
   let projectedAtl: number | null = null;
@@ -982,14 +1034,7 @@ export function planWeek(input: PlanInput): WeekPlan {
 
   const totalMin = planned.reduce((a, p) => a + (p.ride?.durationMin ?? 0), 0);
   const totalTss = planned.reduce((a, p) => a + (p.ride?.tss ?? 0), 0);
-  const hardDays = planned.filter((p) => isHard(p.ride)).map((p) => `${dowShort(p.date)} ${fmtShort(p.date)}`);
-  ctx.summary.push(
-    `${fmtMinutes(totalMin)} riding (${fmtMinutes(budget)} target from ${week.hours} h available) · ~${totalTss} TSS · quality: ${hardDays.join(', ') || 'none'}.`,
-  );
-  if (projectedCtl != null && ctl0 != null) {
-    const delta = round(projectedCtl - ctl0, 1);
-    ctx.summary.push(`Projected fitness (CTL) ${round(ctl0)} → ${round(projectedCtl)} (${delta >= 0 ? '+' : ''}${delta}); form at week end ${projectedTsb! >= 0 ? '+' : ''}${round(projectedTsb!)}.`);
-  }
+  // (the Week page shows each calendar week's totals, quality days and projected form under the summary)
 
   return {
     days: planned,
