@@ -71,6 +71,8 @@ export interface AppSettings {
   prefs: PlannerPrefs;
   ftpOverride: number | null;
   usualHours: number;
+  /** longest ride in a usual week, minutes (null/missing = no limit) */
+  usualMaxRideMin?: number | null;
   usualDays: Partial<Record<number, DayConfig>>;
   startOffset: 0 | 1; // plan from today (0) or tomorrow (1)
   teamUrl: string; // team-dashboard data/team.json
@@ -101,6 +103,7 @@ export type { ServerInfo } from './auth';
 // first) for any day a calendar week doesn't have, so nothing set earlier is lost.
 export interface UsualWeek {
   hours: number;
+  maxRideMin?: number | null;
   days: Partial<Record<number, DayConfig>>;
 }
 
@@ -124,6 +127,13 @@ export function weekHoursAt(weeks: Record<ISODate, WeekConfig>, monday: ISODate,
   return legacy?.hours ?? usual.hours;
 }
 
+/** The longest ride for the calendar week starting `monday` (that week's own setting, else your usual week's). */
+export function weekMaxRideAt(weeks: Record<ISODate, WeekConfig>, monday: ISODate, usual: UsualWeek): number | null {
+  const w = weeks[monday];
+  if (w && w.maxRideMin !== undefined) return w.maxRideMin;
+  return usual.maxRideMin ?? null;
+}
+
 /** A window of `span` days from `start`, with hours as the day-weighted average of the calendar weeks it covers. */
 export function buildWindow(weeks: Record<ISODate, WeekConfig>, start: ISODate, span: number, usual: UsualWeek): WeekConfig {
   const days: Record<ISODate, DayConfig> = {};
@@ -134,7 +144,12 @@ export function buildWindow(weeks: Record<ISODate, WeekConfig>, start: ISODate, 
   }
   const first7 = dates.slice(0, 7);
   const hours = Math.round((first7.reduce((a, d) => a + weekHoursAt(weeks, mondayOf(d), usual), 0) / first7.length) * 2) / 2;
-  return { startDate: start, hours, days, span };
+  const rideCaps: Record<ISODate, number> = {};
+  for (const d of dates) {
+    const m = weekMaxRideAt(weeks, mondayOf(d), usual);
+    if (m != null) rideCaps[d] = m;
+  }
+  return { startDate: start, hours, days, span, ...(Object.keys(rideCaps).length ? { rideCaps } : {}) };
 }
 
 /** Save a window/calendar week back as calendar weeks. Days missing from `w.days` go back to your usual week. */
@@ -150,6 +165,7 @@ export function writeWindow(weeks: Record<ISODate, WeekConfig>, w: WeekConfig, u
   if (setHours) {
     touch(mondayOf(w.startDate));
     out[mondayOf(w.startDate)].hours = w.hours;
+    if (w.maxRideMin !== undefined) out[mondayOf(w.startDate)].maxRideMin = w.maxRideMin;
   }
   return out;
 }
@@ -654,9 +670,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Your own workouts join the library before anything plans or renders with it
   useMemo(() => registerCustomWorkouts(settings.customWorkouts ?? []), [settings.customWorkouts]);
-  const usual = useMemo<UsualWeek>(() => ({ hours: settings.usualHours, days: settings.usualDays }), [settings.usualHours, settings.usualDays]);
+  const usual = useMemo<UsualWeek>(() => ({ hours: settings.usualHours, days: settings.usualDays, maxRideMin: settings.usualMaxRideMin ?? null }), [settings.usualHours, settings.usualDays, settings.usualMaxRideMin]);
   /** A calendar week (Mon–Sun) as you'd edit it. */
-  const calWeek = useCallback((monday: ISODate) => ({ ...buildWindow(weeks, monday, 7, usual), hours: weekHoursAt(weeks, monday, usual) }), [weeks, usual]);
+  const calWeek = useCallback((monday: ISODate) => ({ ...buildWindow(weeks, monday, 7, usual), hours: weekHoursAt(weeks, monday, usual), maxRideMin: weekMaxRideAt(weeks, monday, usual) }), [weeks, usual]);
   // The planning window: today through the end of next week (planned as two 7-day windows)
   const horizon = 7 + diffDays(addDays(mondayOf(startDate), 13), addDays(startDate, 6));
   const baseWeek = useMemo(() => buildWindow(weeks, startDate, Math.max(7, horizon), usual), [weeks, startDate, horizon, usual]);
@@ -719,7 +735,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (c && (c.status === 'off' || c.status === 'group' || c.maxMinutes != null || c.noLift || c.second))
           usual[dow(d)] = c.status === 'pinned' || c.status === 'race' ? { status: 'available', maxMinutes: c.maxMinutes } : c;
       }
-      setSettings((s) => ({ ...s, usualHours: w.hours, usualDays: usual }));
+      setSettings((s) => ({ ...s, usualHours: w.hours, usualDays: usual, ...(w.maxRideMin !== undefined ? { usualMaxRideMin: w.maxRideMin } : {}) }));
     },
     [],
   );

@@ -311,6 +311,9 @@ export function planWeek(input: PlanInput): WeekPlan {
   for (const d of days) {
     ctx.cfg[d] = effectiveDayConfig(d, week, input.events, macro.goalDate, campDayOf(goal.camps, week.hours));
     ctx.cap[d] = ctx.cfg[d].maxMinutes ?? defaultDayCap(d, week.hours);
+    // your longest-ride limit for the week
+    const weekCap = week.rideCaps?.[d] ?? week.maxRideMin ?? null;
+    if (weekCap != null && weekCap > 0) ctx.cap[d] = Math.min(ctx.cap[d], weekCap);
     ctx.rides[d] = null;
     ctx.notes[d] = [];
   }
@@ -670,6 +673,11 @@ export function planWeek(input: PlanInput): WeekPlan {
     let id = ranked[0];
     if (i === 0 && carry) id = carry.templateId;
     if (!profile.allowBackToBack && usedTemplates.has(id)) id = ranked.find((x) => !usedTemplates.has(x)) ?? id;
+    // a session that can't fit the day's time (e.g. your longest-ride limit): a same-slot one that does
+    if (getTemplate(id).minMin > ctx.cap[d]) {
+      const fits = (x: string) => !!WORKOUT_BY_ID[x] && getTemplate(x).minMin <= ctx.cap[d];
+      id = ranked.find((x) => fits(x) && !usedTemplates.has(x)) ?? ranked.find(fits) ?? (['sweetspot', 'threshold', 'vo2'].find(fits) ?? id);
+    }
     usedTemplates.add(id);
     const t = getTemplate(id);
     const cap = ctx.cap[d];

@@ -473,3 +473,21 @@ describe('lifts already done this week', () => {
     expect(p.summary.join(' ')).toMatch(/already done this week/);
   });
 });
+
+describe('longest ride limit', () => {
+  it('no planned ride goes over the week’s limit', () => {
+    const free = planWeek(baseInput({}, { hours: 12 }));
+    expect(Math.max(...free.days.map((d) => d.ride?.durationMin ?? 0))).toBeGreaterThan(90);
+    const capped = planWeek(baseInput({}, { hours: 12, maxRideMin: 90 }));
+    for (const d of capped.days) if (d.ride && d.ride.fixed !== 'race') expect(d.ride.durationMin).toBeLessThanOrEqual(90);    // a short limit swaps in a quality session that fits
+    const short = planWeek(baseInput({}, { hours: 12, maxRideMin: 60 }));
+    for (const d of short.days) if (d.ride && d.ride.fixed !== 'race') expect(d.ride.durationMin).toBeLessThanOrEqual(60);
+  });
+
+  it('a window uses each calendar week’s own limit', () => {
+    const days = Array.from({ length: 7 }, (_, i) => addDays(START, i));
+    const rideCaps = Object.fromEntries(days.map((d, i) => [d, i < 3 ? 60 : 240]));
+    const p = planWeek(baseInput({}, { hours: 12, rideCaps }));
+    for (const d of p.days.slice(0, 3)) if (d.ride && d.ride.fixed !== 'race') expect(d.ride.durationMin).toBeLessThanOrEqual(60);
+  });
+});
