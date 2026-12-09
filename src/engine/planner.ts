@@ -328,19 +328,39 @@ export function planWeek(input: PlanInput): WeekPlan {
   // what you've already ridden (not cramming missed time in, not ignoring a big start), next week's days as
   // their share of next week.
   const weekOf = (d: ISODate) => mondayOf(d);
+  // Time off you've set (date ranges and away weeks): those days get no share of the week's hours. A week
+  // that's only partly away is planned as a normal (moderate) week on the days you're there, rather
+  // than as an empty away week.
+  const offRangeDay = (d: ISODate) =>
+    (goal.offRanges ?? []).some((r) => d >= r.start && d <= r.end) || (goal.awayWeeks ?? []).some((m) => mondayOf(m) === weekOf(d));
   const groups = [...new Set(days.map(weekOf))].map((monday) => {
     const gDays = days.filter((d) => weekOf(d) === monday);
-    const gmw = macroWeekFor(macro, monday) ?? mw;
+    const weekDays = range(monday, 7);
+    const offInWeek = weekDays.filter(offRangeDay).length;
+    const partlyAway = offInWeek > 0 && offInWeek < 7;
+    const baseMw = macroWeekFor(macro, monday) ?? mw;
+    const gmw: MacroWeek = partlyAway && baseMw.userAway ? { ...baseMw, weekType: 'load', userAway: undefined, userRest: undefined, volumeFactor: 0.85, loadStep: 1 } : baseMw;
     const hours = week.hoursByWeek?.[monday] ?? week.hours;
     const full = hours * 60 * gmw.volumeFactor * readiness.volumeModifier;
-    const share = full * (gDays.length / 7);
+    const share = full * (gDays.filter((d) => !offRangeDay(d)).length / 7);
     let minutes = share;
     if (monday === weekOf(startDate) && input.priorMinutes != null && gDays.length < 7) {
-      const left = full - input.priorMinutes;
+      const left = full * ((7 - offInWeek) / 7) - input.priorMinutes;
       minutes = Math.max(share * 0.5, Math.min(share * 1.25, left));
     }
-    return { monday, days: gDays, mw: gmw, hours, minutes, profile: gmw === mw && hours === week.hours ? profile : weekProfile(gmw, goal, hours) };
+    const availFrac = (7 - offInWeek) / 7;
+    return { monday, days: gDays, mw: gmw, hours, minutes, availFrac, profile: gmw === mw && hours === week.hours ? profile : weekProfile(gmw, goal, hours) };
   });
+  // Coming back from time off (4+ days): ease in — no quality session on the first two days back
+  const backFromBreak = (d: ISODate) => {
+    let off = 0;
+    for (let x = addDays(d, -1); off < 10 && offRangeDay(x); x = addDays(x, -1)) off++;
+    if (off >= 4) return true;
+    if (offRangeDay(addDays(d, -1))) return false;
+    off = 0;
+    for (let x = addDays(d, -2); off < 10 && offRangeDay(x); x = addDays(x, -1)) off++;
+    return off >= 4;
+  };
   const groupOf = (d: ISODate) => groups.find((g) => g.monday === weekOf(d))!;
   const budget = Math.round(groups.reduce((a, g) => a + g.minutes, 0));
   // hard sessions just before the window: done ones count toward this week's quality sessions and
@@ -640,6 +660,7 @@ export function planWeek(input: PlanInput): WeekPlan {
   const kByWeek = new Map<ISODate, number>();
   for (const g of groups) {
     let kg = g.profile.keySessions + readiness.maxKeySessionsDelta;
+    if (g.availFrac < 1) kg = Math.round(kg * g.availFrac);
     if (g.days.length < 7) {
       if (g.monday === weekOf(startDate)) kg -= [...priorHard].filter((d) => d >= g.monday && d < startDate).length;
       else kg = Math.round((kg * g.days.length) / 7);
@@ -656,7 +677,8 @@ export function planWeek(input: PlanInput): WeekPlan {
   if (fixedHard > 0 && profile.keySessions + readiness.maxKeySessionsDelta - fixedHard <= 0 && profile.keySessions > 0)
     ctx.summary.push('Your group rides/races already provide this week’s intensity, so no extra interval sessions were added.');
 
-  const candidates = days.filter((d) => !ctx.locked.has(d) && !easyLead.has(d) && ctx.cap[d] >= 50);
+  const candidates = days.filter((d) => !ctx.locked.has(d) && !easyLead.has(d) && ctx.cap[d] >= 50 && !backFromBreak(d));
+  for (const d of days) if (!ctx.locked.has(d) && backFromBreak(d) && !offRangeDay(d)) ctx.notes[d].push('Back from time off: easy riding first, intensity returns in a couple of days.');
   const raceDays = days.filter((d) => ctx.cfg[d].status === 'race');
   const hardSet = (extra: ISODate[]) => new Set([...days.filter((d) => isHard(ctx.rides[d])), ...priorHard, ...extra]);
   const prevHard = trends.daysSinceHard === 0;
