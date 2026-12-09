@@ -611,3 +611,22 @@ describe('calendar-week aware planning', () => {
     expect(defaultDayCap(addDays(START, 5), 8)).toBe(195);
   });
 });
+
+describe('time off', () => {
+  const green = (b: PlanInput) => ({ ...b.readiness, status: 'green' as const, volumeModifier: 1, maxKeySessionsDelta: 0, easyDays: 0 });
+  it('days before a break in a partly-away week are still planned', () => {
+    const range = { id: 'x', start: addDays(START, 3), end: addDays(START, 9) };
+    const g = goal({ eventType: 'road_race', eventDate: '2027-05-15', eventDurationHours: 3, offRanges: [range] });
+    const off = Object.fromEntries([3, 4, 5, 6].map((i) => [addDays(START, i), { status: 'off' as const, maxMinutes: null }]));
+    const b = baseInput({ goal: g, macro: buildMacroPlan(g, [], AS_OF) }, { hours: 10, days: off });
+    const p = planWeek({ ...b, readiness: green(b) });
+    expect(p.days.slice(0, 3).reduce((s, d) => s + (d.ride?.durationMin ?? 0), 0)).toBeGreaterThan(120);
+  });
+  it('no quality session on the first two days back from time off', () => {
+    const g = goal({ eventType: 'road_race', eventDate: '2027-05-15', eventDurationHours: 3, offRanges: [{ id: 'x', start: addDays(START, -7), end: addDays(START, -1) }] });
+    const b = baseInput({ goal: g, macro: buildMacroPlan(g, [], AS_OF) }, { hours: 10 });
+    const p = planWeek({ ...b, readiness: green(b) });
+    expect(isHard(p.days[0].ride) || isHard(p.days[1].ride)).toBe(false);
+    expect(p.days.some((d) => isHard(d.ride))).toBe(true);
+  });
+});
