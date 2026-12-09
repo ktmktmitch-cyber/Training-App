@@ -48,16 +48,18 @@ export function projectLoad(ctl0: number, atl0: number, daily: number[]): { ctl:
 export function projectWeekLoad(
   basis: { ctl: number; atl: number; from: string; today?: { date: string; load: number } },
   days: { date: string; planned: number }[],
-): { ctl: number; atl: number; tsb: number } {
+): { ctl: number; atl: number; tsb: number; minTsb: number } {
   let c = basis.ctl;
   let a = basis.atl;
+  let minTsb = c - a;
   for (const { date, planned } of days) {
     if (date < basis.from) continue;
     const l = basis.today?.date === date ? Math.max(basis.today.load, planned) : planned;
     c = ewma(c, l, 42);
     a = ewma(a, l, 7);
+    minTsb = Math.min(minTsb, c - a);
   }
-  return { ctl: c, atl: a, tsb: c - a };
+  return { ctl: c, atl: a, tsb: c - a, minTsb };
 }
 
 /**

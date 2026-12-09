@@ -7,6 +7,7 @@ import { projectSeason } from '../src/engine/projection';
 import { assessReadiness } from '../src/engine/readiness';
 import { buildStrengthSession } from '../src/engine/strength';
 import { computeTrends } from '../src/engine/trends';
+import { ewma } from '../src/engine/stats';
 import type { GoalSettings, PlannedDay, Wellness, WeekConfig } from '../src/engine/types';
 import { blocksLoad, WORKOUTS } from '../src/engine/workouts';
 import { DEFAULT_PREFS, DEFAULT_STRENGTH, defaultGoal } from '../src/lib/defaults';
@@ -550,5 +551,25 @@ describe('long ride for short-event goals', () => {
     const p = planWeek({ ...b, trends: { ...b.trends, longestRideMin28: 240 } });
     const longest = Math.max(...p.days.map((d) => d.ride?.durationMin ?? 0));
     expect(longest).toBeGreaterThan(150);
+  });
+});
+
+describe('form guard', () => {
+  it('a big week does not push form into the high-risk zone', () => {
+    const b = baseInput({ goal: goal({ eventType: 'crit', eventDate: '2027-04-24', eventDurationHours: 1 }) }, { hours: 18 });
+    const load = { ctl: 48.6, atl: 58, from: START, weekStartCtl: 48.6 };
+    const p = planWeek({ ...b, load, readiness: { ...b.readiness, status: 'green' }, trends: { ...b.trends, longestRideMin28: 215 } });
+    let c = load.ctl;
+    let a = load.atl;
+    let min = c - a;
+    for (const d of p.days) {
+      const l = d.ride?.tss ?? 0;
+      c = ewma(c, l, 42);
+      a = ewma(a, l, 7);
+      min = Math.min(min, c - a);
+    }
+    expect(min).toBeGreaterThanOrEqual(-28);
+    // still a solid week, not a gutted one
+    expect(p.days.reduce((s, d) => s + (d.ride?.tss ?? 0), 0)).toBeGreaterThan(450);
   });
 });
