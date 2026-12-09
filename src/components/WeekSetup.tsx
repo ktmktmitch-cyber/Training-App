@@ -7,6 +7,7 @@ import { useApp } from '../lib/store';
 import { Seg, NumberInput } from './ui';
 
 const CAPS = [null, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360];
+export const RIDE_CAPS = [null, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300];
 
 export function WeekSetup({ week, onChange, onSaveUsual, onResetUsual }: { week: WeekConfig; onChange: (w: WeekConfig) => void; onSaveUsual: () => void; onResetUsual: () => void }) {
   const app = useApp();
@@ -38,6 +39,17 @@ export function WeekSetup({ week, onChange, onSaveUsual, onResetUsual }: { week:
         </div>
         <input type="range" min={2} max={25} step={0.5} value={week.hours} onChange={(e) => onChange({ ...week, hours: Number(e.target.value) })} aria-label="Hours available slider" />
         <p className="tiny muted">The planner uses up to this much — less in recovery/taper weeks or when your recovery markers are down.</p>
+        <label className="field inline">
+          <span>Longest ride</span>
+          <select className="select" value={week.maxRideMin ?? ''} onChange={(e) => onChange({ ...week, maxRideMin: e.target.value ? Number(e.target.value) : null })} aria-label="Longest ride this week">
+            {RIDE_CAPS.map((m) => (
+              <option key={String(m)} value={m ?? ''}>
+                {m == null ? 'No limit' : fmtMinutes(m)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="tiny muted">No planned ride this week goes longer than this (group rides and races you set stay as they are). Hours you can’t fit into shorter rides are left out.</p>
       </div>
 
       <div className="setup-days">

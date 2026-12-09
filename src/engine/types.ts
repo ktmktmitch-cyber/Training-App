@@ -267,6 +267,10 @@ export interface WeekConfig {
   days: Record<ISODate, DayConfig>;
   /** how many days from startDate this config covers (default 7) */
   span?: number;
+  /** longest ride this calendar week, in minutes (null = no limit; missing = your usual week's) */
+  maxRideMin?: number | null;
+  /** (a planning window) the longest ride allowed on each day, from the calendar weeks it covers */
+  rideCaps?: Record<ISODate, number>;
 }
 
 export type TargetMode = 'power' | 'hr';

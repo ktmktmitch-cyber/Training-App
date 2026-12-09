@@ -3,6 +3,7 @@ import { fmtMinutes } from '../engine/dates';
 import type { DayConfig, GroupIntensity } from '../engine/types';
 import { useApp } from '../lib/store';
 import { SecondSessionSelect } from './SecondSessionSelect';
+import { RIDE_CAPS } from './WeekSetup';
 import { Seg, NumberInput } from './ui';
 
 const DAYS: [number, string][] = [
@@ -54,6 +55,16 @@ export function UsualWeekCard({ onToast }: { onToast: (m: string) => void }) {
           <NumberInput min={1} max={30} step={0.5} value={app.settings.usualHours} onChange={(v) => v != null && app.updateSettings((s) => ({ ...s, usualHours: v }))} aria-label="Usual hours per week" />
         </label>
         <input type="range" style={{ flex: '1 1 200px' }} min={2} max={25} step={0.5} value={app.settings.usualHours} onChange={(e) => app.updateSettings((s) => ({ ...s, usualHours: Number(e.target.value) }))} aria-label="Usual hours slider" />
+        <label className="field" style={{ flex: '0 1 160px' }}>
+          <span>Longest ride</span>
+          <select className="select" value={app.settings.usualMaxRideMin ?? ''} onChange={(e) => app.updateSettings((s) => ({ ...s, usualMaxRideMin: e.target.value ? Number(e.target.value) : null }))} aria-label="Usual longest ride">
+            {RIDE_CAPS.map((m) => (
+              <option key={String(m)} value={m ?? ''}>
+                {m == null ? 'No limit' : fmtMinutes(m)}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <div className="usual-days">
         {DAYS.map(([dow, name]) => {
