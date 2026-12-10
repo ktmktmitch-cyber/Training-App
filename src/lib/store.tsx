@@ -935,7 +935,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (d.ride?.fixed !== 'calendar' && d.ride?.fixed !== 'pinned') continue;
       const cfg = planInput.week.days[d.date];
       // (the same change the button makes: the day open for the plan, without your pick or a calendar workout)
-      const onCal = planInput.events.some((e) => e.date === d.date && e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`));
+      const onCal = planInput.events.some((e) => e.date === d.date && ((e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`)) || isReplacedCoachNote(e)));
       const days = { ...planInput.week.days, [d.date]: { ...(cfg ?? { maxMinutes: null }), status: 'available' as const, pinned: undefined, group: undefined, skipCalendar: onCal || undefined } };
       out[d.date] = planWeek({ ...planInput, week: { ...planInput.week, days } }).days.find((x) => x.date === d.date)?.ride ?? null;
     }

@@ -1,4 +1,4 @@
-import { isCoachRestEvent, isHard } from '../engine/planner';
+import { isCoachRestEvent, isHard, isReplacedCoachNote } from '../engine/planner';
 import { useState } from 'react';
 import { addDays, diffDays, dowLong, dowShort, fmtMinutes, fmtShort, mondayOf, range } from '../engine/dates';
 import { workoutDescription } from '../engine/icuExport';
@@ -35,7 +35,8 @@ export function WeekPage() {
   const mw = plan.macroWeek;
   /** a workout on your intervals.icu calendar that day (your coach's, another app's) — not one this app sent */
   // a workout (or a coach's rest day) on your intervals.icu calendar that "Recommended" has to step over
-  const onCalendar = (date: string) => app.events.some((e) => e.date === date && ((e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith('trainingapp-')) || isCoachRestEvent(e)));
+  // (a coach workout you'd changed before is kept as a "Coach’s plan" note, and still counts)
+  const onCalendar = (date: string) => app.events.some((e) => e.date === date && ((e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith('trainingapp-')) || isCoachRestEvent(e) || isReplacedCoachNote(e)));
 
   const copyText = async () => {
     const lines = plan.days.map((d) => {

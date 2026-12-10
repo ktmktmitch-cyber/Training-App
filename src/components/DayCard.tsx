@@ -188,7 +188,9 @@ export function DayCard(props: {
   // "↺ Recommended" only when it leads somewhere new: not what you're already doing, and not the same as the coach's workout
   const recSameAsNow = !!r && !!day.recommended && day.recommended.name === r.name && day.recommended.templateId === r.templateId;
   const recSameAsCoach = !!day.recommended && !!coachEv0 && day.recommended.name === cleanCoachName(coachEv0.name);
-  const showRec = !recSameAsNow && !recSameAsCoach;
+  // already on the plan's own pick for the day (e.g. after choosing it over your coach's workout): nothing to go back to
+  const onPlanPick = !fromCoach && (r ? !r.fixed : !off && !customized && !day.coachRest);
+  const showRec = !recSameAsNow && !recSameAsCoach && !onPlanPick;
   const coachTpl = coachEv ? parseCoachId(coachEv.externalId) : null;
   const [moveTo, setMoveTo] = useState<ISODate>('');
   const [liftTo, setLiftTo] = useState<ISODate>('');
