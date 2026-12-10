@@ -124,6 +124,14 @@ export const TEMPLATE_ZONE: Record<string, ProgZone | null> = {
   sprint_test: null,
   recovery_drills: null,
   race_warmup: null,
+  criss_cross: 'threshold',
+  ss_micro: 'sweetspot',
+  ss_sprint_finish: 'sweetspot',
+  thr_hardstart: 'threshold',
+  vo2_into_ss: 'vo2max',
+  crit_corners: 'anaerobic',
+  long_late_surges: 'endurance',
+  tempo_ss_mix: 'sweetspot',
 };
 
 /** Minutes → level (1-10). Same scale for completed rides and planned workouts. */
