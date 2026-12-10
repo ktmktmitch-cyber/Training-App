@@ -745,6 +745,21 @@ export function planWeek(input: PlanInput): WeekPlan {
   const usedTemplates = new Set<string>();
   const keyTotal = bestCombo.length + fixedHard + (longIsHard ? 1 : 0);
   const focus = input.loadFocus?.shortage ?? null;
+  /** How close a session can get to your target level in the day's time (workout level − target; null = no history). */
+  const reachGap = (id: string, d: ISODate): number | null => {
+    const t = WORKOUT_BY_ID[id];
+    if (!t) return null;
+    const tg = progressionTarget(t, ctx);
+    if (tg == null) return null;
+    let best = -Infinity;
+    for (const dur of [75, 90, 105, 120]) {
+      const dd = Math.max(t.minMin, Math.min(dur, ctx.cap[d], t.maxMin));
+      const wl = workoutLevel(t.id, t.build(dd, levelFor(t, ctx, dd)).blocks)?.level;
+      if (wl != null) best = Math.max(best, wl - tg);
+      if (dur >= ctx.cap[d]) break;
+    }
+    return best === -Infinity ? null : best;
+  };
   const prefer = (id: string): number => {
     const z = TEMPLATE_ZONE[id];
     let s = 0;
@@ -763,7 +778,13 @@ export function planWeek(input: PlanInput): WeekPlan {
     const gi = bestCombo.filter((x) => x < d && groupOf(x) === groupOf(d)).length;
     const slot = gp.slots[Math.min(gi, gp.slots.length - 1)] ?? profile.slots[Math.min(i, profile.slots.length - 1)] ?? ['sweetspot'];
     const rotated = slot.map((_, k) => slot[(mw.index + i + k) % slot.length]);
-    const ranked = [...rotated].sort((a, b) => prefer(b) - prefer(a));
+    // Only sessions that can reach a productive level for you in the day's time: the week's rotation picks
+    // among those, and one that tops out too easy (e.g. a tempo mixer when your sweet spot level is high)
+    // goes last. Without progression history every candidate counts.
+    const gap = new Map(rotated.map((x) => [x, reachGap(x, d)]));
+    const productive = (x: string) => (gap.get(x) ?? 0) >= -1;
+    const byPref = [...rotated].sort((a, b) => prefer(b) - prefer(a));
+    const ranked = [...byPref.filter(productive), ...byPref.filter((x) => !productive(x)).sort((a, b) => (gap.get(b) ?? -99) - (gap.get(a) ?? -99))];
     let id = ranked[0];
     if (i === 0 && carry) id = carry.templateId;
     if (!profile.allowBackToBack && usedTemplates.has(id)) id = ranked.find((x) => !usedTemplates.has(x)) ?? id;
