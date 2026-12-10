@@ -700,8 +700,11 @@ export function planWeek(input: PlanInput): WeekPlan {
     for (const d of combo) {
       const prev = addDays(d, -1);
       const next = addDays(d, 1);
-      if (hs.has(prev)) s -= profile.allowBackToBack ? 1 : 10;
-      if (hs.has(next)) s -= profile.allowBackToBack ? 1 : 10;
+      // two hard days in a row only where the week's type allows it: otherwise one fewer quality
+      // session beats stacking it next to another (a fixed one, one already done, or another pick)
+      if (!profile.allowBackToBack && (hs.has(prev) || hs.has(next))) return -Infinity;
+      if (hs.has(prev)) s -= 1;
+      if (hs.has(next)) s -= 1;
       if (raceDays.includes(next)) s -= 100;
       if (longDay && prev === longDay) s -= 3;
       if (longDay && next === longDay) s -= 2;
@@ -731,7 +734,12 @@ export function planWeek(input: PlanInput): WeekPlan {
     kk--;
   }
   const campWeek = days.some((d) => ctx.cfg[d].status === 'camp' || ctx.rides[d]?.why[0]?.includes(' camp'));
-  if (kk < k && !campWeek) ctx.warnings.push(`Only room for ${kk} of ${k} planned quality sessions with your availability.`);
+  if (kk < k && !campWeek)
+    ctx.warnings.push(
+      candidates.length >= k
+        ? `${kk} of ${k} planned quality sessions this week: there’s no room for ${k - kk === 1 ? 'another' : 'more'} without putting two hard days back to back.`
+        : `Only room for ${kk} of ${k} planned quality sessions with your availability.`,
+    );
 
   bestCombo.sort();
   const usedTemplates = new Set<string>();
