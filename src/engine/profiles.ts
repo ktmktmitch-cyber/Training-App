@@ -16,8 +16,8 @@ export interface WeekProfile {
 }
 
 const EVENT_SPECIFIC: Record<EventType, { slots: string[][]; long: string[] }> = {
-  road_race: { slots: [['vo2_3015', 'over_under'], ['thr_surges', 'anaerobic', 'vo2_faststart']], long: ['durability'] },
-  crit: { slots: [['crit_sim', 'vo2_4020'], ['anaerobic', 'sprints', 'thr_surges']], long: ['endurance'] },
+  road_race: { slots: [['vo2_3015', 'over_under', 'criss_cross'], ['thr_surges', 'anaerobic', 'vo2_faststart']], long: ['durability'] },
+  crit: { slots: [['crit_sim', 'vo2_4020', 'crit_corners'], ['anaerobic', 'sprints', 'thr_surges']], long: ['endurance'] },
   gran_fondo: { slots: [['threshold', 'sweetspot'], ['vo2_long', 'over_under']], long: ['durability'] },
   gravel: { slots: [['over_under', 'threshold'], ['vo2_long', 'vo2_3015']], long: ['gravel_sim', 'durability'] },
   tt: { slots: [['tt_sim', 'threshold'], ['vo2_long', 'over_under']], long: ['endurance'] },
@@ -156,12 +156,12 @@ export function weekProfile(week: MacroWeek, goal: GoalSettings, hours: number):
       if (dist === 'sweetspot')
         return p({
           keySessions: 2,
-          slots: [['sweetspot'], late ? ['threshold', 'vo2_long'] : ['sweetspot', 'tempo']],
+          slots: [['sweetspot', 'ss_micro', 'tempo_ss_mix'], late ? ['threshold', 'criss_cross', 'vo2_long'] : ['sweetspot', 'tempo', 'ss_sprint_finish']],
           note: 'Time-crunched base: sweet spot gives the most aerobic stimulus per hour.',
         });
       return p({
         keySessions: 2,
-        slots: late ? [['threshold', 'sweetspot'], ['tempo', 'vo2_4x8']] : [['sweetspot', 'tempo'], ['tempo', 'sweetspot']],
+        slots: late ? [['threshold', 'sweetspot', 'criss_cross'], ['tempo', 'vo2_4x8', 'tempo_ss_mix']] : [['sweetspot', 'tempo', 'tempo_ss_mix'], ['tempo', 'sweetspot', 'ss_micro']],
         note: 'Pyramidal base: lots of Zone 2, a couple of tempo/sweet-spot sessions, little very hard work.',
       });
     case 'accumulation':
@@ -193,10 +193,10 @@ export function weekProfile(week: MacroWeek, goal: GoalSettings, hours: number):
     case 'build': {
       const slots =
         dist === 'polarized'
-          ? [['vo2_4x8', 'vo2_long', 'vo2_3015'], ['threshold', 'vo2_3015', 'over_under'], ev.slots[1]]
+          ? [['vo2_4x8', 'vo2_long', 'vo2_3015'], ['threshold', 'vo2_3015', 'over_under', 'thr_hardstart'], ev.slots[1]]
           : dist === 'sweetspot'
-            ? [['sweetspot', 'threshold'], ['over_under', 'vo2_long'], ['vo2_3015']]
-            : [['threshold', 'over_under'], ['vo2_long', 'vo2_3015', 'vo2_faststart'], ['sweetspot', 'tempo']];
+            ? [['sweetspot', 'threshold', 'criss_cross', 'ss_micro'], ['over_under', 'vo2_long', 'vo2_into_ss'], ['vo2_3015', 'ss_sprint_finish']]
+            : [['threshold', 'over_under', 'thr_hardstart', 'criss_cross'], ['vo2_long', 'vo2_3015', 'vo2_faststart', 'vo2_into_ss'], ['sweetspot', 'tempo', 'ss_micro']];
       return p({
         keySessions: hours >= 12 && dist !== 'polarized' ? 3 : 2,
         slots,

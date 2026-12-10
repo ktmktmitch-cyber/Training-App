@@ -1186,6 +1186,147 @@ const recoveryDrills: WorkoutTemplate = {
   },
 };
 
+// ---------- more popular sessions ----------
+/** n repeats of a pattern inside one continuous block (micro-intervals, criss-cross). */
+const inBlock = (count: number, reps: number, steps: Step[], betweenMin: number, name: string): Block[] => {
+  const out: Block[] = [];
+  for (let i = 0; i < count; i++) {
+    out.push(block(count > 1 ? `${name} ${i + 1}` : name, reps, steps));
+    if (i < count - 1) out.push(recoveryBetween(betweenMin));
+  }
+  return out;
+};
+
+const crissCross = custom({
+  id: 'criss_cross',
+  name: 'Criss-Cross',
+  category: 'threshold',
+  intensity: 'hard',
+  purpose: 'Continuous blocks that cross back and forth over threshold — 2 min at high sweet spot, 1 min just above FTP — so you learn to surge and settle without ever fully recovering.',
+  science: 'Alternating just below and just above threshold keeps lactate production and clearance both high; a classic race-pace session for road and crit riders.',
+  tags: ['classic', 'race'],
+  levels: [
+    { label: '2×12', main: () => inBlock(2, 4, [steady(m(2), 86, 90), steady(m(1), 102, 106, { label: 'cross' })], 5, 'Criss-cross') },
+    { label: '2×15', main: () => inBlock(2, 5, [steady(m(2), 86, 90), steady(m(1), 102, 106, { label: 'cross' })], 5, 'Criss-cross') },
+    { label: '3×15', main: () => inBlock(3, 5, [steady(m(2), 86, 90), steady(m(1), 102, 106, { label: 'cross' })], 5, 'Criss-cross') },
+    { label: '3×18', main: () => inBlock(3, 6, [steady(m(2), 88, 92), steady(m(1), 103, 108, { label: 'cross' })], 5, 'Criss-cross') },
+    { label: '2×27', main: () => inBlock(2, 9, [steady(m(2), 88, 92), steady(m(1), 103, 108, { label: 'cross' })], 6, 'Criss-cross') },
+  ],
+});
+
+const ssMicro = custom({
+  id: 'ss_micro',
+  name: 'Sweet Spot Micro-Surges',
+  category: 'sweetspot',
+  intensity: 'moderate',
+  purpose: 'Sweet spot with a 10-second kick every minute — the steady aerobic work of sweet spot plus the repeated small accelerations of a crit or fast group ride.',
+  science: 'Brief supra-threshold kicks inside a steady effort add neuromuscular and lactate-shuttling demand without turning the session into a VO2max day.',
+  tags: ['race', 'indoor'],
+  levels: [
+    { label: '2×10', main: () => inBlock(2, 10, [steady(s(50), 86, 90), steady(s(10), 140, 160, { label: 'kick', cadence: '100+rpm' })], 5, 'Micro-surges') },
+    { label: '2×15', main: () => inBlock(2, 15, [steady(s(50), 86, 90), steady(s(10), 140, 160, { label: 'kick', cadence: '100+rpm' })], 5, 'Micro-surges') },
+    { label: '3×12', main: () => inBlock(3, 12, [steady(s(50), 87, 91), steady(s(10), 140, 160, { label: 'kick', cadence: '100+rpm' })], 5, 'Micro-surges') },
+    { label: '3×15', main: () => inBlock(3, 15, [steady(s(50), 87, 91), steady(s(10), 145, 165, { label: 'kick', cadence: '100+rpm' })], 5, 'Micro-surges') },
+    { label: '2×25', main: () => inBlock(2, 25, [steady(s(50), 88, 92), steady(s(10), 145, 165, { label: 'kick', cadence: '100+rpm' })], 6, 'Micro-surges') },
+  ],
+});
+
+const ssSprintFinish = custom({
+  id: 'ss_sprint_finish',
+  name: 'Sweet Spot + Sprint Finish',
+  category: 'sweetspot',
+  intensity: 'moderate',
+  purpose: 'Each sweet spot block ends with an all-out 15-second sprint — practise finishing fast on tired legs, the way a race ends.',
+  tags: ['race'],
+  levels: [
+    { label: '2×12', main: () => inBlock(2, 1, [steady(m(12), 88, 92), steady(s(15), 160, 200, { label: 'sprint', cadence: '110+rpm' })], 6, 'Sweet spot + sprint') },
+    { label: '3×12', main: () => inBlock(3, 1, [steady(m(12), 88, 92), steady(s(15), 160, 200, { label: 'sprint', cadence: '110+rpm' })], 6, 'Sweet spot + sprint') },
+    { label: '3×15', main: () => inBlock(3, 1, [steady(m(15), 88, 93), steady(s(15), 160, 200, { label: 'sprint', cadence: '110+rpm' })], 6, 'Sweet spot + sprint') },
+    { label: '2×20', main: () => inBlock(2, 1, [steady(m(20), 88, 93), steady(s(15), 160, 200, { label: 'sprint', cadence: '110+rpm' })], 6, 'Sweet spot + sprint') },
+  ],
+});
+
+const thrHardStart = custom({
+  id: 'thr_hardstart',
+  name: 'Hard-Start Threshold',
+  category: 'threshold',
+  intensity: 'hard',
+  purpose: 'Each threshold interval opens with 1 minute well above FTP, then settles at threshold — like covering an attack and then holding the pace.',
+  science: 'Fast-start intervals reach high oxygen uptake sooner, so more of the interval is spent near your ceiling (Rønnestad et al. 2020).',
+  tags: ['race'],
+  levels: [
+    { label: '3×8', main: () => inBlock(3, 1, [steady(m(1), 115, 120, { label: 'hard start' }), steady(m(7), 95, 100)], 4, 'Hard-start') },
+    { label: '3×10', main: () => inBlock(3, 1, [steady(m(1), 115, 120, { label: 'hard start' }), steady(m(9), 95, 100)], 5, 'Hard-start') },
+    { label: '4×10', main: () => inBlock(4, 1, [steady(m(1), 115, 120, { label: 'hard start' }), steady(m(9), 95, 100)], 5, 'Hard-start') },
+    { label: '3×15', main: () => inBlock(3, 1, [steady(m(1), 115, 120, { label: 'hard start' }), steady(m(14), 95, 100)], 6, 'Hard-start') },
+  ],
+});
+
+const vo2IntoSs = custom({
+  id: 'vo2_into_ss',
+  name: 'VO2 into Sweet Spot',
+  category: 'vo2max',
+  intensity: 'hard',
+  purpose: '3 minutes at VO2max straight into sweet spot with no rest — hold a strong pace while your body clears the effort, like riding on after a hard move.',
+  tags: ['race'],
+  levels: [
+    { label: '3×(3+5)', main: () => inBlock(3, 1, [steady(m(3), 108, 114, { label: 'VO2' }), steady(m(5), 88, 92)], 5, 'VO2 into sweet spot') },
+    { label: '3×(3+7)', main: () => inBlock(3, 1, [steady(m(3), 108, 114, { label: 'VO2' }), steady(m(7), 88, 92)], 5, 'VO2 into sweet spot') },
+    { label: '4×(3+7)', main: () => inBlock(4, 1, [steady(m(3), 108, 114, { label: 'VO2' }), steady(m(7), 88, 92)], 5, 'VO2 into sweet spot') },
+    { label: '4×(4+8)', main: () => inBlock(4, 1, [steady(m(4), 108, 114, { label: 'VO2' }), steady(m(8), 88, 92)], 6, 'VO2 into sweet spot') },
+  ],
+});
+
+const critCorners = custom({
+  id: 'crit_corners',
+  name: 'Crit Corners',
+  category: 'race_sim',
+  intensity: 'hard',
+  purpose: 'Sets of hard 8-second accelerations every 30 seconds with high tempo in between — the out-of-the-saddle jumps out of every corner of a crit or a Little 500.',
+  science: 'Repeated short sprints with incomplete recovery train the phosphocreatine system and the ability to repeat accelerations that decide criteriums.',
+  tags: ['race', 'outdoor'],
+  levels: [
+    { label: '2×10', main: () => inBlock(2, 10, [steady(s(8), 170, 220, { label: 'jump', cadence: '100+rpm' }), steady(s(22), 75, 82)], 6, 'Corners') },
+    { label: '3×10', main: () => inBlock(3, 10, [steady(s(8), 170, 220, { label: 'jump', cadence: '100+rpm' }), steady(s(22), 75, 82)], 6, 'Corners') },
+    { label: '3×12', main: () => inBlock(3, 12, [steady(s(8), 170, 220, { label: 'jump', cadence: '100+rpm' }), steady(s(22), 78, 85)], 6, 'Corners') },
+    { label: '4×12', main: () => inBlock(4, 12, [steady(s(8), 170, 220, { label: 'jump', cadence: '100+rpm' }), steady(s(22), 78, 85)], 6, 'Corners') },
+  ],
+  primers: true,
+});
+
+const longLateSurges = longWith({
+  id: 'long_late_surges',
+  name: 'Long Endurance + Late Surges',
+  category: 'durability',
+  intensity: 'moderate',
+  minMin: 120,
+  where: 'end',
+  purpose: 'A long Zone 2 ride with short hard surges in the last hour — practise answering moves when you are already tired, without a full interval day.',
+  science: 'Efforts late in long rides target "durability" (holding power after hours of work), a distinct performance determinant (Maunder et al. 2021).',
+  tags: ['outdoor', 'race'],
+  levels: [
+    { label: '6 surges', main: () => [rep(6, [steady(s(30), 120, 130, { label: 'surge' }), steady(s(270), 65, 72)], 'Late surges')] },
+    { label: '8 surges', main: () => [rep(8, [steady(s(30), 120, 130, { label: 'surge' }), steady(s(270), 65, 72)], 'Late surges')] },
+    { label: '10 surges', main: () => [rep(10, [steady(s(30), 125, 135, { label: 'surge' }), steady(s(210), 65, 72)], 'Late surges')] },
+    { label: '12 surges', main: () => [rep(12, [steady(s(45), 120, 130, { label: 'surge' }), steady(s(195), 65, 72)], 'Late surges')] },
+  ],
+});
+
+const tempoSsMixer = custom({
+  id: 'tempo_ss_mix',
+  name: 'Tempo / Sweet Spot Mixer',
+  category: 'sweetspot',
+  intensity: 'moderate',
+  purpose: 'Long blocks that alternate 5 minutes of tempo with 5 minutes of sweet spot — rolling-terrain pacing and a big aerobic dose without going over threshold.',
+  tags: ['outdoor'],
+  levels: [
+    { label: '2×20', main: () => inBlock(2, 2, [steady(m(5), 80, 85), steady(m(5), 88, 92)], 5, 'Mixer') },
+    { label: '2×30', main: () => inBlock(2, 3, [steady(m(5), 80, 85), steady(m(5), 88, 92)], 5, 'Mixer') },
+    { label: '3×30', main: () => inBlock(3, 3, [steady(m(5), 80, 85), steady(m(5), 88, 93)], 5, 'Mixer') },
+    { label: '1×60', main: () => inBlock(1, 6, [steady(m(5), 80, 85), steady(m(5), 88, 93)], 0, 'Mixer') },
+  ],
+});
+
 const raceWarmup: WorkoutTemplate = {
   id: 'race_warmup',
   name: 'Race-Day Warm-up',
@@ -1292,6 +1433,14 @@ export const WORKOUTS: WorkoutTemplate[] = [
   sprintTest,
   recoveryDrills,
   raceWarmup,
+  crissCross,
+  ssMicro,
+  ssSprintFinish,
+  thrHardStart,
+  vo2IntoSs,
+  critCorners,
+  longLateSurges,
+  tempoSsMixer,
 ];
 
 /** Bike workouts (WORKOUTS) plus running and swimming ones — the bike planner only ever picks from WORKOUTS. */
