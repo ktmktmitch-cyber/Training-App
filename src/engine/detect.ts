@@ -26,6 +26,8 @@ export interface EffortSet {
   pct: number;
   zone: string;
   label: string;
+  /** short kicks inside each rep (micro-surges: e.g. 10 s hard every minute of a sweet spot block) */
+  surges?: number;
 }
 
 export interface Detected {
@@ -75,9 +77,39 @@ function isWork(s: Seg, ftp: number): boolean {
 const similar = (a: { secs: number; pct: number }, b: { secs: number; pct: number }) =>
   Math.abs(a.secs - b.secs) <= Math.max(20, 0.2 * Math.max(a.secs, b.secs)) && Math.abs(a.pct - b.pct) <= Math.max(8, 0.08 * a.pct);
 
-/** Work segments → sets of similar repeats, in order ("2×20 min Z3", then "3×15 s Z7"). */
-export function groupSets(segs: Seg[], ftp: number): EffortSet[] {
-  const work = segs.filter((s) => isWork(s, ftp)).map((s) => ({ secs: s.secs, watts: s.watts as number, pct: ((s.watts as number) / ftp) * 100 }));
+/**
+ * Blocks of micro-surges (e.g. 50 s at sweet spot + a 10 s kick, repeated) arrive as many short pieces:
+ * a run of short pieces that never drops to easy riding, lasts 5+ min and has 2+ kicks becomes one effort
+ * at the block's average intensity, with its kicks counted.
+ */
+export function collapseSurges(segs: Seg[], ftp: number): (Seg & { surges?: number })[] {
+  const pct = (s: Seg) => ((s.watts ?? 0) / ftp) * 100;
+  const out: (Seg & { surges?: number })[] = [];
+  let run: Seg[] = [];
+  const flush = () => {
+    const total = run.reduce((t, x) => t + x.secs, 0);
+    const kicks = run.filter((x) => pct(x) >= 105 && x.secs < 30);
+    if (total >= 300 && kicks.length >= 2 && kicks.length < run.length) {
+      out.push({ secs: total, watts: Math.round(run.reduce((t, x) => t + (x.watts ?? 0) * x.secs, 0) / total), surges: kicks.length });
+    } else out.push(...run);
+    run = [];
+  };
+  for (const sg of segs) {
+    if (sg.watts && sg.secs < 90 && pct(sg) >= 70) run.push(sg);
+    else {
+      flush();
+      out.push(sg);
+    }
+  }
+  flush();
+  return out;
+}
+
+/** Work segments → sets of similar repeats, in order ("2×20 min Z3", then "3×15 s Z7"). Pass ordered = false for an unordered list (no micro-surge blocks). */
+export function groupSets(segs: Seg[], ftp: number, ordered = true): EffortSet[] {
+  const work = (ordered && ftp ? collapseSurges(segs, ftp) : segs)
+    .filter((s) => isWork(s, ftp))
+    .map((s) => ({ secs: s.secs, watts: s.watts as number, pct: ((s.watts as number) / ftp) * 100, surges: (s as { surges?: number }).surges }));
   const sets: { items: typeof work }[] = [];
   for (const w of work) {
     const cur = sets[sets.length - 1];
@@ -95,13 +127,14 @@ export function groupSets(segs: Seg[], ftp: number): EffortSet[] {
     const secs = items.reduce((a, x) => a + x.secs, 0) / items.length;
     const watts = Math.round(items.reduce((a, x) => a + x.watts * x.secs, 0) / items.reduce((a, x) => a + x.secs, 0));
     const pct = Math.round((watts / ftp) * 100);
-    return { reps: items.length, secs: Math.round(secs), watts, pct, ...zoneOf(pct) };
+    const surges = items.reduce((t, x) => t + (x.surges ?? 0), 0);
+    return { reps: items.length, secs: Math.round(secs), watts, pct, ...zoneOf(pct), ...(surges ? { surges: Math.round(surges / items.length) } : {}) };
   });
 }
 
 function setName(s: EffortSet): string {
   if (s.secs < 60 && s.pct >= 140) return `${s.reps} sprint${s.reps === 1 ? '' : 's'}`;
-  return `${s.reps > 1 ? `${s.reps}×` : ''}${fmtEffort(s.secs)} ${s.label}`;
+  return `${s.reps > 1 ? `${s.reps}×` : ''}${fmtEffort(s.secs)} ${s.label}${s.surges ? ' + surges' : ''}`;
 }
 
 function fmtDur(sec: number): string {
@@ -149,7 +182,7 @@ export function lapsLookStructured(laps: Seg[], ftp: number): boolean {
   const cvW = wMean ? Math.sqrt(w.reduce((a, b) => a + (b - wMean) ** 2, 0) / w.length) / wMean : 0;
   if (real.length >= 4 && cvSecs < 0.12 && cvW < 0.12) return false; // equal laps, no power contrast: auto-laps
   // at least one steady lap at a work intensity
-  return real.some((l) => isWork(l, ftp) && (l.variability == null || l.variability <= 0.12));
+  return real.some((l) => isWork(l, ftp) && (l.variability == null || l.variability <= 0.12)) || collapseSurges(real, ftp).some((l) => 'surges' in l && l.surges);
 }
 
 /** Segment a power stream by intensity: 10 s smoothing, bands (easy / tempo / threshold+ / sprint), short blips merged. */
@@ -207,8 +240,21 @@ export function detectFromSummary(a: Activity, ftpFallback: number | null): Dete
   }
   // team-data rides carry no interval summary or IF: too little to say what the ride was
   if (a.efforts === undefined && a.intensity == null) return { name: `${fmtDur(a.movingSec)} Ride`, kind: 'other', sets: [], source: 'none', basis: 'Only totals available.' };
-  const segs: Seg[] = (a.efforts ?? []).flatMap((e) => Array.from({ length: e.reps }, () => ({ secs: e.secs, watts: e.watts })));
-  return describeEfforts(groupSets(segs, ftp), a, 'summary', `From intervals.icu’s interval summary (FTP ${ftp} W).`);
+  const efforts = a.efforts ?? [];
+  // micro-surges in the summary: many short steady efforts and about as many short kicks (e.g. 36×50 s + 36×10 s)
+  const steady = efforts.find((e) => e.reps >= 5 && e.secs < 90 && e.watts / ftp >= 0.76 && e.watts / ftp < 1.05);
+  const kick = efforts.find((e) => e.reps >= 5 && e.secs < 30 && e.watts / ftp >= 1.15 && steady && Math.abs(e.reps - steady.reps) <= Math.max(2, steady.reps * 0.3));
+  if (steady && kick) {
+    const secs = steady.reps * steady.secs + kick.reps * kick.secs;
+    const watts = Math.round((steady.reps * steady.secs * steady.watts + kick.reps * kick.secs * kick.watts) / secs);
+    const pct = Math.round((watts / ftp) * 100);
+    const z = zoneOf(pct);
+    const rest = efforts.filter((e) => e !== steady && e !== kick).flatMap((e) => Array.from({ length: e.reps }, () => ({ secs: e.secs, watts: e.watts })));
+    const sets = [{ reps: 1, secs, watts, pct, ...z, surges: kick.reps }, ...groupSets(rest, ftp, false)];
+    return describeEfforts(sets, a, 'summary', `From intervals.icu’s interval summary (FTP ${ftp} W).`);
+  }
+  const segs: Seg[] = efforts.flatMap((e) => Array.from({ length: e.reps }, () => ({ secs: e.secs, watts: e.watts })));
+  return describeEfforts(groupSets(segs, ftp, false), a, 'summary', `From intervals.icu’s interval summary (FTP ${ftp} W).`);
 }
 
 /** With laps (and the stream as a fallback) for the detailed view. */
