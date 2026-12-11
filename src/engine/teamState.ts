@@ -67,6 +67,8 @@ export interface StateInput {
   hrvLow?: boolean;
   perf?: 'improving' | 'stable' | 'declining' | 'unknown' | null;
   hasPower: boolean;
+  /** hours undercount the training (e.g. Strava rides intervals.icu can't share) — don't judge by hours */
+  hoursUnreliable?: boolean;
 }
 
 export interface StateResult extends TeamState {
@@ -101,10 +103,13 @@ export function computeTrainingState(inp: StateInput): StateResult {
 
   // ----- inactive: stopped training (or barely training), whatever the fitness number says -----
   if (sinceAct == null && inp.hours28 <= 0) return make('inactive', 'No training in the data.', d28);
+  // fitness built from nothing in the last 4 weeks: just started (or just connected) — too early to judge
+  if (last && p28 && p28.ctl < 1 && last.ctl > 0 && (sinceAct == null || sinceAct < INACTIVE_DAYS))
+    return make('nodata', 'Just started training (or just connected) — needs about 4 weeks of history.', d28);
   if (sinceAct != null && sinceAct >= INACTIVE_DAYS) {
     return make('inactive', `No training for ${sinceAct} days${d28 != null && d28 < -1 ? ` — fitness ${sig(d28)} in 4 weeks` : ''}${sinceAct > 14 ? ' (or activities aren’t reaching intervals.icu)' : ''}.`, d28);
   }
-  if (inp.hours28 < LOW_HOURS_28 && (ctl == null || ctl < 15)) return make('inactive', `Barely training: ${inp.hours28.toFixed(1)} h in the last 4 weeks.`, d28);
+  if (!inp.hoursUnreliable && inp.hours28 < LOW_HOURS_28 && (ctl == null || ctl < 15)) return make('inactive', `Barely training: ${inp.hours28.toFixed(1)} h in the last 4 weeks.`, d28);
   if (!last || !p28 || t.length < 10 || diffDays(last.date, p28.date) < 21) return make('nodata', 'Needs about 4 weeks of intervals.icu fitness history.', d28);
 
   const c = last.ctl;
@@ -114,7 +119,6 @@ export function computeTrainingState(inp: StateInput): StateResult {
   const ctl28 = p28.ctl;
   const recent = t.filter((p) => diffDays(last.date, p.date) < 14).map((p) => p.ctl - p.atl);
   const avgForm14 = recent.reduce((a, b) => a + b, 0) / Math.max(1, recent.length);
-  const ratio = c >= 10 ? last.atl / c : 0;
   const relForm = c >= 20 ? f / c : 0;
   const prs28 = (inp.prDates ?? []).filter((d) => diffDays(asOf, d) <= 28 && diffDays(asOf, d) >= 0);
   const prs56 = (inp.prDates ?? []).filter((d) => diffDays(asOf, d) <= 56 && diffDays(asOf, d) >= 0);
@@ -126,12 +130,19 @@ export function computeTrainingState(inp: StateInput): StateResult {
 
   // Weeks of deep fatigue without fitness rising is the more serious pattern: check it first
   if (avgForm14 < -25 && dd28 <= 1) return make('overreaching', `Form has averaged ${Math.round(avgForm14)} for two weeks but fitness isn’t rising (${sig(dd28)} in 4 weeks) — risk of overtraining. Plan a recovery week.`, dd28);
-  // intervals.icu's high-risk form zone (below −30 % of fitness, or −30 outright) outranks "improving"
-  if (f < -30 || ratio > 1.5 || relForm < -0.3) {
+  // Deep fatigue right now: intervals.icu's high-risk form zone (below −30 % of fitness, or −30 outright).
+  // The % only means something once fitness is established — at low fitness any ride swings it.
+  const deep = f < -30 || (c >= 20 && relForm < -0.3);
+  const rising = dd28 >= upThresh;
+  const perfFalling = eftpDown || inp.perf === 'declining';
+  // Fitness clearly rising (and performance not falling) is a productive block, even mid-overload:
+  // that's Improving — the heavy fatigue is noted, not the headline. Only an extreme dip outranks it.
+  const extreme = f < -45 || (c >= 20 && relForm < -0.6);
+  if (deep && (!rising || perfFalling || extreme)) {
     return make(
       'strained',
-      dd28 >= upThresh
-        ? `Fitness is rising (${sig(dd28)} in 4 weeks), but fatigue is far above it: form ${Math.round(f)}${pct} — high-risk zone. Ease off for a few days so the work turns into fitness.`
+      rising
+        ? `Fitness is rising (${sig(dd28)} in 4 weeks), but fatigue is far above it: form ${Math.round(f)}${pct}. Ease off for a few days so the work turns into fitness.`
         : `Fatigue is far above fitness: form ${Math.round(f)}${pct} — high-risk zone. Ease off for a few days.`,
       dd28,
     );
@@ -146,9 +157,10 @@ export function computeTrainingState(inp: StateInput): StateResult {
     const why = dd28 >= upThresh ? `Fitness ${sig(dd28)} over 4 weeks` : `Load steady (${sig(dd28)} fitness) but performance is improving`;
     const prTxt = prs28.length ? ` · ${prs28.length} power PR${prs28.length === 1 ? '' : 's'} (≥1 min) this month` : '';
     const ft = inp.eftpDelta28 != null ? ` · eFTP ${inp.eftpDelta28 >= 0 ? '+' : ''}${inp.eftpDelta28}%` : '';
-    return make('improving', `${why}${prTxt}${ft}.`, dd28);
+    const tired = deep || f < -20 ? ` Fatigue is high right now: form ${Math.round(f)}${pct}. Keep the easy days easy so it turns into fitness.` : '';
+    return make('improving', `${why}${prTxt}${ft}.${tired}`, dd28);
   }
-  if (c >= 20 && Math.abs(dd28) < 3 && prs56.length === 0 && inp.perf !== 'improving' && inp.hours28 >= 10) return make('plateau', `Training steadily, but fitness (${sig(dd28)} in 4 weeks) and power haven’t moved in 8 weeks — time to change the stimulus.`, dd28);
+  if (c >= 20 && Math.abs(dd28) < 3 && prs56.length === 0 && inp.perf !== 'improving' && (inp.hoursUnreliable || inp.hours28 >= 10)) return make('plateau', `Training steadily, but fitness (${sig(dd28)} in 4 weeks) and power haven’t moved in 8 weeks — time to change the stimulus.`, dd28);
   return make('maintaining', `Fitness steady (${sig(dd28)} over 4 weeks). Add load to keep improving.`, dd28);
 }
 
@@ -164,7 +176,8 @@ export function riderTrainingState(r: TeamRider, asOf: ISODate): StateResult {
   let lastActivity: ISODate | null = rides[rides.length - 1] ?? null;
   // (not the snapshot's last day: intervals.icu's value for that day can already hold planned workouts —
   // e.g. one the coach sent for that day — which would look like training that didn't happen)
-  const tr = [...r.trend].filter((p) => p.date < asOf).sort((a, b) => a.date.localeCompare(b.date)).slice(0, -1);
+  const snapDay = r.trend.reduce((m, p) => (p.date > m ? p.date : m), '');
+  const tr = [...r.trend].filter((p) => p.date < asOf && p.date < snapDay).sort((a, b) => a.date.localeCompare(b.date));
   for (let i = tr.length - 1; i > 0; i--) {
     // fatigue rises only on a day with load (ATL decays ~13 %/day otherwise)
     if (tr[i].fatigue > tr[i - 1].fatigue * Math.exp(-1 / 7) + 0.5) {
@@ -174,5 +187,5 @@ export function riderTrainingState(r: TeamRider, asOf: ISODate): StateResult {
   }
   if (!lastActivity && lastWeekWithHours) lastActivity = addDays(lastWeekWithHours.week, 6) < asOf ? addDays(lastWeekWithHours.week, 6) : asOf;
   const prDates = r.prs.filter((p) => p.date && prSecs(p.duration) >= MIN_PR_SECS).map((p) => p.date as ISODate);
-  return computeTrainingState({ asOf, series, lastActivity, hours28, prDates, hasPower: r.eftp_watts != null || r.prs.length > 0 });
+  return computeTrainingState({ asOf, series, lastActivity, hours28, prDates, hasPower: r.eftp_watts != null || r.prs.length > 0, hoursUnreliable: (r.hidden_strava ?? 0) > 0 });
 }
