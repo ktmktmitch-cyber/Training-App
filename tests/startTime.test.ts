@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dayToIcuEvents } from '../src/engine/icuExport';
 import { timeFromText } from '../src/engine/teamEvents';
+import { dayWithoutOverrides } from '../src/lib/store';
 import { demoData } from '../src/lib/demo';
 import type { PlannedDay } from '../src/engine/types';
 
@@ -33,5 +34,16 @@ describe('strength start time and team ride times', () => {
     expect(timeFromText('Team ride · starts 12:00 PM')).toBe('12:00');
     expect(timeFromText('Team ride · starts 12:15 AM')).toBe('00:15');
     expect(timeFromText('no time here')).toBeNull();
+  });
+});
+
+describe('handing a day back keeps its times', () => {
+  it('drops the workout override, keeps start times and caps', () => {
+    const cur = { status: 'pinned', maxMinutes: 90, startTime: '17:30', strengthTime: '07:15', skipCalendar: true, pinned: { workoutId: 'sweetspot', durationMin: 60 } } as const;
+    expect(dayWithoutOverrides(cur as never, undefined)).toEqual({ status: 'available', maxMinutes: 90, startTime: '17:30', strengthTime: '07:15' });
+  });
+  it('falls back to your usual week for the rest', () => {
+    const usual = { status: 'group', maxMinutes: null, group: { intensity: 'hard', durationMin: 90 } } as const;
+    expect(dayWithoutOverrides({ status: 'pinned', maxMinutes: null, startTime: '06:00' } as never, usual as never)).toMatchObject({ status: 'group', startTime: '06:00' });
   });
 });

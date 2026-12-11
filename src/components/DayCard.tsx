@@ -177,6 +177,8 @@ export function DayCard(props: {
   const extras = day.extras ?? [];
   // a team ride that day: your ride is on your calendars at its start unless you pick a time
   const teamTime = teamEventsOn(app.events, day.date).find((t) => t.kind === 'ride' && t.time)?.time ?? null;
+  // your coach's workout (on your own calendar) moves to your start time too; another app's workouts keep theirs
+  const coachOnCal = app.events.some((e) => e.date === day.date && e.category === 'WORKOUT' && (e.externalId ?? '').startsWith('tacoach-'));
   // The coach's workout for this day, if the rider has replaced it (kept on their calendar as a note)
   const coachEv0 = r?.fixed !== 'calendar' && !day.coachRest ? app.events.find((e) => e.date === day.date && (e.externalId ?? '').startsWith('tacoach-') && !/^tacoach-\d{4}-\d{2}-\d{2}-backup-/.test(e.externalId ?? '')) : undefined;
   const hasRec = r?.fixed === 'calendar' && day.recommended !== undefined;
@@ -599,7 +601,7 @@ export function DayCard(props: {
             </button>
           </div>
           </details>
-          {r && r.fixed !== 'calendar' && props.onStartTime && (
+          {r && (r.fixed !== 'calendar' || coachOnCal) && props.onStartTime && (
             <div className="row" style={{ alignItems: 'flex-end' }}>
               <label className="field" style={{ flex: '0 1 150px' }}>
                 <span>Start time</span>
