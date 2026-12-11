@@ -1,18 +1,25 @@
 import { dowShort, fmtMinutes, fromISO } from '../engine/dates';
 import type { ISODate } from '../engine/types';
 import { useApp } from '../lib/store';
+import type { ReactNode } from 'react';
 import { ReviewToggle } from './WorkoutReview';
+import { didName } from './DoneWorkout';
 
-/** A day earlier this week: what was planned, what you did, and a review of how it went. */
-export function PastDay({ date }: { date: ISODate }) {
+/**
+ * A day earlier this week — or today once you've done its ride: what was planned, what you did, and a
+ * review of how it went. Today also lists what's still to do and keeps the day's plan one tap away.
+ */
+export function PastDay({ date, today, still, plan }: { date: ISODate; today?: boolean; still?: string | null; plan?: ReactNode }) {
   const app = useApp();
   const acts = app.data.activities.filter((a) => a.date === date && a.movingSec >= 300);
-  const planned = app.events.find((e) => e.date === date && e.category === 'WORKOUT') ?? null;
+  const cal = app.events.filter((e) => e.date === date && e.category === 'WORKOUT');
   const snap = app.snapshots[date];
-  const plannedName = planned?.name ?? snap?.name ?? null;
+  // the app's own calendar entry: the app's record of the day (your pick) is the planned workout
+  const ownOnly = cal.length > 0 && cal.every((e) => (e.externalId ?? '').startsWith('trainingapp-'));
+  const plannedName = (ownOnly && snap?.name) || cal[0]?.name || snap?.name || null;
   const missed = !acts.some((a) => !a.isStrength) && plannedName;
   return (
-    <div className={`day past ${missed ? 'missed' : ''}`}>
+    <div className={`day past ${missed ? 'missed' : ''} ${today ? 'today' : ''}`}>
       <div className="day-head past-head">
         <div className="day-date">
           <div className="dow">{dowShort(date)}</div>
@@ -23,7 +30,7 @@ export function PastDay({ date }: { date: ISODate }) {
             acts.map((a) => (
               <div key={a.id} className="stack" style={{ gap: 6 }}>
                 <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
-                  <b>{a.name}</b>
+                  <b>{a.isStrength ? a.name : didName(a, app.ftp)}</b>
                   <span className="small ink2 num">
                     {fmtMinutes(Math.round(a.movingSec / 60))}
                     {a.tss ? ` · ${Math.round(a.tss)} TSS` : ''}
@@ -37,6 +44,13 @@ export function PastDay({ date }: { date: ISODate }) {
             ))
           ) : (
             <span className="small">{plannedName ? <>Missed · planned <b>{plannedName}</b></> : <span className="muted">Rest day</span>}</span>
+          )}
+          {today && still && <span className="tiny">Still to do today: {still}</span>}
+          {today && plan && (
+            <details>
+              <summary className="tiny muted" style={{ cursor: 'pointer' }}>Today’s plan</summary>
+              <div style={{ marginTop: 6 }}>{plan}</div>
+            </details>
           )}
         </div>
       </div>
