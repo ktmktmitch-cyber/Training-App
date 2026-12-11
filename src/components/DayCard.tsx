@@ -1,4 +1,4 @@
-import { fmtTime } from '../engine/teamEvents';
+import { fmtTime, teamEventsOn } from '../engine/teamEvents';
 import { TeamEventsDay } from './TeamEventsDay';
 import { Fragment, useState } from 'react';
 import { dowLong, dowShort, fmtMinutes, fromISO } from '../engine/dates';
@@ -160,6 +160,9 @@ export function DayCard(props: {
   /** when you'll ride ("HH:MM"), and setting it */
   startTime?: string | null;
   onStartTime?: (t: string | null) => void;
+  /** when you'll lift ("HH:MM"), and setting it */
+  strengthTime?: string | null;
+  onStrengthTime?: (t: string | null) => void;
 }) {
   const { day, ftp, profile, mode, isToday, customized } = props;
   const [open, setOpen] = useState(false);
@@ -172,6 +175,8 @@ export function DayCard(props: {
   const sportsAllowed: Sport[] = mode2 === 'cycling' ? ['ride'] : mode2 === 'running' ? ['run'] : mode2 === 'run_bike' ? ['ride', 'run'] : ['ride', 'run', 'swim'];
   const paceFor = (sp: Sport) => (sp === 'run' ? (app.settings.prefs.runPaceMps ?? profile?.runThresholdMps ?? null) : sp === 'swim' ? (app.settings.prefs.swimCssMps ?? profile?.swimCssMps ?? null) : null);
   const extras = day.extras ?? [];
+  // a team ride that day: your ride is on your calendars at its start unless you pick a time
+  const teamTime = teamEventsOn(app.events, day.date).find((t) => t.kind === 'ride' && t.time)?.time ?? null;
   // The coach's workout for this day, if the rider has replaced it (kept on their calendar as a note)
   const coachEv0 = r?.fixed !== 'calendar' && !day.coachRest ? app.events.find((e) => e.date === day.date && (e.externalId ?? '').startsWith('tacoach-') && !/^tacoach-\d{4}-\d{2}-\d{2}-backup-/.test(e.externalId ?? '')) : undefined;
   const hasRec = r?.fixed === 'calendar' && day.recommended !== undefined;
@@ -235,7 +240,7 @@ export function DayCard(props: {
           <div className="day-meta">
             {r && <IntensityChip intensity={r.intensity} category={r.category} />}
             {r && r.key && <DifficultyChip difficulty={r.progression?.difficulty} />}
-            {day.strength && <span className="chip">🏋 {day.strength.title}</span>}
+            {day.strength && <span className="chip">🏋 {day.strength.title}{props.strengthTime ? ` · ${fmtTime(props.strengthTime)}` : ''}</span>}
             {r?.fixed === 'group' && <span className="chip">{r.name.startsWith('Team ride: ') ? 'Team ride' : 'Your group ride'}</span>}
             {r?.fixed === 'camp' && <span className="chip camp-chip">⛺ Training camp</span>}
             {r?.fixed === 'pinned' && !r.locked && !fromCoach && <span className="chip">{r.why[0]?.startsWith('Moved here') ? 'Moved' : 'Your pick'}</span>}
@@ -267,7 +272,7 @@ export function DayCard(props: {
           {r || extras.length ? (
             <>
               <div className="dur num">{fmtMinutes(allMin)}</div>
-              {props.startTime && r && <div className="tiny num">{fmtTime(props.startTime)}</div>}
+              {(props.startTime || teamTime) && r && <div className="tiny num">{fmtTime(props.startTime ?? teamTime)}</div>}
               <div className="tiny muted num">{allTss} TSS</div>
             </>
           ) : (
@@ -405,6 +410,22 @@ export function DayCard(props: {
                   <li key={i}>{w}</li>
                 ))}
               </ul>
+              {props.onStrengthTime && (
+                <div className="row" style={{ alignItems: 'flex-end' }}>
+                  <label className="field" style={{ flex: '0 1 150px' }}>
+                    <span>Lift start time</span>
+                    <input className="input" type="time" step={300} value={props.strengthTime ?? ''} onChange={(e) => props.onStrengthTime!(e.target.value || null)} aria-label={`Strength start time on ${dowLong(day.date)}`} />
+                  </label>
+                  {props.strengthTime && (
+                    <button className="btn sm ghost" onClick={() => props.onStrengthTime!(null)}>
+                      Clear time
+                    </button>
+                  )}
+                  <span className="tiny muted" style={{ flex: '1 1 160px' }}>
+                    {props.strengthTime ? `On your calendars at ${fmtTime(props.strengthTime)}.` : 'Pick when you’ll lift and it lands at that time on your calendars.'}
+                  </span>
+                </div>
+              )}
               {props.onMoveStrength && (props.strengthTargets?.length ?? 0) > 0 && (
                 <div className="row" style={{ alignItems: 'flex-end' }}>
                   <label className="field" style={{ flex: '0 1 200px' }}>
@@ -582,7 +603,7 @@ export function DayCard(props: {
             <div className="row" style={{ alignItems: 'flex-end' }}>
               <label className="field" style={{ flex: '0 1 150px' }}>
                 <span>Start time</span>
-                <input className="input" type="time" step={300} value={props.startTime ?? ''} onChange={(e) => props.onStartTime!(e.target.value || null)} aria-label={`Start time on ${dowLong(day.date)}`} />
+                <input className="input" type="time" step={300} value={props.startTime ?? teamTime ?? ''} onChange={(e) => props.onStartTime!(e.target.value || null)} aria-label={`Start time on ${dowLong(day.date)}`} />
               </label>
               {props.startTime && (
                 <button className="btn sm ghost" onClick={() => props.onStartTime!(null)}>
@@ -590,7 +611,11 @@ export function DayCard(props: {
                 </button>
               )}
               <span className="tiny muted" style={{ flex: '1 1 160px' }}>
-                {props.startTime ? `Goes to your intervals.icu calendar and Garmin at ${fmtTime(props.startTime)}, and to your phone calendar if you subscribed in Settings.` : 'Pick when you’ll ride and it lands at that time on your calendars.'}
+                {props.startTime
+                  ? `Goes to your intervals.icu calendar and Garmin at ${fmtTime(props.startTime)}, and to your phone calendar if you subscribed in Settings.`
+                  : teamTime
+                    ? `At the team ride’s start (${fmtTime(teamTime)}) on your calendars — pick another time if you’re riding separately.`
+                    : 'Pick when you’ll ride and it lands at that time on your calendars.'}
               </span>
             </div>
           )}

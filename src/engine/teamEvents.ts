@@ -88,6 +88,14 @@ function parseLen(s: string): number | null {
   return m[3] ? Number(m[3]) : Number(m[1]) * 60 + Number(m[2] ?? 0);
 }
 
+/** "… · starts 10:00 AM" → "10:00" */
+export function timeFromText(s: string): string | null {
+  const m = s.match(/starts (\d{1,2}):(\d{2}) (AM|PM)/);
+  if (!m) return null;
+  const h = (Number(m[1]) % 12) + (m[3] === 'PM' ? 12 : 0);
+  return `${String(h).padStart(2, '0')}:${m[2]}`;
+}
+
 /** Read a team event back from a calendar note (null if it isn't one). */
 export function parseTeamEvent(e: CalendarEvent): TeamEvent | null {
   const m = (e.externalId ?? '').match(ID_RE);
@@ -101,7 +109,8 @@ export function parseTeamEvent(e: CalendarEvent): TeamEvent | null {
     id: m[3],
     kind,
     date: m[1],
-    time: e.time ?? null,
+    // (intervals.icu keeps notes at midnight, so the time is read back from the description too)
+    time: e.time ?? timeFromText(e.description ?? ''),
     durationMin: parseLen(kind === 'ride' ? len ?? '' : line('Length')) ?? (kind === 'ride' ? 120 : 60),
     title: e.name.replace(/^Team (ride|meeting): /, ''),
     location: line('Where'),

@@ -257,6 +257,8 @@ export interface DayConfig {
   noLift?: boolean;
   /** when you'll ride that day ("HH:MM"): sent with the workout so it lands at that time on your calendars */
   startTime?: string;
+  /** when you'll lift that day ("HH:MM") */
+  strengthTime?: string;
   /** you moved your strength session to this day: lift here */
   liftHere?: boolean;
   /** an extra session on this day (e.g. a morning swim); 'none' also means no lifting */
