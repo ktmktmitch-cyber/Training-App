@@ -979,6 +979,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return applySecondSessions(sp, (d) => week.days[d], effProfile?.weightKg ?? null, neutral);
   }, [plan.days, bikeWeek, plan.projectedCtl, plan.projectedAtl, startDate, effProfile, readiness, week, weeks, usual, planInput, sport, settings.goal.eventType, data.activities, asOf, settings.prefs.minRestDays]);
 
+  // Today, once you've ridden: what you did is set, so the plan's later re-planning doesn't rewrite it
+  const doneToday = useMemo(
+    () => new Set(data.activities.filter((a) => a.date === asOf && !a.isStrength && a.movingSec > 600).map((a) => a.date)),
+    [data.activities, asOf],
+  );
+
   // Remember what was planned (today onward) so compliance works even without pushing to intervals.icu
   useEffect(() => {
     if (settings.demo) return;
@@ -988,11 +994,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       for (const d of plan.days) {
         const ws = [d.ride, ...(d.extras ?? [])].filter(Boolean) as PlannedWorkout[];
         if (d.date < asOf || !ws.length) continue;
+        // a day you've already ridden keeps its snapshot, unless you picked its workout yourself
+        if (doneToday.has(d.date) && h[d.date] && d.ride?.fixed !== 'pinned') {
+          n[d.date] = h[d.date];
+          continue;
+        }
         n[d.date] = { date: d.date, name: ws.map((w) => w.name).join(' + '), templateId: ws[0].templateId, durationMin: ws.reduce((a, w) => a + w.durationMin, 0), tss: ws.reduce((a, w) => a + w.tss, 0), key: ws.some((w) => w.key) };
       }
       return JSON.stringify(n) === JSON.stringify(h) ? h : n;
     });
-  }, [plan, asOf, settings.demo]);
+  }, [plan, asOf, settings.demo, doneToday]);
 
   const canPush = !settings.demo && (Boolean(settings.connection.apiKey) || Boolean(server?.serverIcuKey) || Boolean(account));
 
@@ -1052,9 +1063,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const buildPush = useCallback(
     (p: WeekPlan) => {
       const prof = effProfile!;
-      // A day you've already trained today stays as it is (keeps the planned workout paired with your ride)
-      const done = new Set(data.activities.filter((a) => a.date === asOf && !a.isStrength && a.movingSec > 600).map((a) => a.date));
-      const days = p.days.filter((d) => !done.has(d.date));
+      // A day you've already trained today stays as it is (keeps the planned workout paired with your ride),
+      // unless you picked that day's workout yourself: then the calendar follows your pick (same event, still paired)
+      const done = doneToday;
+      const days = p.days.filter((d) => !done.has(d.date) || d.ride?.fixed === 'pinned');
       const outgoing = days.flatMap((d) => dayToIcuEvents(d, prof, settings.prefs.targetMode));
       const keep = new Set(outgoing.map((e) => e.external_id));
       // A coach workout you replaced stays on your calendar as a note (not a second workout for your Garmin)
@@ -1089,7 +1101,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const stale = days.flatMap((d) => allExternalIdsFor(d.date)).filter((id) => !keep.has(id));
       return { outgoing, stale };
     },
-    [effProfile, settings.prefs.targetMode, events, data.activities, asOf],
+    [effProfile, settings.prefs.targetMode, events, doneToday],
   );
 
   const [autoPush, setAutoPush] = useState<{ state: 'idle' | 'saving' | 'saved' | 'error'; at: number | null; error: string | null }>({ state: 'idle', at: null, error: null });

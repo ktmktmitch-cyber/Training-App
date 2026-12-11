@@ -47,7 +47,12 @@ export function computeCompliance(
     const evs = events.filter((e) => e.date === date && e.category === 'WORKOUT' && !NOT_ENDURANCE.has(e.type ?? ''));
     const snap = snapshots[date];
     let planned: ComplianceDay['planned'] = null;
-    if (evs.length) {
+    // Only the app's own workout on the calendar: what the app last planned for the day is the better record
+    // (the calendar copy can lag behind a pick made after the ride synced)
+    const appOnly = evs.length > 0 && evs.every((e) => (e.externalId ?? '').startsWith('trainingapp'));
+    if (appOnly && snap) {
+      planned = { name: snap.name, sec: snap.durationMin * 60, tss: snap.tss, key: snap.key, templateId: snap.templateId, source: 'intervals' };
+    } else if (evs.length) {
       planned = {
         name: evs.map((e) => e.name).join(' + '),
         sec: evs.reduce((a, e) => a + (e.plannedSec ?? 0), 0) || null,
