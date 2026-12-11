@@ -11,6 +11,7 @@ import { computeStaleness, type Staleness } from '../engine/staleness';
 import { isHardSession } from '../engine/trends';
 import { heatAdaptation, type HeatAdaptation } from '../engine/heat';
 import { registerCustomWorkouts, staleOneOffs, type CustomWorkout } from '../engine/custom';
+import { WORKOUT_BY_ID } from '../engine/workouts';
 import { DESCRIBE_VERSION, describeWorkout } from '../engine/describe';
 import { liftsFromFit } from './fitStrength';
 import { fetchActivityFile } from './intervals';
@@ -892,6 +893,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     return out;
   }, [data.activities, snapshots, startDate]);
+  // Today's workout once it has settled (see todaySettled): planned as a kept pin, unless you or your coach set the day
+  const todayLock = history[asOf]?.locked ? history[asOf] : null;
+  const lockKey = todayLock ? `${todayLock.templateId}|${todayLock.durationMin}|${todayLock.level ?? ''}` : '';
+  const planWeekCfg = useMemo<WeekConfig>(() => {
+    // (a sick check-in still changes today)
+    if (!todayLock || !WORKOUT_BY_ID[todayLock.templateId] || readiness.flags.some((f) => f.id === 'sick')) return week;
+    const c = week.days[asOf];
+    if (c && c.status !== 'available') return week;
+    const coachOrCal = events.some((e) => e.date === asOf && e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith('trainingapp'));
+    if (coachOrCal && !c?.skipCalendar) return week;
+    const pinned = { workoutId: todayLock.templateId, durationMin: todayLock.durationMin, ...(todayLock.level != null ? { level: todayLock.level } : {}), locked: true };
+    return { ...week, days: { ...week.days, [asOf]: { ...(c ?? { maxMinutes: null }), status: 'pinned', pinned } } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [week, asOf, events, lockKey, readiness.flags]);
   const planInput = useMemo(
     () => ({
         load: loadBasis,
@@ -899,7 +914,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         priorHard,
         startDate,
         asOf,
-        week: sport === 'run_bike' || sport === 'triathlon' ? bikeWeek(week) : week,
+        week: sport === 'run_bike' || sport === 'triathlon' ? bikeWeek(planWeekCfg) : planWeekCfg,
         goal: settings.goal,
         macro,
         prefs: settings.prefs,
@@ -924,7 +939,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         carryOver,
         limiter,
       }),
-    [loadBasis, priorMinutes, priorHard, startDate, asOf, week, settings.goal, macro, settings.prefs, settings.strength, readiness, trends, effProfile, ftp, events, progression, loadFocus, carryOver, limiter],
+    [loadBasis, priorMinutes, priorHard, startDate, asOf, planWeekCfg, settings.goal, macro, settings.prefs, settings.strength, readiness, trends, effProfile, ftp, events, progression, loadFocus, carryOver, limiter],
   );
   const basePlan = useMemo(() => planWeek(planInput), [planInput]);
   // What "↺ Recommended" gives on a day you changed (or that has your coach's / a calendar workout): the plan
@@ -932,15 +947,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const recByDate = useMemo(() => {
     const out: Record<ISODate, PlannedWorkout | null> = {};
     for (const d of basePlan.days) {
-      if (d.ride?.fixed !== 'calendar' && d.ride?.fixed !== 'pinned') continue;
+      if ((d.ride?.fixed !== 'calendar' && d.ride?.fixed !== 'pinned') || d.ride.locked) continue;
       const cfg = planInput.week.days[d.date];
       // (the same change the button makes: the day open for the plan, without your pick or a calendar workout)
       const onCal = planInput.events.some((e) => e.date === d.date && ((e.category === 'WORKOUT' && !(e.externalId ?? '').startsWith(`${EXTERNAL_PREFIX}-`)) || isReplacedCoachNote(e)));
-      const days = { ...planInput.week.days, [d.date]: { ...(cfg ?? { maxMinutes: null }), status: 'available' as const, pinned: undefined, group: undefined, skipCalendar: onCal || undefined } };
+      const open = { ...(cfg ?? { maxMinutes: null }), status: 'available' as const, pinned: undefined, group: undefined, skipCalendar: onCal || undefined };
+      // (today, once settled, goes back to the workout it was keeping)
+      const kept = d.date === asOf && todayLock && WORKOUT_BY_ID[todayLock.templateId] && !onCal
+        ? { ...open, status: 'pinned' as const, pinned: { workoutId: todayLock.templateId, durationMin: todayLock.durationMin, ...(todayLock.level != null ? { level: todayLock.level } : {}), locked: true } }
+        : open;
+      const days = { ...planInput.week.days, [d.date]: kept };
       out[d.date] = planWeek({ ...planInput, week: { ...planInput.week, days } }).days.find((x) => x.date === d.date)?.ride ?? null;
     }
     return out;
-  }, [basePlan, planInput]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basePlan, planInput, asOf, lockKey]);
   const sportsPlan = useMemo(
     () =>
       applySports({
@@ -985,6 +1006,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [data.activities, asOf],
   );
 
+  // Today's workout settles once you've ridden, your morning wellness is in, or it's past noon: after that the
+  // plan's re-planning (a ride syncing, fatigue updating) changes the coming days but not today
+  const todaySettled = useMemo(() => {
+    if (doneToday.size) return true;
+    const w = data.wellness.find((x) => x.date === asOf);
+    if (w && (w.hrv != null || w.rhr != null || w.sleepSec != null)) return true;
+    return asOf === today() && new Date().getHours() >= 12;
+  }, [doneToday, data.wellness, asOf]);
+
   // Remember what was planned (today onward) so compliance works even without pushing to intervals.icu
   useEffect(() => {
     if (settings.demo) return;
@@ -995,15 +1025,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const ws = [d.ride, ...(d.extras ?? [])].filter(Boolean) as PlannedWorkout[];
         if (d.date < asOf || !ws.length) continue;
         // a day you've already ridden keeps its snapshot, unless you picked its workout yourself
-        if (doneToday.has(d.date) && h[d.date] && d.ride?.fixed !== 'pinned') {
-          n[d.date] = h[d.date];
+        const userPick = d.ride?.fixed === 'pinned' && !d.ride.locked;
+        if ((doneToday.has(d.date) || h[d.date]?.locked) && h[d.date] && !userPick) {
+          n[d.date] = d.date === asOf && todaySettled ? { ...h[d.date], locked: true } : h[d.date];
           continue;
         }
-        n[d.date] = { date: d.date, name: ws.map((w) => w.name).join(' + '), templateId: ws[0].templateId, durationMin: ws.reduce((a, w) => a + w.durationMin, 0), tss: ws.reduce((a, w) => a + w.tss, 0), key: ws.some((w) => w.key) };
+        n[d.date] = { date: d.date, name: ws.map((w) => w.name).join(' + '), templateId: ws[0].templateId, durationMin: ws.reduce((a, w) => a + w.durationMin, 0), tss: ws.reduce((a, w) => a + w.tss, 0), key: ws.some((w) => w.key),
+          ...(ws[0].level != null ? { level: ws[0].level } : {}),
+          ...(d.date === asOf && todaySettled && WORKOUT_BY_ID[ws[0].templateId] ? { locked: true } : {}) };
       }
       return JSON.stringify(n) === JSON.stringify(h) ? h : n;
     });
-  }, [plan, asOf, settings.demo, doneToday]);
+  }, [plan, asOf, settings.demo, doneToday, todaySettled]);
 
   const canPush = !settings.demo && (Boolean(settings.connection.apiKey) || Boolean(server?.serverIcuKey) || Boolean(account));
 

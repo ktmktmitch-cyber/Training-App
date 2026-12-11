@@ -189,7 +189,7 @@ export function DayCard(props: {
   const recSameAsNow = !!r && !!day.recommended && day.recommended.name === r.name && day.recommended.templateId === r.templateId;
   const recSameAsCoach = !!day.recommended && !!coachEv0 && day.recommended.name === cleanCoachName(coachEv0.name);
   // already on the plan's own pick for the day (e.g. after choosing it over your coach's workout): nothing to go back to
-  const onPlanPick = !fromCoach && (r ? !r.fixed : !off && !customized && !day.coachRest);
+  const onPlanPick = !fromCoach && (r ? !r.fixed || !!r.locked : !off && !customized && !day.coachRest);
   const showRec = !recSameAsNow && !recSameAsCoach && !onPlanPick;
   const coachTpl = coachEv ? parseCoachId(coachEv.externalId) : null;
   const [moveTo, setMoveTo] = useState<ISODate>('');
@@ -234,7 +234,7 @@ export function DayCard(props: {
             {day.strength && <span className="chip">🏋 {day.strength.title}</span>}
             {r?.fixed === 'group' && <span className="chip">{r.name.startsWith('Team ride: ') ? 'Team ride' : 'Your group ride'}</span>}
             {r?.fixed === 'camp' && <span className="chip camp-chip">⛺ Training camp</span>}
-            {r?.fixed === 'pinned' && !fromCoach && <span className="chip">{r.why[0]?.startsWith('Moved here') ? 'Moved' : 'Your pick'}</span>}
+            {r?.fixed === 'pinned' && !r.locked && !fromCoach && <span className="chip">{r.why[0]?.startsWith('Moved here') ? 'Moved' : 'Your pick'}</span>}
             {fromCoach && (
               <span className="chip coach-chip">
                 <span className="coach-dot" />

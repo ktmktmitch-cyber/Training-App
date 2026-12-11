@@ -10,6 +10,9 @@ export interface PlanSnapshot {
   durationMin: number;
   tss: number;
   key: boolean;
+  level?: number;
+  /** today's workout, kept as it is for the rest of the day */
+  locked?: boolean;
 }
 
 export type ComplianceColor = 'green' | 'yellow' | 'orange' | 'red' | 'unplanned' | 'rest' | 'pending';
