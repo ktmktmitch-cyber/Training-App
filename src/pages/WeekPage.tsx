@@ -96,6 +96,8 @@ export function WeekPage() {
       groupCfg={week.days[d.date]?.group ?? null}
       startTime={week.days[d.date]?.startTime ?? null}
       onStartTime={(t) => setDay(d.date, { ...(week.days[d.date] ?? { status: 'available', maxMinutes: null }), startTime: t ?? undefined })}
+      strengthTime={week.days[d.date]?.strengthTime ?? null}
+      onStrengthTime={(t) => setDay(d.date, { ...(week.days[d.date] ?? { status: 'available', maxMinutes: null }), strengthTime: t ?? undefined })}
       progression={app.progression}
       onToast={showToast}
       onSwap={(id, dur, level) => setDay(d.date, { ...(week.days[d.date] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: id, durationMin: dur, level } })}

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { withoutDeclined, type Rsvp, type TeamEvent } from '../engine/teamEvents';
+import { teamEventsOn, withoutDeclined, type Rsvp, type TeamEvent } from '../engine/teamEvents';
 import { addDays, diffDays, dow, mondayOf, range, today } from '../engine/dates';
 import { ewma } from '../engine/stats';
 import { computeCompliance, missedKeySessions, type ComplianceDay, type PlanSnapshot } from '../engine/compliance';
@@ -1102,7 +1102,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // unless you picked that day's workout yourself: then the calendar follows your pick (same event, still paired)
       const done = doneToday;
       const days = p.days.filter((d) => !done.has(d.date) || d.ride?.fixed === 'pinned');
-      const outgoing = days.flatMap((d) => dayToIcuEvents(d, prof, settings.prefs.targetMode, dayAt(weeks, d.date, usual)?.startTime));
+      // your ride at the time you picked — or, on a team ride day, at the team ride's start
+      const teamTime = (date: ISODate) => teamEventsOn(events, date).find((t) => t.kind === 'ride' && t.time)?.time ?? null;
+      const outgoing = days.flatMap((d) => {
+        const c = dayAt(weeks, d.date, usual);
+        return dayToIcuEvents(d, prof, settings.prefs.targetMode, c?.startTime ?? teamTime(d.date), c?.strengthTime);
+      });
       const keep = new Set(outgoing.map((e) => e.external_id));
       // A coach workout you replaced stays on your calendar as a note (not a second workout for your Garmin)
       const replaced = days

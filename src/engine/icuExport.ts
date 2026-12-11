@@ -130,11 +130,12 @@ export const EXTERNAL_PREFIX = 'trainingapp';
 /** intervals.icu activity type for each sport */
 export const ICU_TYPE: Record<'ride' | 'run' | 'swim', string> = { ride: 'Ride', run: 'Run', swim: 'Swim' };
 
-export function dayToIcuEvents(day: PlannedDay, _profile: AthleteProfile, mode: TargetMode, startTime?: string | null): IcuEvent[] {
+export function dayToIcuEvents(day: PlannedDay, _profile: AthleteProfile, mode: TargetMode, startTime?: string | null, strengthTime?: string | null): IcuEvent[] {
   const out: IcuEvent[] = [];
   const start = `${day.date}T00:00:00`;
   // the ride at the time you picked (other items of the day stay all-day)
-  const rideStart = startTime && /^\d{2}:\d{2}$/.test(startTime) ? `${day.date}T${startTime}:00` : start;
+  const at = (t?: string | null) => (t && /^\d{2}:\d{2}$/.test(t) ? `${day.date}T${t}:00` : start);
+  const rideStart = at(startTime);
   const r = day.ride;
   if (day.restNote && !r) out.push({ category: 'NOTE', start_date_local: start, type: 'Note', name: 'Rest day', description: 'Rest day — no training today.', external_id: `${EXTERNAL_PREFIX}-${day.date}-rest` });
   // Don't duplicate events the athlete already has (group rides are added as notes-only workouts, races are on the calendar)
@@ -153,7 +154,7 @@ export function dayToIcuEvents(day: PlannedDay, _profile: AthleteProfile, mode: 
   if (day.strength) {
     out.push({
       category: 'WORKOUT',
-      start_date_local: start,
+      start_date_local: at(strengthTime),
       type: 'WeightTraining',
       name: `Strength — ${day.strength.title}`,
       description: strengthDescription(day.strength),
