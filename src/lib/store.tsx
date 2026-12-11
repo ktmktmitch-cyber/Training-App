@@ -114,6 +114,18 @@ export interface UsualWeek {
 }
 
 /** The day setting for a date: your calendar-week entry, else an older rolling-window entry, else your usual week. */
+/**
+ * A day handed back to the plan (or to your coach): what you'd set for the day itself — its time cap, ride and
+ * lift start times, second session, where you lift — stays; the workout overrides go, as if the day were untouched.
+ */
+export function dayWithoutOverrides(cur: DayConfig | undefined, usualDay: DayConfig | undefined): DayConfig {
+  const base: DayConfig = usualDay ? { ...usualDay } : { status: 'available', maxMinutes: null };
+  if (!cur) return base;
+  const own = { maxMinutes: cur.maxMinutes, startTime: cur.startTime, strengthTime: cur.strengthTime, second: cur.second, noLift: cur.noLift, liftHere: cur.liftHere };
+  for (const [k, v] of Object.entries(own)) if (v !== undefined) (base as unknown as Record<string, unknown>)[k] = v;
+  return base;
+}
+
 export function dayAt(weeks: Record<ISODate, WeekConfig>, d: ISODate, usual: UsualWeek): DayConfig | undefined {
   const cal = weeks[mondayOf(d)]?.days[d];
   if (cal) return cal;
@@ -742,8 +754,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       for (const d of range(w.startDate, 7)) {
         const c = w.days[d];
         // Keep recurring things (blocked days, group rides, time caps); not one-off pins/races
-        if (c && (c.status === 'off' || c.status === 'group' || c.maxMinutes != null || c.noLift || c.second))
-          usual[dow(d)] = c.status === 'pinned' || c.status === 'race' ? { status: 'available', maxMinutes: c.maxMinutes } : c;
+        if (c && (c.status === 'off' || c.status === 'group' || c.maxMinutes != null || c.noLift || c.second)) {
+          // (one-off things — a picked workout, a lift time, a ride time on a normal day — stay with that week)
+          const { pinned: _p, skipCalendar: _s, restNote: _r, strengthTime: _st, startTime, ...rest } = c;
+          usual[dow(d)] = c.status === 'pinned' || c.status === 'race' ? { status: 'available', maxMinutes: c.maxMinutes } : { ...rest, ...(c.status === 'group' && startTime ? { startTime } : {}) };
+        }
       }
       setSettings((s) => ({ ...s, usualHours: w.hours, usualDays: usual, ...(w.maxRideMin !== undefined ? { usualMaxRideMin: w.maxRideMin } : {}) }));
     },
@@ -1108,6 +1123,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const c = dayAt(weeks, d.date, usual);
         return dayToIcuEvents(d, prof, settings.prefs.targetMode, c?.startTime ?? teamTime(d.date), c?.strengthTime);
       });
+      // your coach's workout that day moves to your start time too (coaches send workouts as all-day;
+      // clearing your time puts it back to all-day)
+      for (const d of days) {
+        if (d.ride?.fixed !== 'calendar') continue;
+        const t = dayAt(weeks, d.date, usual)?.startTime ?? teamTime(d.date);
+        for (const e of events.filter((x) => x.date === d.date && x.category === 'WORKOUT' && (x.externalId ?? '').startsWith('tacoach-'))) {
+          if ((e.time ?? null) === t) continue;
+          outgoing.push({
+            category: 'WORKOUT',
+            start_date_local: `${e.date}T${t ?? '00:00'}:00`,
+            type: e.type ?? 'Ride',
+            name: e.name,
+            description: e.description ?? '',
+            external_id: e.externalId as string,
+          });
+        }
+      }
       const keep = new Set(outgoing.map((e) => e.external_id));
       // A coach workout you replaced stays on your calendar as a note (not a second workout for your Garmin)
       const replaced = days
@@ -1117,10 +1149,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // …and back to a real workout when it's the day's workout again (after "Coach's plan")
       for (const d of days) {
         if (d.ride?.fixed !== 'calendar') continue;
+        const at = dayAt(weeks, d.date, usual)?.startTime ?? teamTime(d.date);
         for (const e of events.filter((x) => x.date === d.date && isReplacedCoachNote(x)))
           outgoing.push({
             category: 'WORKOUT',
-            start_date_local: `${e.date}T00:00:00`,
+            start_date_local: `${e.date}T${at ?? '00:00'}:00`,
             type: e.type ?? 'Ride',
             name: coachWorkoutName(e.name),
             description: e.description ?? '',

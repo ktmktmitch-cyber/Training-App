@@ -1,6 +1,6 @@
 import { isCoachRestEvent, isHard, isReplacedCoachNote } from '../engine/planner';
 import { useState } from 'react';
-import { addDays, diffDays, dowLong, dowShort, fmtMinutes, fmtShort, mondayOf, range } from '../engine/dates';
+import { addDays, diffDays, dow, dowLong, dowShort, fmtMinutes, fmtShort, mondayOf, range } from '../engine/dates';
 import { workoutDescription } from '../engine/icuExport';
 import { canChooseRest, canSkipRest, PHASE_LABELS } from '../engine/periodization';
 import type { DayConfig } from '../engine/types';
@@ -13,7 +13,7 @@ import { useToast } from '../components/ui';
 import { WeekSetup } from '../components/WeekSetup';
 import { DataGapNotes } from '../components/EmptyStates';
 import { toggleIgnoreDetectedRest, toggleRestWeek, toggleSkipRest } from '../lib/restWeeks';
-import { useApp } from '../lib/store';
+import { dayWithoutOverrides, useApp } from '../lib/store';
 import { weekTotals, type WeekTotals } from '../engine/weekTotals';
 import { FormBadge } from '../components/FormBadge';
 
@@ -23,6 +23,8 @@ export function WeekPage() {
   const [editing, setEditing] = useState<'this' | 'next' | null>(null);
   const [toast, showToast] = useToast();
 
+  /** the day handed back to the plan / your coach, keeping what you set for the day itself (times, caps…) */
+  const untouched = (date: string, cur: DayConfig | undefined) => dayWithoutOverrides(cur, settings.usualDays[dow(date)]);
   const setDay = (date: string, cfg: DayConfig | null) => {
     const days = { ...week.days };
     if (cfg) days[date] = cfg;
@@ -115,8 +117,10 @@ export function WeekPage() {
       onMoveStrength={(to) => {
         const days = { ...week.days };
         const blank: DayConfig = { status: 'available', maxMinutes: null };
-        days[d.date] = { ...(days[d.date] ?? blank), liftHere: undefined, noLift: true };
-        days[to] = { ...(days[to] ?? blank), liftHere: true, noLift: undefined };
+        // the lift time goes with the lift
+        const t = days[d.date]?.strengthTime;
+        days[d.date] = { ...(days[d.date] ?? blank), liftHere: undefined, noLift: true, strengthTime: undefined };
+        days[to] = { ...(days[to] ?? blank), liftHere: true, noLift: undefined, ...(t ? { strengthTime: t } : {}) };
         app.setWeek({ ...week, days });
         showToast(`Moved strength to ${dowLong(to)}.`);
       }}
@@ -129,11 +133,11 @@ export function WeekPage() {
         const origin = src?.status === 'pinned' && src.pinned?.movedFrom ? src.pinned.movedFrom : d.date;
         const coach = !!r.why[0]?.startsWith('From your coach');
         if (r.fixed === 'calendar') days[d.date] = { ...(src ?? { maxMinutes: null }), status: 'available', skipCalendar: true, pinned: undefined };
-        else if (origin !== d.date) delete days[d.date];
+        else if (origin !== d.date) days[d.date] = untouched(d.date, src);
         else days[d.date] = { ...(src ?? { maxMinutes: null }), status: 'available', pinned: undefined };
         if (to === origin && coach) {
           // back where the coach put it
-          delete days[to];
+          days[to] = untouched(to, days[to]);
         } else {
           days[to] = { ...(days[to] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: r.templateId, durationMin: r.durationMin, level: r.level, movedFrom: origin, fromCoach: coach } };
         }
@@ -143,9 +147,9 @@ export function WeekPage() {
       }}
       onBackToCoach={() => {
         const days = { ...week.days };
-        delete days[d.date];
+        days[d.date] = untouched(d.date, days[d.date]);
         // if you'd moved the coach's workout from here to another day, take it off that day too
-        for (const [k, c] of Object.entries(days)) if (c.pinned?.fromCoach && c.pinned.movedFrom === d.date) delete days[k];
+        for (const [k, c] of Object.entries(days)) if (c.pinned?.fromCoach && c.pinned.movedFrom === d.date) days[k] = untouched(k, c);
         app.setWeek({ ...week, days });
         app.schedule(d.date, null);
         showToast('Back to your coach’s workout.');
@@ -159,8 +163,8 @@ export function WeekPage() {
         const mf = week.days[d.date]?.pinned?.movedFrom;
         if (mf) {
           const days = { ...week.days };
-          delete days[d.date];
-          if (days[mf]?.skipCalendar) delete days[mf];
+          days[d.date] = untouched(d.date, days[d.date]);
+          if (days[mf]?.skipCalendar) days[mf] = untouched(mf, days[mf]);
           app.setWeek({ ...week, days });
           app.schedule(d.date, null);
           showToast('Moved workout put back.');
