@@ -1,3 +1,4 @@
+import { fmtTime } from '../engine/teamEvents';
 import { TeamEventsDay } from './TeamEventsDay';
 import { Fragment, useState } from 'react';
 import { dowLong, dowShort, fmtMinutes, fromISO } from '../engine/dates';
@@ -156,6 +157,9 @@ export function DayCard(props: {
   strengthTargets?: { date: ISODate; label: string }[];
   /** you moved your coach's workout from this day to another */
   movedTo?: ISODate | null;
+  /** when you'll ride ("HH:MM"), and setting it */
+  startTime?: string | null;
+  onStartTime?: (t: string | null) => void;
 }) {
   const { day, ftp, profile, mode, isToday, customized } = props;
   const [open, setOpen] = useState(false);
@@ -263,6 +267,7 @@ export function DayCard(props: {
           {r || extras.length ? (
             <>
               <div className="dur num">{fmtMinutes(allMin)}</div>
+              {props.startTime && r && <div className="tiny num">{fmtTime(props.startTime)}</div>}
               <div className="tiny muted num">{allTss} TSS</div>
             </>
           ) : (
@@ -573,6 +578,22 @@ export function DayCard(props: {
             </button>
           </div>
           </details>
+          {r && r.fixed !== 'calendar' && props.onStartTime && (
+            <div className="row" style={{ alignItems: 'flex-end' }}>
+              <label className="field" style={{ flex: '0 1 150px' }}>
+                <span>Start time</span>
+                <input className="input" type="time" step={300} value={props.startTime ?? ''} onChange={(e) => props.onStartTime!(e.target.value || null)} aria-label={`Start time on ${dowLong(day.date)}`} />
+              </label>
+              {props.startTime && (
+                <button className="btn sm ghost" onClick={() => props.onStartTime!(null)}>
+                  Clear time
+                </button>
+              )}
+              <span className="tiny muted" style={{ flex: '1 1 160px' }}>
+                {props.startTime ? `Goes to your intervals.icu calendar and Garmin at ${fmtTime(props.startTime)}, and to your phone calendar if you subscribed in Settings.` : 'Pick when you’ll ride and it lands at that time on your calendars.'}
+              </span>
+            </div>
+          )}
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <button className="btn sm ghost" onClick={props.onRest}>
               Can’t train

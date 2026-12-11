@@ -1102,7 +1102,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // unless you picked that day's workout yourself: then the calendar follows your pick (same event, still paired)
       const done = doneToday;
       const days = p.days.filter((d) => !done.has(d.date) || d.ride?.fixed === 'pinned');
-      const outgoing = days.flatMap((d) => dayToIcuEvents(d, prof, settings.prefs.targetMode));
+      const outgoing = days.flatMap((d) => dayToIcuEvents(d, prof, settings.prefs.targetMode, dayAt(weeks, d.date, usual)?.startTime));
       const keep = new Set(outgoing.map((e) => e.external_id));
       // A coach workout you replaced stays on your calendar as a note (not a second workout for your Garmin)
       const replaced = days
@@ -1136,7 +1136,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const stale = days.flatMap((d) => allExternalIdsFor(d.date)).filter((id) => !keep.has(id));
       return { outgoing, stale };
     },
-    [effProfile, settings.prefs.targetMode, events, doneToday],
+    [effProfile, settings.prefs.targetMode, events, doneToday, weeks, usual],
   );
 
   const [autoPush, setAutoPush] = useState<{ state: 'idle' | 'saving' | 'saved' | 'error'; at: number | null; error: string | null }>({ state: 'idle', at: null, error: null });

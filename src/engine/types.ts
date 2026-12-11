@@ -255,6 +255,8 @@ export interface DayConfig {
   /** the coach sent a rest day (a note on your intervals.icu calendar) */
   coachRest?: boolean;
   noLift?: boolean;
+  /** when you'll ride that day ("HH:MM"): sent with the workout so it lands at that time on your calendars */
+  startTime?: string;
   /** you moved your strength session to this day: lift here */
   liftHere?: boolean;
   /** an extra session on this day (e.g. a morning swim); 'none' also means no lifting */
