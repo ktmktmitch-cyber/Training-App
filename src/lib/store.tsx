@@ -714,7 +714,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const days = { ...baseWeek.days };
     for (const d of range(startDate, baseWeek.span ?? 7)) {
       const sc = scheduled[d];
-      if (sc && (!days[d] || days[d].status === 'available'))
+      // A workout added from the Library (or dropped on the day) replaces the day's earlier pick too — changing
+      // the day in the week clears it, so it's always the newer choice
+      if (sc && (!days[d] || days[d].status === 'available' || (days[d].status === 'pinned' && !days[d].pinned?.locked)))
         days[d] = { ...(days[d] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: sc.workoutId, durationMin: sc.durationMin, level: sc.level, ...(coachPlanIds.has(sc.workoutId) ? { coachPlan: true } : {}) } };
     }
     return { ...baseWeek, days };
