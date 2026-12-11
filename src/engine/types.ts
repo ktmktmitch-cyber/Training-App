@@ -242,7 +242,7 @@ export interface DayConfig {
   status: DayStatus;
   maxMinutes: number | null; // null = no explicit cap
   group?: { durationMin: number; intensity: GroupIntensity; name?: string };
-  pinned?: { workoutId: string; durationMin: number; level?: number; movedFrom?: ISODate; fromCoach?: boolean; /** part of a week a coach planned (a coach adding a described week to their own plan) */ coachPlan?: boolean };
+  pinned?: { workoutId: string; durationMin: number; level?: number; movedFrom?: ISODate; fromCoach?: boolean; /** part of a week a coach planned (a coach adding a described week to their own plan) */ coachPlan?: boolean; /** today's plan kept as it was this morning (once you've ridden or the morning has passed) */ locked?: boolean };
   /** ignore the workout on your intervals.icu calendar for this day (you moved it to another day) */
   skipCalendar?: boolean;
   race?: { name: string; durationMin: number; priority: 'A' | 'B' | 'C' };
@@ -347,6 +347,8 @@ export interface PlannedWorkout {
   fueling: string;
   key: boolean; // counts as a key/quality session
   fixed?: 'group' | 'pinned' | 'race' | 'calendar' | 'camp';
+  /** today's plan, kept as it was this morning (not the user's own pick) */
+  locked?: boolean;
   indoorAlt?: string;
   progression?: { zone: string; workoutLevel: number; athleteLevel: number | null; difficulty: string | null };
   level?: number;
