@@ -13,6 +13,7 @@ import { useToast } from '../components/ui';
 import { WeekSetup } from '../components/WeekSetup';
 import { DataGapNotes } from '../components/EmptyStates';
 import { toggleIgnoreDetectedRest, toggleRestWeek, toggleSkipRest } from '../lib/restWeeks';
+import { fmtTime } from '../engine/teamEvents';
 import { dayWithoutOverrides, useApp } from '../lib/store';
 import { weekTotals, type WeekTotals } from '../engine/weekTotals';
 import { FormBadge } from '../components/FormBadge';
@@ -59,6 +60,17 @@ export function WeekPage() {
   const sunday = addDays(monday, 6);
   const pastDays = range(monday, Math.max(0, diffDays(app.asOf, monday)));
   const thisWeek = plan.days.filter((d) => d.date <= sunday);
+  // today's ride done: today shows what you did and its review, like the days before it
+  const rodeToday = app.data.activities.some((a) => a.date === app.asOf && !a.isStrength && a.movingSec > 600);
+  const stillToDo = (d: (typeof plan.days)[number]) => {
+    const lifted = app.data.activities.some((a) => a.date === d.date && a.isStrength);
+    const t = week.days[d.date]?.strengthTime;
+    const parts = [
+      d.strength && !lifted ? `🏋 ${d.strength.title}${t ? ` · ${fmtTime(t)}` : ''}` : null,
+      d.mobility ? `🧘 ${d.mobility.title}` : null,
+    ].filter(Boolean);
+    return parts.length ? parts.join(' · ') : null;
+  };
   // All of next week (Mon–Sun): from the current plan where it reaches, then from the following 7 days' plan
   const nextMonday = addDays(sunday, 1);
   const nextWeek = range(nextMonday, 7)
@@ -393,7 +405,7 @@ export function WeekPage() {
         {pastDays.map((date) => (
           <PastDay key={date} date={date} />
         ))}
-        {thisWeek.map((d) => renderDay(d))}
+        {thisWeek.map((d) => (d.date === app.asOf && rodeToday ? <PastDay key={d.date} date={d.date} today still={stillToDo(d)} plan={renderDay(d)} /> : renderDay(d)))}
       </div>
       <WeekTotalsNote t={thisTotals} label="This week" now={app.asOf > monday} />
       {nextWeek.length > 0 && (
