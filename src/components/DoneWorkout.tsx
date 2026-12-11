@@ -1,3 +1,4 @@
+import { ALL_WORKOUTS } from '../engine/workouts';
 import { useEffect, useState } from 'react';
 import { detectFromSummary, detectWorkout, fmtEffort, lapsLookStructured, type Detected } from '../engine/detect';
 import type { Activity } from '../engine/types';
@@ -65,4 +66,16 @@ export function DoneWorkout({ activity, athleteId, ftp }: { activity: Activity; 
 export function doneLabel(a: Activity, ftp: number | null): string | null {
   const d = detectFromSummary(a, ftp);
   return d.kind === 'other' ? null : d.name;
+}
+
+const TEMPLATE_NAMES = ALL_WORKOUTS.map((w) => w.name.toLowerCase()).filter((n) => n.length >= 5);
+/** A name a device or app gave the ride (or the workout's own name) — not one the rider wrote. */
+export function genericRideName(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  if (/^((morning|afternoon|evening|night|lunch) ride|ride|indoor cycling|virtual ride|.+ cycling|zwift - .*|trainerroad - .*)$/.test(n)) return true;
+  return TEMPLATE_NAMES.some((t) => n === t || n.startsWith(t) || n.includes(` - ${t}`));
+}
+/** What a ride was, read from the ride (as on the Calendar). A name you gave it, like "Banquet Ride", stays. */
+export function didName(a: Activity, ftp: number | null): string {
+  return genericRideName(a.name) ? doneLabel(a, a.ftp ?? ftp) ?? a.name : a.name;
 }

@@ -1,6 +1,7 @@
 import { useApp } from '../lib/store';
 import { RideContextPicker } from './RideContextPicker';
 import { ReviewToggle } from './WorkoutReview';
+import { didName } from './DoneWorkout';
 import { useMemo, useState } from 'react';
 import type { ComplianceDay } from '../engine/compliance';
 import { dowShort, fmtLong, fmtMinutes, fmtShort, fromISO } from '../engine/dates';
@@ -166,6 +167,9 @@ export function ComplianceStrip({
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const sel = days.find((d) => d.date === open) ?? null;
+  const app = useApp();
+  // what a ride was, read from the ride (as on the Calendar), not the name your device gave it
+  const did = (a: ComplianceDay['done'][number]) => didName(a, app.ftp);
   return (
     <div className="card">
       <div className="card-head">
@@ -190,7 +194,7 @@ export function ComplianceStrip({
                   </span>
                 )}
               </span>
-              <span className="tile-name">{act ? act.name : d.planned ? d.planned.name : 'Rest'}</span>
+              <span className="tile-name">{d.planned ? d.planned.name : act ? did(act) : 'Rest'}</span>
               <span className="tiny muted">{d.label}</span>
               {act && <span className="tiny">{fb ? FEEDBACK_LABEL[fb] : <span className="muted">How did it feel?</span>}</span>}
             </button>
@@ -211,7 +215,7 @@ export function ComplianceStrip({
             {sel.done.map((a) => (
               <span key={a.id}>
                 {' '}
-                · did <b>{a.name}</b> ({fmtMinutes(a.movingSec / 60)}
+                · did <b>{did(a)}</b> ({fmtMinutes(a.movingSec / 60)}
                 {a.tss ? `, ${Math.round(a.tss)} TSS` : ''})
               </span>
             ))}
@@ -219,7 +223,7 @@ export function ComplianceStrip({
           {sel.done.map((a) => (
             <div key={a.id} className="row">
               <span className="small" style={{ fontWeight: 600 }}>
-                {a.name}: how hard was it?
+                {did(a)}: how hard was it?
               </span>
               <div className="seg">
                 {(Object.keys(FEEDBACK_LABEL) as Feedback[]).map((f) => (

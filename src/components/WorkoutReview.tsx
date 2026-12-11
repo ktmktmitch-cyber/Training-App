@@ -5,6 +5,22 @@ import { shortSleepOn } from '../engine/rideContext';
 import type { Activity, CalendarEvent } from '../engine/types';
 import { fetchActivityLaps, fetchActivityStreams, fetchEvents, parseWorkoutDoc } from '../lib/intervals';
 import { useApp } from '../lib/store';
+import { instantiate } from '../engine/planner';
+import { WORKOUT_BY_ID } from '../engine/workouts';
+import { didName } from './DoneWorkout';
+import type { PlanSnapshot } from '../engine/compliance';
+
+/** The app's own record of a day's workout, rebuilt step by step (its level, or the one that gives its name). */
+export function snapshotWorkout(s: PlanSnapshot | undefined) {
+  const t = s ? WORKOUT_BY_ID[s.templateId] : undefined;
+  if (!s || !t) return null;
+  const levels = s.level != null ? [s.level] : Array.from({ length: t.levels }, (_, i) => i);
+  for (const l of levels) {
+    const w = instantiate(t, s.durationMin, l, null, undefined, []);
+    if (s.level != null || w.name === s.name) return w;
+  }
+  return null;
+}
 
 const STATUS: Record<StepStatus, { label: string; cls: string }> = {
   on: { label: 'On target', cls: 'good' },
@@ -46,7 +62,9 @@ export function WorkoutReview({ activity: a }: { activity: Activity }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a.id]);
 
-  const blocks = useMemo(() => (ev?.workoutDoc ? parseWorkoutDoc(ev.workoutDoc, ftp) : null), [ev, ftp]);
+  // Only the app's own workout on the calendar: its record of the day is the plan (as in "Last 7 days")
+  const fromSnap = useMemo(() => (!ev || (ev.externalId ?? '').startsWith('trainingapp') ? snapshotWorkout(snapshot) : null), [ev, snapshot]);
+  const blocks = useMemo(() => (fromSnap ? fromSnap.blocks : ev?.workoutDoc ? parseWorkoutDoc(ev.workoutDoc, ftp) : null), [fromSnap, ev, ftp]);
   const steps = useMemo(() => (blocks ? flattenBlocks(blocks) : []), [blocks]);
 
   useEffect(() => {
@@ -76,13 +94,13 @@ export function WorkoutReview({ activity: a }: { activity: Activity }) {
   if (!matched) return <p className="small muted">Loading laps…</p>;
 
   const r = reviewWorkout({
-    planned: { secs: ev?.plannedSec ?? (snapshot ? snapshot.durationMin * 60 : null), tss: ev?.plannedTss ?? snapshot?.tss ?? null, blocks },
+    planned: fromSnap && snapshot ? { secs: snapshot.durationMin * 60, tss: snapshot.tss, blocks } : { secs: ev?.plannedSec ?? (snapshot ? snapshot.durationMin * 60 : null), tss: ev?.plannedTss ?? snapshot?.tss ?? null, blocks },
     actual: { secs: a.movingSec, tss: a.tss, ifactor: a.intensity, np: a.normalizedPower },
     ftp,
     matched: matched.m,
     source: matched.source,
   });
-  const name = ev?.name ?? snapshot?.name ?? 'Planned workout';
+  const name = (fromSnap && snapshot?.name) || ev?.name || snapshot?.name || 'Planned workout';
   const maxPct = Math.max(120, ...r.steps.map((s) => Math.max(s.step.high, s.pct ?? 0))) + 5;
   const total = r.steps.reduce((x, s) => x + s.step.secs, 0) || 1;
 
@@ -95,7 +113,7 @@ export function WorkoutReview({ activity: a }: { activity: Activity }) {
         </div>
         <div className="stack" style={{ gap: 2, flex: 1, minWidth: 0 }}>
           <span className="small">
-            Planned <b>{name}</b> · did <b>{a.name}</b>
+            Planned <b>{name}</b> · did <b>{didName(a, ftp)}</b>
           </span>
           {r.notes.map((n, i) => (
             <span key={i} className="tiny ink2">
