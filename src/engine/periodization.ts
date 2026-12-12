@@ -388,6 +388,8 @@ export function lastRestFromActivities(activities: Activity[], asOf: ISODate): L
 
 /** Below this weekly load there's too little training to call anything a rest week (the planner's own floor). */
 export const REST_MIN_LOAD = 150;
+/** Average weekly load since the last rest week below which a rest week isn't needed yet (~6 h of moderate riding). */
+export const REST_DUE_LOAD = 300;
 
 export interface LastRest {
   /** Monday of the last rest week or break (null = none found in the history) */
@@ -403,6 +405,8 @@ export interface LastRest {
   span: number;
   /** the last completed week was a break: not training lately, so nothing is overdue */
   inactive: boolean;
+  /** average weekly load (TSS) since that week (or over the whole history if none) */
+  avgSince: number;
 }
 
 /**
@@ -422,12 +426,16 @@ export function lastRestWeek(weeks: WeekLoad[], asOf: ISODate): LastRest {
     weeksAgo: week ? Math.round(diffDays(mondayOf(asOf), week) / 7) : null,
     span: Math.max(0, weeks.length - 3),
     inactive: !!weeks.length && weeks[weeks.length - 1].load < REST_MIN_LOAD,
+    avgSince: (() => {
+      const since = week ? weeks.filter((w) => w.week > week) : weeks;
+      return since.length ? Math.round(since.reduce((s, w) => s + w.load, 0) / since.length) : 0;
+    })(),
   };
 }
 
-/** Overdue: training steadily for 6+ weeks with no rest week or break. */
+/** Overdue: 6+ weeks of steady training, at a load high enough to need a rest week, with no rest week or break. */
 export function restOverdue(l: LastRest | null): boolean {
-  if (!l || l.inactive) return false;
+  if (!l || l.inactive || l.avgSince < REST_DUE_LOAD) return false;
   return l.week ? (l.weeksAgo ?? 0) >= 6 : l.span >= 6;
 }
 

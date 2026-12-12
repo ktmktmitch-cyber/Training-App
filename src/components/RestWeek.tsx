@@ -37,7 +37,7 @@ export function LastRestCard({ last, who }: { last: LastRest; who?: string }) {
         <b>{restWeekText(last)}</b>
       </p>
       <p className="tiny muted" style={{ marginTop: 6 }}>
-        A week counts as a rest week when {who ? `${who}’s` : 'your'} training load was under 60 % of the three weeks before (or under 75 % with no hard sessions) — the same rule the plan uses. A week of time off (under 150 TSS) counts too.
+        A week counts as a rest week when {who ? `${who}’s` : 'your'} training load was under 60 % of the three weeks before (or under 75 % with no hard sessions) — the same rule the plan uses. A week of time off (under 150 TSS) counts too, and a rest week only becomes due once training averages 300+ TSS a week.
         {long ? ' Most riders need one every 3–5 weeks to absorb training.' : ''}
       </p>
     </div>

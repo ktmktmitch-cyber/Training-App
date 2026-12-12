@@ -274,6 +274,12 @@ describe('last rest week: one calculation everywhere', () => {
     expect(l.week).toBeNull();
     expect(restOverdue(l)).toBe(true);
   });
+  it('light but steady training never makes a rest week overdue', () => {
+    const light = lastRestWeek(steady(0, [220, 240, 230, 250, 240, 230, 220, 250, 240, 230]), asOf);
+    expect(light.week).toBeNull();
+    expect(light.avgSince).toBeLessThan(300);
+    expect(restOverdue(light)).toBe(false);
+  });
   it('a week of time off counts, and a rider who isn’t training isn’t overdue', () => {
     const off = lastRestWeek(steady(8, [40, 450, 450]), asOf);
     expect(off).toMatchObject({ weeksAgo: 3, tss: 40, inactive: false });
