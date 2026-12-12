@@ -10,6 +10,7 @@
 // "Now" is the last completed day: intervals.icu's value for today already counts today's *planned*
 // workout, which would show strain before you've ridden — so today counts only once you've trained.
 import { addDays, diffDays } from './dates';
+import { formZone } from './status';
 import type { TeamRider } from './team';
 import type { ISODate } from './types';
 
@@ -119,31 +120,30 @@ export function computeTrainingState(inp: StateInput): StateResult {
   const ctl28 = p28.ctl;
   const recent = t.filter((p) => diffDays(last.date, p.date) < 14).map((p) => p.ctl - p.atl);
   const avgForm14 = recent.reduce((a, b) => a + b, 0) / Math.max(1, recent.length);
-  const relForm = c >= 20 ? f / c : 0;
   const prs28 = (inp.prDates ?? []).filter((d) => diffDays(asOf, d) <= 28 && diffDays(asOf, d) >= 0);
   const prs56 = (inp.prDates ?? []).filter((d) => diffDays(asOf, d) <= 56 && diffDays(asOf, d) >= 0);
   const max90 = Math.max(...t.filter((p) => diffDays(last.date, p.date) <= 90).map((p) => p.ctl));
   const upThresh = Math.max(3, ctl28 * 0.08);
   const downThresh = Math.max(4, ctl28 * 0.12);
   const eftpDown = inp.eftpDelta28 != null && inp.eftpDelta28 < -2;
-  const pct = c >= 10 ? ` (${Math.round((f / c) * 100)}% of fitness)` : '';
+  const zone = ` (${formZone(f).label})`;
 
   // Weeks of deep fatigue without fitness rising is the more serious pattern: check it first
   if (avgForm14 < -25 && dd28 <= 1) return make('overreaching', `Form has averaged ${Math.round(avgForm14)} for two weeks but fitness isn’t rising (${sig(dd28)} in 4 weeks) — risk of overtraining. Plan a recovery week.`, dd28);
-  // Deep fatigue right now: intervals.icu's high-risk form zone (below −30 % of fitness, or −30 outright).
-  // The % only means something once fitness is established — at low fitness any ride swings it.
-  const deep = f < -30 || (c >= 20 && relForm < -0.3);
+  // Deep fatigue right now: the High risk form zone (below −30) — the same zones as the form badges and
+  // the team dashboard, so a form the app calls Optimal never makes you Strained
+  const deep = formZone(f).label === 'High risk';
   const rising = dd28 >= upThresh;
   const perfFalling = eftpDown || inp.perf === 'declining';
   // Fitness clearly rising (and performance not falling) is a productive block, even mid-overload:
   // that's Improving — the heavy fatigue is noted, not the headline. Only an extreme dip outranks it.
-  const extreme = f < -45 || (c >= 20 && relForm < -0.6);
+  const extreme = f < -45;
   if (deep && (!rising || perfFalling || extreme)) {
     return make(
       'strained',
       rising
-        ? `Fitness is rising (${sig(dd28)} in 4 weeks), but fatigue is far above it: form ${Math.round(f)}${pct}. Ease off for a few days so the work turns into fitness.`
-        : `Fatigue is far above fitness: form ${Math.round(f)}${pct} — high-risk zone. Ease off for a few days.`,
+        ? `Fitness is rising (${sig(dd28)} in 4 weeks), but fatigue is far above it: form ${Math.round(f)}${zone}. Ease off for a few days so the work turns into fitness.`
+        : `Fatigue is far above fitness: form ${Math.round(f)}${zone} — high-risk zone. Ease off for a few days.`,
       dd28,
     );
   }
@@ -157,7 +157,7 @@ export function computeTrainingState(inp: StateInput): StateResult {
     const why = dd28 >= upThresh ? `Fitness ${sig(dd28)} over 4 weeks` : `Load steady (${sig(dd28)} fitness) but performance is improving`;
     const prTxt = prs28.length ? ` · ${prs28.length} power PR${prs28.length === 1 ? '' : 's'} (≥1 min) this month` : '';
     const ft = inp.eftpDelta28 != null ? ` · eFTP ${inp.eftpDelta28 >= 0 ? '+' : ''}${inp.eftpDelta28}%` : '';
-    const tired = deep || f < -20 ? ` Fatigue is high right now: form ${Math.round(f)}${pct}. Keep the easy days easy so it turns into fitness.` : '';
+    const tired = deep || f < -20 ? ` Fatigue is high right now: form ${Math.round(f)}${zone}. Keep the easy days easy so it turns into fitness.` : '';
     return make('improving', `${why}${prTxt}${ft}.${tired}`, dd28);
   }
   if (c >= 20 && Math.abs(dd28) < 3 && prs56.length === 0 && inp.perf !== 'improving' && (inp.hoursUnreliable || inp.hours28 >= 10)) return make('plateau', `Training steadily, but fitness (${sig(dd28)} in 4 weeks) and power haven’t moved in 8 weeks — time to change the stimulus.`, dd28);
