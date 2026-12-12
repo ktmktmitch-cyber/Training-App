@@ -372,7 +372,7 @@ export function restWeeksFrom(weeks: WeekLoad[]): DetectedRest[] {
   for (let i = 3; i < weeks.length; i++) {
     const w = weeks[i];
     const usual = (weeks[i - 1].load + weeks[i - 2].load + weeks[i - 3].load) / 3;
-    if (usual < 150) continue; // too little history (or training) to tell
+    if (usual < REST_MIN_LOAD) continue; // too little history (or training) to tell
     if (w.load <= 0.6 * usual || (w.load <= 0.75 * usual && w.hard === 0)) out.push({ start: w.week, tss: Math.round(w.load), usual: Math.round(usual), hard: w.hard ?? 0 });
   }
   return out;
@@ -386,25 +386,49 @@ export function lastRestFromActivities(activities: Activity[], asOf: ISODate): L
   return lastRestWeek(activityWeeks(activities, mondayOf(addDays(asOf, 6 - REST_LOOKBACK_DAYS)), asOf), asOf);
 }
 
+/** Below this weekly load there's too little training to call anything a rest week (the planner's own floor). */
+export const REST_MIN_LOAD = 150;
+
 export interface LastRest {
-  /** Monday of the last rest week (null = none found in the history) */
+  /** Monday of the last rest week or break (null = none found in the history) */
   week: ISODate | null;
-  /** its load as a share of the three weeks before */
+  /** 'rest' = a rest week by the planner's rule; 'break' = barely trained that week (time off) */
+  kind: 'rest' | 'break' | null;
+  /** a rest week's load as a share of the three weeks before */
   pct: number | null;
+  /** that week's load (TSS) */
+  tss: number | null;
   weeksAgo: number | null;
   /** how many completed weeks were looked at */
   span: number;
+  /** the last completed week was a break: not training lately, so nothing is overdue */
+  inactive: boolean;
 }
 
+/**
+ * The last week that gave real recovery: a rest week by the planner's rule (detectRestWeeks), or a week
+ * of time off where load stayed under REST_MIN_LOAD — whichever is more recent.
+ */
 export function lastRestWeek(weeks: WeekLoad[], asOf: ISODate): LastRest {
-  const r = restWeeksFrom(weeks);
-  const last = r[r.length - 1];
+  const rest = restWeeksFrom(weeks).at(-1);
+  const brk = [...weeks].reverse().find((w) => w.load < REST_MIN_LOAD);
+  const useBreak = brk && (!rest || brk.week > rest.start);
+  const week = useBreak ? brk.week : (rest?.start ?? null);
   return {
-    week: last?.start ?? null,
-    pct: last ? Math.round((last.tss / Math.max(1, last.usual)) * 100) : null,
-    weeksAgo: last ? Math.round(diffDays(mondayOf(asOf), last.start) / 7) : null,
+    week,
+    kind: useBreak ? 'break' : rest ? 'rest' : null,
+    pct: !useBreak && rest ? Math.round((rest.tss / Math.max(1, rest.usual)) * 100) : null,
+    tss: useBreak ? Math.round(brk.load) : rest ? rest.tss : null,
+    weeksAgo: week ? Math.round(diffDays(mondayOf(asOf), week) / 7) : null,
     span: Math.max(0, weeks.length - 3),
+    inactive: !!weeks.length && weeks[weeks.length - 1].load < REST_MIN_LOAD,
   };
+}
+
+/** Overdue: training steadily for 6+ weeks with no rest week or break. */
+export function restOverdue(l: LastRest | null): boolean {
+  if (!l || l.inactive) return false;
+  return l.week ? (l.weeksAgo ?? 0) >= 6 : l.span >= 6;
 }
 
 export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate, activities?: Activity[]): MacroPlan {
