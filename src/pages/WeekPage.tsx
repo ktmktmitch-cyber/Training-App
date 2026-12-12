@@ -1,5 +1,5 @@
 import { isCoachRestEvent, isHard, isReplacedCoachNote } from '../engine/planner';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { addDays, diffDays, dow, dowLong, dowShort, fmtMinutes, fmtShort, mondayOf, range } from '../engine/dates';
 import { workoutDescription } from '../engine/icuExport';
 import { canChooseRest, canSkipRest, PHASE_LABELS } from '../engine/periodization';
@@ -9,6 +9,9 @@ import { PastDay } from '../components/PastDay';
 import { ComplianceStrip, NextWorkoutCard } from '../components/insights';
 import { TagPicker } from '../components/JournalCard';
 import { ReadinessCard } from '../components/ReadinessCard';
+import { FtpTestCard } from '../components/FtpTestCard';
+import { RecentRaceNudge } from '../components/RaceDay';
+import { ftpTestAdvice } from '../engine/ftpTest';
 import { useToast } from '../components/ui';
 import { WeekSetup } from '../components/WeekSetup';
 import { DataGapNotes } from '../components/EmptyStates';
@@ -23,6 +26,7 @@ export function WeekPage() {
   const { plan, week, settings } = app;
   const [editing, setEditing] = useState<'this' | 'next' | null>(null);
   const [toast, showToast] = useToast();
+  const ftpAdvice = useMemo(() => ftpTestAdvice(app.performance.ftp, app.data.activities, plan.days, app.asOf), [app.performance.ftp, app.data.activities, plan.days, app.asOf]);
 
   /** the day handed back to the plan / your coach, keeping what you set for the day itself (times, caps…) */
   const untouched = (date: string, cur: DayConfig | undefined) => dayWithoutOverrides(cur, settings.usualDays[dow(date)]);
@@ -292,6 +296,15 @@ export function WeekPage() {
         onToast={showToast}
       />
 
+      <RecentRaceNudge />
+      <FtpTestCard
+        advice={ftpAdvice}
+        asOf={app.asOf}
+        onSchedule={(date, workoutId, durationMin) => {
+          app.schedule(date, { workoutId, durationMin, level: 0 });
+          showToast('FTP test scheduled');
+        }}
+      />
       <ReadinessCard
         r={app.readiness}
         asOf={app.asOf}
