@@ -13,6 +13,8 @@ import { TAG_BY_KEY } from '../engine/journal';
 import { HeatCard } from '../components/HeatCard';
 import { DataGapNotes } from '../components/EmptyStates';
 import { useApp } from '../lib/store';
+import { useTeam } from '../lib/team';
+import { RiderDetail } from './TeamPage';
 
 function rolling(vals: (number | null)[], n: number): (number | null)[] {
   return vals.map((_, i) => {
@@ -32,6 +34,11 @@ export function TrendsPage() {
     const t = q ? new URLSearchParams(q).get('tab') : null;
     return t === 'recovery' || t === 'load' ? t : 'performance';
   });
+  const team = useTeam();
+  const riders = (team.team?.riders ?? []).filter((r) => r.state === 'ok' && r.id !== (app.account?.id ?? app.data.profile?.id));
+  const [who, setWho] = useState<string | null>(null);
+  const rider = riders.find((r) => r.id === who) ?? null;
+  const isCoach = team.source === 'url' && app.canPush && (!app.account || app.account.role === 'coach');
   const days = 90;
   const dates = useMemo(() => Array.from({ length: days }, (_, i) => addDays(asOf, -(days - 1 - i))), [asOf]);
   const byDate = useMemo(() => new Map(data.wellness.map((w) => [w.date, w])), [data.wellness]);
@@ -92,10 +99,41 @@ export function TrendsPage() {
   const hasHrv = hrv.some((v) => v != null);
   const hasRhr = rhr.some((v) => v != null);
 
+  // Whose progress: you, or (like the Calendar) a teammate from the team data — with their readiness,
+  // HRV and full-history analysis for the coach once their detailed metrics are loaded
+  const picker = riders.length > 0 && (
+    <select className="select" style={{ maxWidth: 190 }} value={who ?? ''} onChange={(e) => setWho(e.target.value || null)} aria-label="Whose progress">
+      <option value="">My progress</option>
+      {[...riders].sort((a, b) => a.rider.localeCompare(b.rider)).map((r) => (
+        <option key={r.id} value={r.id}>
+          {r.rider}
+        </option>
+      ))}
+    </select>
+  );
+  if (rider) {
+    return (
+      <>
+        <div className="row">
+          <h1 style={{ margin: 0 }}>Progress</h1>
+          {picker}
+          <span className="spacer" />
+          {isCoach && team.deepAvailable && (
+            <button className="btn sm" onClick={team.loadDeep} disabled={!!team.deepProgress}>
+              {team.deepProgress ? `Loading ${team.deepProgress.done}/${team.deepProgress.total}…` : team.deep[rider.id] ? 'Refresh detailed metrics' : 'Load detailed metrics'}
+            </button>
+          )}
+        </div>
+        <RiderDetail r={rider} m={team.metrics[rider.id]} riders={riders} onPick={setWho} coach={isCoach} deep={team.deep[rider.id]} picker={false} />
+      </>
+    );
+  }
+
   return (
     <>
       <div className="row">
-        <h1>Progress</h1>
+        <h1 style={{ margin: 0 }}>Progress</h1>
+        {picker}
         <span className="spacer" />
         <StatusChip status={app.status} />
       </div>
