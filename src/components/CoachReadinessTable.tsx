@@ -1,7 +1,8 @@
 import { fmtShort } from '../engine/dates';
 import { riderAvailability, riderLastRest, type DeepRider, type RiderMetrics, type TeamRider } from '../engine/team';
 import { StatusIcon } from './ui';
-import { restWeekText } from './RestWeek';
+import { teamRestText, teamRestUnclear } from './RestWeek';
+import { restOverdue } from '../engine/periodization';
 
 const dash = '—';
 
@@ -17,10 +18,10 @@ export function CoachReadinessTable({ riders, metrics, deep, asOf, onOpen, loadi
   });
   const restCell = (r: TeamRider) => {
     const l = riderLastRest(r, asOf);
-    const overdue = !l ? false : l.week ? (l.weeksAgo ?? 0) >= 6 : l.span >= 6;
+    const overdue = !teamRestUnclear(r, l) && restOverdue(l);
     return (
-      <td className={`small${overdue ? ' warn-ink' : ''}`} title={restWeekText(l)}>
-        {restWeekText(l, true)}
+      <td className={`small${overdue ? ' warn-ink' : ''}`} title={teamRestText(r, l)}>
+        {teamRestText(r, l, true)}
       </td>
     );
   };

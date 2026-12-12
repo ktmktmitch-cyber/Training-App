@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, mondayOf } from '../src/engine/dates';
-import { buildMacroPlan, detectRestWeeks, lastRestFromActivities, REST_LOOKBACK_DAYS } from '../src/engine/periodization';
+import { buildMacroPlan, detectRestWeeks, lastRestFromActivities, lastRestWeek, REST_LOOKBACK_DAYS, restOverdue } from '../src/engine/periodization';
 import { riderLastRest, type TeamRider } from '../src/engine/team';
 import { assessReadiness } from '../src/engine/readiness';
 import { recentLoad } from '../src/engine/recentLoad';
@@ -268,9 +268,20 @@ describe('last rest week: one calculation everywhere', () => {
     expect(riderLastRest(r, asOf)).toEqual(lastRestFromActivities(acts, asOf));
     expect(riderLastRest({ ...r, weekly_load: undefined }, asOf)).toBeNull();
   });
-  it('says so when there is none', () => {
-    const l = lastRestFromActivities(history(asOf, []), asOf);
+  const steady = (n: number, last: number[] = []) => [...Array.from({ length: n }, () => 450), ...last].map((load, i, a) => ({ week: addDays(mondayOf(asOf), -7 * (a.length - i)), load, hard: 2 }));
+  it('training steadily with no rest week is overdue', () => {
+    const l = lastRestWeek(steady(10), asOf);
     expect(l.week).toBeNull();
-    expect(l.span).toBeGreaterThan(0);
+    expect(restOverdue(l)).toBe(true);
+  });
+  it('a week of time off counts, and a rider who isn’t training isn’t overdue', () => {
+    const off = lastRestWeek(steady(8, [40, 450, 450]), asOf);
+    expect(off).toMatchObject({ weeksAgo: 3, tss: 40, inactive: false });
+    // a light week that the rest rule can't judge (too little training before it) still counts as a break
+    expect(lastRestWeek(steady(0, [100, 100, 100, 100, 450, 450]), asOf)).toMatchObject({ kind: 'break', weeksAgo: 3 });
+    expect(restOverdue(off)).toBe(false);
+    const idle = lastRestWeek(steady(8, [0, 0, 0]), asOf);
+    expect(idle.inactive).toBe(true);
+    expect(restOverdue(idle)).toBe(false);
   });
 });
