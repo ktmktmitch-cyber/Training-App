@@ -1,3 +1,4 @@
+import { RaceResultsCard } from '../components/RaceDay';
 import { addDays, diffDays, fmtMinutes, fmtShort, mondayOf } from '../engine/dates';
 import { canChooseRest, canSkipRest, EVENT_LABELS, PHASE_LABELS, raceLengthOptions, taperDaysFor } from '../engine/periodization';
 import { projectSeason } from '../engine/projection';
@@ -76,6 +77,7 @@ export function SeasonPage() {
     <>
       <h1>Season plan</h1>
       <RacesCard />
+      <RaceResultsCard />
       <WeeksOffCard />
       <CampsCard />
       <div className="card stack-lg">

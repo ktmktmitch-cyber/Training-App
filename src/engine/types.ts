@@ -184,11 +184,26 @@ export interface GoalSettings {
   awayWeeks?: ISODate[]; // Mondays of weeks you can't train at all (travel, vacation)
   offRanges?: { id: string; start: ISODate; end: ISODate; note?: string }[]; // exact days off (e.g. back mid-week)
   races?: PlannedRace[]; // races you added in the app
+  /** how your races went: placing, notes and the ride, keyed by date|name */
+  results?: RaceResult[];
   /** training camps (e.g. a winter base trip): high-volume Zone 2 days, an easy run-in and recovery after */
   camps?: TrainingCamp[];
 }
 
 export type RacePriority = 'A' | 'B' | 'C';
+
+export interface RaceResult {
+  key: string;
+  date: ISODate;
+  name: string;
+  place?: number | null;
+  field?: number | null;
+  /** 1 = awful … 5 = great */
+  rating?: number | null;
+  notes?: string;
+  /** the intervals.icu activity that was the race */
+  activityId?: string | null;
+}
 
 export interface PlannedRace {
   id: string;
