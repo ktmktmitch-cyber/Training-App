@@ -1,6 +1,7 @@
 import { fmtShort } from '../engine/dates';
-import { riderAvailability, type DeepRider, type RiderMetrics, type TeamRider } from '../engine/team';
+import { riderAvailability, riderLastRest, type DeepRider, type RiderMetrics, type TeamRider } from '../engine/team';
 import { StatusIcon } from './ui';
+import { restWeekText } from './RestWeek';
 
 const dash = '—';
 
@@ -14,6 +15,15 @@ export function CoachReadinessTable({ riders, metrics, deep, asOf, onOpen, loadi
     const rb = metrics[b.id]?.readiness?.status ?? 'unknown';
     return order[ra] - order[rb] || a.rider.localeCompare(b.rider);
   });
+  const restCell = (r: TeamRider) => {
+    const l = riderLastRest(r, asOf);
+    const overdue = !l ? false : l.week ? (l.weeksAgo ?? 0) >= 6 : l.span >= 6;
+    return (
+      <td className={`small${overdue ? ' warn-ink' : ''}`} title={restWeekText(l)}>
+        {restWeekText(l, true)}
+      </td>
+    );
+  };
   return (
     <div className="card">
       <div className="card-head">
@@ -35,6 +45,7 @@ export function CoachReadinessTable({ riders, metrics, deep, asOf, onOpen, loadi
               <th className="num">Form</th>
               <th>Status</th>
               <th>Availability</th>
+              <th title="Last week whose load was well below the 3 weeks before it — the plan's rest-week rule">Last rest week</th>
             </tr>
           </thead>
           <tbody>
@@ -50,6 +61,7 @@ export function CoachReadinessTable({ riders, metrics, deep, asOf, onOpen, loadi
                     <td colSpan={7} className="muted small">
                       {d?.error ? (d.notShared ?? /\b(401|403)\b|forbidden|permission/i.test(d.error) ? 'Not shared with you on intervals.icu (they need to add you as coach)' : 'Couldn’t load just now — tap Load details to retry') : 'Loading…'}
                     </td>
+                    {restCell(r)}
                   </tr>
                 );
               return (
@@ -85,6 +97,7 @@ export function CoachReadinessTable({ riders, metrics, deep, asOf, onOpen, loadi
                     {av.sickRecent.length > 0 && av.today !== 'sick' ? <span className="tiny muted"> · sick {av.sickRecent.map((x) => fmtShort(x)).slice(-2).join(', ')}</span> : null}
                     {av.next ? <span className="tiny muted"> · next: {av.next}</span> : null}
                   </td>
+                  {restCell(r)}
                 </tr>
               );
             })}

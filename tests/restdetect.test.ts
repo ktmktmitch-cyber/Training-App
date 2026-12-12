@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, mondayOf } from '../src/engine/dates';
-import { buildMacroPlan, detectRestWeeks } from '../src/engine/periodization';
+import { buildMacroPlan, detectRestWeeks, lastRestFromActivities, REST_LOOKBACK_DAYS } from '../src/engine/periodization';
+import { riderLastRest, type TeamRider } from '../src/engine/team';
 import { assessReadiness } from '../src/engine/readiness';
 import { recentLoad } from '../src/engine/recentLoad';
 import type { Activity, Wellness } from '../src/engine/types';
@@ -242,5 +243,34 @@ describe('short sleep the night before', () => {
   });
   it('your own tags win', () => {
     expect(withJournalContext([r], { r1: ['caffeine'] }, {}, nights(7.5, 4))).toEqual({ r1: ['caffeine'] });
+  });
+});
+
+describe('last rest week: one calculation everywhere', () => {
+  const asOf = '2026-12-01';
+  const acts = history(asOf, [[ride('1', 120), ride('3', 60)], [ride('1', 100, 0.9), ride('3', 90, 0.88), ride('5', 150), ride('6', 110)], [ride('1', 100, 0.9), ride('3', 90, 0.88), ride('5', 150), ride('6', 110)]]);
+  it('is the latest week the planner itself detects as a rest week', () => {
+    const l = lastRestFromActivities(acts, asOf);
+    const planner = detectRestWeeks(acts, asOf);
+    expect(l.week).toBe(planner[planner.length - 1].start);
+    expect(l.week).toBe(addDays(mondayOf(asOf), -21));
+    expect(l.weeksAgo).toBe(3);
+    expect(l.pct).toBe(40);
+  });
+  it('team weekly totals give the same answer as the rider’s own activities', () => {
+    const cur = mondayOf(asOf);
+    const weekly = [] as { week: string; load: number; hard: number }[];
+    for (let m = mondayOf(addDays(asOf, 6 - REST_LOOKBACK_DAYS)); m < cur; m = addDays(m, 7)) {
+      const wk = acts.filter((a) => a.date >= m && a.date <= addDays(m, 6));
+      weekly.push({ week: m, load: wk.reduce((s, a) => s + (a.tss ?? 0), 0), hard: wk.filter((a) => (a.intensity ?? 0) >= 0.85).length });
+    }
+    const r = { id: 'x', rider: 'X', weekly_load: weekly } as unknown as TeamRider;
+    expect(riderLastRest(r, asOf)).toEqual(lastRestFromActivities(acts, asOf));
+    expect(riderLastRest({ ...r, weekly_load: undefined }, asOf)).toBeNull();
+  });
+  it('says so when there is none', () => {
+    const l = lastRestFromActivities(history(asOf, []), asOf);
+    expect(l.week).toBeNull();
+    expect(l.span).toBeGreaterThan(0);
   });
 });

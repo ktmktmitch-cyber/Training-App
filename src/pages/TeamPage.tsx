@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtLong, fmtShort } from '../engine/dates';
 import { FOCUS_LABEL, type FocusKey } from '../engine/loadFocus';
 import { FORM_ZONES } from '../engine/status';
-import { POWER_KEY_LABEL, POWER_KEYS, type DeepRider, type RiderMetrics, type TeamRider } from '../engine/team';
+import { POWER_KEY_LABEL, POWER_KEYS, riderLastRest, type DeepRider, type RiderMetrics, type TeamRider } from '../engine/team';
+import { restWeekText } from '../components/RestWeek';
 import { BarChart, LineChart } from '../components/charts';
 import { LoadFocusCard } from '../components/insights';
 import { Seg, StatusIcon, useToast } from '../components/ui';
@@ -733,6 +734,9 @@ export function RiderDetail({ r, m, riders, onPick, coach, deep, picker = true }
         <StateBadge state={state} />
         <span className="small ink2">{state.why}</span>
       </div>
+      <p className="small" style={{ margin: 0 }}>
+        <span className="muted">Last rest week:</span> {restWeekText(isMe ? appCtx.lastRest : riderLastRest(r, appCtx.asOf))}
+      </p>
       <Seg<'performance' | 'load' | 'recovery'>
         value={tab}
         onChange={setTab}

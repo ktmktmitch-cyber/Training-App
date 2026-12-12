@@ -11,6 +11,7 @@ import { BestEffortsCard, EfficiencyCard, FtpCard, ImprovementCard, StalenessCar
 import { Seg, useToast } from '../components/ui';
 import { TAG_BY_KEY } from '../engine/journal';
 import { HeatCard } from '../components/HeatCard';
+import { LastRestCard } from '../components/RestWeek';
 import { DataGapNotes } from '../components/EmptyStates';
 import { useApp } from '../lib/store';
 import { useTeam } from '../lib/team';
@@ -103,6 +104,7 @@ export function TrendsPage() {
       vo2History: app.vo2History,
       vo2: app.vo2,
       staleness: app.staleness,
+      lastRest: app.lastRest,
       upcoming: app.plan.days.filter((d) => d.date > app.asOf).map((d) => ({ date: d.date, tss: d.ride?.tss ?? 0 })),
     }),
     [app],
@@ -265,6 +267,7 @@ export function TrendsPage() {
         <LoadFocusCard focus={v.loadFocus} />
         <StalenessCard s={v.staleness} />
       </div>
+      <LastRestCard last={v.lastRest} who={self ? undefined : rider!.rider} />
       <ProgressionCard progression={v.progression} />
       {trends.notes.length > 0 && (
         <div className="card">

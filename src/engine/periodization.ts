@@ -342,20 +342,69 @@ export interface DetectedRest {
  * absorb a block — intensity is what drives most of the fatigue). Only recent weeks (default 6).
  */
 export function detectRestWeeks(activities: Activity[], asOf: ISODate, lookback = 6): DetectedRest[] {
-  const cur = mondayOf(asOf);
-  const week = (m: ISODate) => {
+  return restWeeksFrom(activityWeeks(activities, addDays(mondayOf(asOf), -7 * (lookback + 3)), asOf));
+}
+
+/** Completed Monday weeks from `from` (a Monday) to the week before asOf: summed activity TSS + hard sessions. */
+export function activityWeeks(activities: Activity[], from: ISODate, asOf: ISODate): WeekLoad[] {
+  const out: WeekLoad[] = [];
+  for (let m = mondayOf(from); m < mondayOf(asOf); m = addDays(m, 7)) {
     const acts = activities.filter((a) => a.date >= m && a.date <= addDays(m, 6));
-    return { tss: acts.reduce((s, a) => s + (a.tss ?? 0), 0), hard: acts.filter(isHardSession).length };
-  };
-  const out: DetectedRest[] = [];
-  for (let k = 1; k <= lookback; k++) {
-    const m = addDays(cur, -7 * k);
-    const w = week(m);
-    const usual = (week(addDays(m, -7)).tss + week(addDays(m, -14)).tss + week(addDays(m, -21)).tss) / 3;
-    if (usual < 150) continue; // too little history (or training) to tell
-    if (w.tss <= 0.6 * usual || (w.tss <= 0.75 * usual && w.hard === 0)) out.push({ start: m, tss: Math.round(w.tss), usual: Math.round(usual), hard: w.hard });
+    out.push({ week: m, load: acts.reduce((s, a) => s + (a.tss ?? 0), 0), hard: acts.filter(isHardSession).length });
   }
-  return out.sort((a, b) => a.start.localeCompare(b.start));
+  return out;
+}
+
+/** Weekly totals for completed Monday weeks (oldest first): training load and how many hard sessions. */
+export interface WeekLoad {
+  week: ISODate;
+  load: number;
+  /** hard sessions that week (null = not known: then only the load rule applies) */
+  hard: number | null;
+}
+
+/**
+ * The rest weeks in a run of weekly totals — the one rule the planner and every "last rest week" display
+ * use: load under 60 % of the previous three weeks' average, or under 75 % with no hard sessions.
+ */
+export function restWeeksFrom(weeks: WeekLoad[]): DetectedRest[] {
+  const out: DetectedRest[] = [];
+  for (let i = 3; i < weeks.length; i++) {
+    const w = weeks[i];
+    const usual = (weeks[i - 1].load + weeks[i - 2].load + weeks[i - 3].load) / 3;
+    if (usual < 150) continue; // too little history (or training) to tell
+    if (w.load <= 0.6 * usual || (w.load <= 0.75 * usual && w.hard === 0)) out.push({ start: w.week, tss: Math.round(w.load), usual: Math.round(usual), hard: w.hard ?? 0 });
+  }
+  return out;
+}
+
+/** How far back "last rest week" looks: the same 120 days of history the app loads. */
+export const REST_LOOKBACK_DAYS = 120;
+
+/** The last rest week, by the planner's own rule on the same weekly totals (detectRestWeeks). */
+export function lastRestFromActivities(activities: Activity[], asOf: ISODate): LastRest {
+  return lastRestWeek(activityWeeks(activities, mondayOf(addDays(asOf, 6 - REST_LOOKBACK_DAYS)), asOf), asOf);
+}
+
+export interface LastRest {
+  /** Monday of the last rest week (null = none found in the history) */
+  week: ISODate | null;
+  /** its load as a share of the three weeks before */
+  pct: number | null;
+  weeksAgo: number | null;
+  /** how many completed weeks were looked at */
+  span: number;
+}
+
+export function lastRestWeek(weeks: WeekLoad[], asOf: ISODate): LastRest {
+  const r = restWeeksFrom(weeks);
+  const last = r[r.length - 1];
+  return {
+    week: last?.start ?? null,
+    pct: last ? Math.round((last.tss / Math.max(1, last.usual)) * 100) : null,
+    weeksAgo: last ? Math.round(diffDays(mondayOf(asOf), last.start) / 7) : null,
+    span: Math.max(0, weeks.length - 3),
+  };
 }
 
 export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate, activities?: Activity[]): MacroPlan {
