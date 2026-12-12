@@ -4,12 +4,14 @@ import { useApp } from '../lib/store';
 import type { ReactNode } from 'react';
 import { ReviewToggle } from './WorkoutReview';
 import { didName } from './DoneWorkout';
+import { MobilityBlock } from './MobilityCard';
+import type { MobilitySession } from '../engine/mobility';
 
 /**
  * A day earlier this week — or today once you've done its ride: what was planned, what you did, and a
  * review of how it went. Today also lists what's still to do and keeps the day's plan one tap away.
  */
-export function PastDay({ date, today, still, plan }: { date: ISODate; today?: boolean; still?: string | null; plan?: ReactNode }) {
+export function PastDay({ date, today, still, mobility, plan }: { date: ISODate; today?: boolean; still?: string | null; mobility?: MobilitySession | null; plan?: ReactNode }) {
   const app = useApp();
   const acts = app.data.activities.filter((a) => a.date === date && a.movingSec >= 300);
   const cal = app.events.filter((e) => e.date === date && e.category === 'WORKOUT');
@@ -46,6 +48,16 @@ export function PastDay({ date, today, still, plan }: { date: ISODate; today?: b
             <span className="small">{plannedName ? <>Missed · planned <b>{plannedName}</b></> : <span className="muted">Rest day</span>}</span>
           )}
           {today && still && <span className="tiny">Still to do today: {still}</span>}
+          {today && mobility && (
+            <details className="past-mobility">
+              <summary className="small" style={{ cursor: 'pointer' }}>
+                🧘 Mobility · {mobility.minutes} min <span className="tiny muted">— tap to see the stretches</span>
+              </summary>
+              <div style={{ marginTop: 8 }}>
+                <MobilityBlock session={mobility} />
+              </div>
+            </details>
+          )}
           {today && plan && (
             <details>
               <summary className="tiny muted" style={{ cursor: 'pointer' }}>Today’s plan</summary>

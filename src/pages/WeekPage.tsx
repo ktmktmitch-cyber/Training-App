@@ -67,7 +67,6 @@ export function WeekPage() {
     const t = week.days[d.date]?.strengthTime;
     const parts = [
       d.strength && !lifted ? `🏋 ${d.strength.title}${t ? ` · ${fmtTime(t)}` : ''}` : null,
-      d.mobility ? `🧘 ${d.mobility.title}` : null,
     ].filter(Boolean);
     return parts.length ? parts.join(' · ') : null;
   };
@@ -405,7 +404,7 @@ export function WeekPage() {
         {pastDays.map((date) => (
           <PastDay key={date} date={date} />
         ))}
-        {thisWeek.map((d) => (d.date === app.asOf && rodeToday ? <PastDay key={d.date} date={d.date} today still={stillToDo(d)} plan={renderDay(d)} /> : renderDay(d)))}
+        {thisWeek.map((d) => (d.date === app.asOf && rodeToday ? <PastDay key={d.date} date={d.date} today still={stillToDo(d)} mobility={d.mobility} plan={renderDay(d)} /> : renderDay(d)))}
       </div>
       <WeekTotalsNote t={thisTotals} label="This week" now={app.asOf > monday} />
       {nextWeek.length > 0 && (
