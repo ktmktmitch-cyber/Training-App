@@ -1,5 +1,5 @@
 import { LastNightNote } from '../components/ReadinessCard';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { addDays, diffDays, fmtShort } from '../engine/dates';
 import { mean, projectLoad, round, sd } from '../engine/stats';
 import { FORM_ZONES } from '../engine/status';
@@ -14,6 +14,13 @@ import { HeatCard } from '../components/HeatCard';
 import { DataGapNotes } from '../components/EmptyStates';
 import { useApp } from '../lib/store';
 import { useTeam } from '../lib/team';
+import { analyzeAthlete, type ProgressAnalysis } from '../lib/analysis';
+import { fetchAll } from '../lib/intervals';
+import { readDoc } from '../lib/cloudSync';
+import type { Journal } from '../engine/journal';
+import type { RideContext } from '../engine/rideContext';
+import type { Feedback } from '../engine/progression';
+import type { CheckIn, GoalSettings } from '../engine/types';
 import { RiderDetail } from './TeamPage';
 
 function rolling(vals: (number | null)[], n: number): (number | null)[] {
@@ -25,20 +32,90 @@ function rolling(vals: (number | null)[], n: number): (number | null)[] {
 
 type Tab = 'performance' | 'recovery' | 'load';
 
+type RiderAnalysis = { view?: ProgressAnalysis; error?: string };
+
+/** A teammate's full Progress analysis from their intervals.icu data (needs coach access), fetched once per rider. */
+function useRiderAnalysis(id: string | null): RiderAnalysis | null {
+  const app = useApp();
+  const [cache, setCache] = useState<Record<string, RiderAnalysis>>({});
+  useEffect(() => {
+    if (!id || cache[id]) return;
+    let gone = false;
+    setCache((c) => ({ ...c, [id]: {} }));
+    const rc = { ...app.getConnection(), athleteId: id };
+    const asOf = app.asOf;
+    Promise.all([fetchAll(rc, addDays(asOf, -120), asOf, addDays(asOf, 14)), readDoc(rc).catch(() => null)])
+      .then(([d, doc]) => {
+        if (gone) return;
+        const st = doc?.data;
+        const set = (st?.settings ?? {}) as { goal?: Partial<GoalSettings>; ftpOverride?: number | null };
+        const view = analyzeAthlete({
+          asOf,
+          activities: d.activities,
+          wellness: d.wellness,
+          profile: d.profile,
+          powerCurves: d.powerCurves ?? [],
+          events: d.events,
+          goal: set.goal,
+          ftpOverride: set.ftpOverride ?? null,
+          journal: (st?.journal ?? {}) as Journal,
+          checkins: (st?.checkins ?? {}) as Record<string, CheckIn>,
+          rideContext: (st?.rideContext ?? {}) as RideContext,
+          feedback: (st?.feedback ?? {}) as Record<string, Feedback>,
+        });
+        setCache((c) => ({ ...c, [id]: { view } }));
+      })
+      .catch((e) => !gone && setCache((c) => ({ ...c, [id]: { error: (e as Error).message } })));
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  return id ? cache[id] ?? null : null;
+}
+
 export function TrendsPage() {
   const app = useApp();
-  const { data, trends, asOf, effects } = app;
+  // Whose progress: you, or a teammate (the same analysis from their intervals.icu data with coach
+  // access; otherwise their rider page from the team data)
+  const team = useTeam();
+  const riders = (team.team?.riders ?? []).filter((r) => r.state === 'ok' && r.id !== (app.account?.id ?? app.data.profile?.id));
+  const [who, setWho] = useState<string | null>(null);
+  const rider = riders.find((r) => r.id === who) ?? null;
+  const isCoach = team.source === 'url' && app.canPush && (!app.account || app.account.role === 'coach');
+  const other = useRiderAnalysis(rider ? rider.id : null);
+  const mine = useMemo<ProgressAnalysis>(
+    () => ({
+      asOf: app.asOf,
+      data: app.data,
+      profile: app.profile,
+      powerCurves: app.powerCurves,
+      journal: app.journal,
+      effects: app.effects,
+      readiness: app.readiness,
+      trends: app.trends,
+      progression: app.progression,
+      loadFocus: app.loadFocus,
+      performance: app.performance,
+      impacts: app.impacts,
+      heat: app.heat,
+      status: app.status,
+      vo2History: app.vo2History,
+      vo2: app.vo2,
+      staleness: app.staleness,
+      upcoming: app.plan.days.filter((d) => d.date > app.asOf).map((d) => ({ date: d.date, tss: d.ride?.tss ?? 0 })),
+    }),
+    [app],
+  );
+  const self = !rider;
+  const v = rider && other?.view ? other.view : mine;
+  const { data, trends, asOf, effects } = v;
   const [toast, showToast] = useToast();
   const [tab, setTab] = useState<Tab>(() => {
     const q = window.location.hash.split('?')[1];
     const t = q ? new URLSearchParams(q).get('tab') : null;
     return t === 'recovery' || t === 'load' ? t : 'performance';
   });
-  const team = useTeam();
-  const riders = (team.team?.riders ?? []).filter((r) => r.state === 'ok' && r.id !== (app.account?.id ?? app.data.profile?.id));
-  const [who, setWho] = useState<string | null>(null);
-  const rider = riders.find((r) => r.id === who) ?? null;
-  const isCoach = team.source === 'url' && app.canPush && (!app.account || app.account.role === 'coach');
   const days = 90;
   const dates = useMemo(() => Array.from({ length: days }, (_, i) => addDays(asOf, -(days - 1 - i))), [asOf]);
   const byDate = useMemo(() => new Map(data.wellness.map((w) => [w.date, w])), [data.wellness]);
@@ -85,10 +162,10 @@ export function TrendsPage() {
   const tsb = series.map((_, i) => (i > 0 && series[i - 1].ctl != null && series[i - 1].atl != null ? round(series[i - 1].ctl! - series[i - 1].atl!, 1) : null));
 
   // PMC with the planned week appended (TrainingPeaks-style projection)
-  const future = app.plan.days.filter((d) => d.date > asOf);
+  const future = v.upcoming;
   const lastCtl = ctl[ctl.length - 1];
   const lastAtl = atl[atl.length - 1];
-  const proj = lastCtl != null && lastAtl != null ? projectLoad(lastCtl, lastAtl, future.map((d) => d.ride?.tss ?? 0)) : null;
+  const proj = lastCtl != null && lastAtl != null ? projectLoad(lastCtl, lastAtl, future.map((d) => d.tss)) : null;
   const pmcLabels = [...labels, ...future.map((d) => fmtShort(d.date))];
   const pad = (arr: (number | null)[]) => [...arr, ...future.map(() => null)];
   const projCtl = proj ? [...ctl.map((_, i) => (i === ctl.length - 1 ? lastCtl : null)), ...proj.ctl.map((v) => round(v, 1))] : [];
@@ -111,7 +188,8 @@ export function TrendsPage() {
       ))}
     </select>
   );
-  if (rider) {
+  // a teammate without coach access (or while their data loads): their rider page from the team data
+  if (rider && !other?.view) {
     return (
       <>
         <div className="row">
@@ -124,6 +202,11 @@ export function TrendsPage() {
             </button>
           )}
         </div>
+        {!other || (!other.view && !other.error) ? (
+          <div className="callout">Loading {rider.rider}’s data from intervals.icu…</div>
+        ) : (
+          <p className="tiny muted">{rider.rider} hasn’t given you coach access on intervals.icu, so this is their page from the team data. With access, their full Progress shows here — the same as yours.</p>
+        )}
         <RiderDetail r={rider} m={team.metrics[rider.id]} riders={riders} onPick={setWho} coach={isCoach} deep={team.deep[rider.id]} picker={false} />
       </>
     );
@@ -135,12 +218,12 @@ export function TrendsPage() {
         <h1 style={{ margin: 0 }}>Progress</h1>
         {picker}
         <span className="spacer" />
-        <StatusChip status={app.status} />
+        <StatusChip status={v.status} />
       </div>
       <p className="small ink2" style={{ marginTop: -8 }}>
-        <b>{app.status.label}:</b> {app.status.detail}
+        <b>{v.status.label}:</b> {v.status.detail}
       </p>
-      <DataGapNotes />
+      {self ? <DataGapNotes /> : <p className="tiny muted" style={{ marginTop: -4 }}>{rider!.rider}’s progress, from their intervals.icu data and app settings.</p>}
       <Seg<Tab>
         value={tab}
         onChange={setTab}
@@ -155,30 +238,34 @@ export function TrendsPage() {
         <>
           <div className="grid-2">
             <FtpCard
-              perf={app.performance}
-              onUse={(w) => {
-                app.updateSettings((s) => ({ ...s, ftpOverride: w }));
-                showToast(`FTP set to ${w} W in this app. Update it in intervals.icu too so its zones and TSS match.`);
-              }}
+              perf={v.performance}
+              onUse={
+                self
+                  ? (w) => {
+                      app.updateSettings((s) => ({ ...s, ftpOverride: w }));
+                      showToast(`FTP set to ${w} W in this app. Update it in intervals.icu too so its zones and TSS match.`);
+                    }
+                  : undefined
+              }
             />
-            <ImprovementCard perf={app.performance} />
+            <ImprovementCard perf={v.performance} />
           </div>
-          <EfficiencyCard perf={app.performance} />
+          <EfficiencyCard perf={v.performance} />
           <div className="grid-2">
-            <Vo2Card vo2={app.vo2} history={app.vo2History} />
-            <BestEffortsCard perf={app.performance} />
+            <Vo2Card vo2={v.vo2} history={v.vo2History} />
+            <BestEffortsCard perf={v.performance} />
           </div>
-          <PowerProfileCard profile={app.profile} curves={app.powerCurves} />
+          <PowerProfileCard profile={v.profile} curves={v.powerCurves} />
           <AerobicCard trends={trends} />
         </>
       )}
       {tab === 'load' && (
       <>
       <div className="grid-2">
-        <LoadFocusCard focus={app.loadFocus} />
-        <StalenessCard s={app.staleness} />
+        <LoadFocusCard focus={v.loadFocus} />
+        <StalenessCard s={v.staleness} />
       </div>
-      <ProgressionCard progression={app.progression} />
+      <ProgressionCard progression={v.progression} />
       {trends.notes.length > 0 && (
         <div className="card">
           <h2 style={{ marginBottom: 8 }}>What your data says</h2>
@@ -193,7 +280,7 @@ export function TrendsPage() {
       )}
       {tab === 'recovery' && (
       <>
-      {app.readiness && <LastNightNote r={app.readiness} />}
+      {v.readiness && <LastNightNote r={v.readiness} />}
       <div className="grid-2">
         <div className="card">
           <div className="card-head">
@@ -238,7 +325,7 @@ export function TrendsPage() {
         </div>
       </div>
       {markers.length > 0 && <p className="tiny muted" style={{ marginTop: -6 }}>▼ = journal-tagged mornings. Excluded nights don’t shape the normal range or the 7-day average.</p>}
-      <JournalCard journal={app.journal} onChange={app.setJournalTags} impacts={app.impacts} asOf={asOf} />
+      <JournalCard journal={v.journal} onChange={self ? app.setJournalTags : undefined} impacts={v.impacts} asOf={asOf} who={self ? undefined : rider!.rider} />
       </>
       )}
       {tab === 'load' && (
@@ -369,7 +456,7 @@ export function TrendsPage() {
         </div>
       </div>
       )}
-      <HeatCard heat={app.heat} />
+      <HeatCard heat={v.heat} />
       {toast}
     </>
   );

@@ -14,7 +14,7 @@ const VERDICT = {
   unknown: { st: 'unknown', label: 'Not enough data' },
 } as const;
 
-export function FtpCard({ perf, onUse }: { perf: PerformanceAnalysis; onUse: (w: number) => void }) {
+export function FtpCard({ perf, onUse }: { perf: PerformanceAnalysis; onUse?: (w: number) => void }) {
   const f = perf.ftp;
   const conf = { high: 'High confidence', medium: 'Medium confidence', low: 'Low confidence', none: '' }[f.confidence];
   return (
@@ -33,7 +33,7 @@ export function FtpCard({ perf, onUse }: { perf: PerformanceAnalysis; onUse: (w:
               </div>
             </div>
             <span className="spacer" />
-            {f.current && Math.abs(f.estimate - f.current) / f.current >= 0.03 && (
+            {onUse && f.current && Math.abs(f.estimate - f.current) / f.current >= 0.03 && (
               <button className="btn sm primary" onClick={() => onUse(f.estimate!)}>
                 Use {f.estimate} W
               </button>

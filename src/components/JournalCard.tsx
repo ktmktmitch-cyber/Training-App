@@ -31,7 +31,7 @@ export function TagPicker({ date, journal, onChange, label }: { date: ISODate; j
   );
 }
 
-export function JournalCard({ journal, onChange, impacts, asOf }: { journal: Journal; onChange: (date: ISODate, tags: TagKey[]) => void; impacts: TagImpact[]; asOf: ISODate }) {
+export function JournalCard({ journal, onChange, impacts, asOf, who }: { journal: Journal; onChange?: (date: ISODate, tags: TagKey[]) => void; impacts: TagImpact[]; asOf: ISODate; who?: string }) {
   const [date, setDate] = useState(addDays(asOf, -1));
   const entries = Object.entries(journal)
     .filter(([, t]) => t.length)
@@ -46,6 +46,8 @@ export function JournalCard({ journal, onChange, impacts, asOf }: { journal: Jou
           your 7-day trend, so one night out doesn’t rewrite your normal ranges or cut a week of training.
         </span>
       </div>
+      {onChange && (
+      <>
       <div className="row">
         <label className="field">
           <span>Day / evening of</span>
@@ -56,6 +58,9 @@ export function JournalCard({ journal, onChange, impacts, asOf }: { journal: Jou
         </span>
       </div>
       <TagPicker date={date} journal={journal} onChange={onChange} />
+      </>
+      )}
+      {!onChange && who && <span className="small muted">{who}’s journal — only they can add entries.</span>}
 
       {entries.length > 0 && (
         <div className="table-wrap">
@@ -86,7 +91,7 @@ export function JournalCard({ journal, onChange, impacts, asOf }: { journal: Jou
       )}
 
       <div className="stack">
-        <h3>Your personal impact</h3>
+        <h3>{who ? `${who}’s` : 'Your'} personal impact</h3>
         {impacts.length ? (
           <div className="table-wrap">
             <table className="steps">
