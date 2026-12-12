@@ -662,7 +662,7 @@ export function TeamPage() {
   );
 }
 
-function RiderDetail({ r, m, riders, onPick, coach, deep }: { r: TeamRider; m: RiderMetrics | undefined; riders: TeamRider[]; onPick: (id: string) => void; coach?: boolean; deep?: DeepRider }) {
+export function RiderDetail({ r, m, riders, onPick, coach, deep, picker = true }: { r: TeamRider; m: RiderMetrics | undefined; riders: TeamRider[]; onPick: (id: string) => void; coach?: boolean; deep?: DeepRider; picker?: boolean }) {
   const trend = r.trend;
   const [tab, setTab] = useState<'performance' | 'load' | 'recovery'>('performance');
   const appCtx = useApp();
@@ -691,6 +691,7 @@ function RiderDetail({ r, m, riders, onPick, coach, deep }: { r: TeamRider; m: R
           {r.rider}
         </h2>
         <span className="spacer" />
+        {picker && (
         <label className="row small">
           Rider
           <select className="select" value={r.id} onChange={(e) => onPick(e.target.value)}>
@@ -703,6 +704,7 @@ function RiderDetail({ r, m, riders, onPick, coach, deep }: { r: TeamRider; m: R
               ))}
           </select>
         </label>
+        )}
       </div>
       <div className="hero-stats">
         <div>
