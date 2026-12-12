@@ -7,17 +7,18 @@ import { allExternalIdsFor, dayToIcuEvents, ICU_TYPE, workoutDescription, EXTERN
 import { affectedMornings, tagImpacts, type Journal, type MorningEffect, type TagImpact, type TagKey } from '../engine/journal';
 import { computeLoadFocus, type LoadFocus } from '../engine/loadFocus';
 import { analyzePerformance, type PerformanceAnalysis } from '../engine/performance';
-import { computeStaleness, type Staleness } from '../engine/staleness';
+import { type Staleness } from '../engine/staleness';
 import { isHardSession } from '../engine/trends';
 import { heatAdaptation, type HeatAdaptation } from '../engine/heat';
 import { registerCustomWorkouts, staleOneOffs, type CustomWorkout } from '../engine/custom';
 import { WORKOUT_BY_ID } from '../engine/workouts';
 import { DESCRIBE_VERSION, describeWorkout } from '../engine/describe';
 import { liftsFromFit } from './fitStrength';
+import { stalenessFor, vo2For, vo2HistoryFor } from './analysis';
 import { fetchActivityFile } from './intervals';
 import { clearHevy, getHevyKey, hevyUser, loadHevyStore, mergeHevy, setHevyKey, syncHevy, type HevyStore } from './hevy';
 import { applyRideContext, withJournalContext, type RideContext, type RideTag } from '../engine/rideContext';
-import { estimateVo2, type Vo2Estimate } from '../engine/vo2max';
+import { type Vo2Estimate } from '../engine/vo2max';
 import { powerProfile, type PowerProfile } from '../engine/powerProfile';
 import { computeProgression, type Feedback, type Progression } from '../engine/progression';
 import { trainingStatus, type TrainingStatus } from '../engine/status';
@@ -815,44 +816,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const impacts = useMemo(() => tagImpacts(journal, data.wellness, asOf), [journal, data.wellness, asOf]);
   const heat = useMemo(() => heatAdaptation(tagged, performance.model, asOf), [tagged, performance.model, asOf]);
   const status = useMemo(() => trainingStatus(data.wellness, readiness, asOf, performance.improvement, data.activities), [data.wellness, readiness, asOf, performance.improvement, data.activities]);
-  const vo2History = useMemo(
-    () => data.wellness.filter((w) => w.vo2max && diffDays(asOf, w.date) >= 0 && diffDays(asOf, w.date) <= 180).map((w) => ({ date: w.date, vo2: w.vo2max as number })),
-    [data.wellness, asOf],
-  );
-  const vo2 = useMemo(() => {
-    const p5best = performance.bestEfforts.find((b) => b.secs === 300)?.recent ?? null;
-    const latestW = [...data.wellness].reverse().find((w) => w.eftp && w.wPrime && w.pMax);
-    return estimateVo2({
-      p5: p5best,
-      cp: latestW?.eftp ?? effProfile?.cp ?? null,
-      wPrime: latestW?.wPrime ?? effProfile?.wPrime ?? null,
-      pMax: latestW?.pMax ?? effProfile?.pMax ?? null,
-      weightKg: effProfile?.weightKg ?? [...data.wellness].reverse().find((w) => w.weightKg)?.weightKg ?? null,
-      garmin: vo2History.length ? vo2History[vo2History.length - 1].vo2 : null,
-    });
-  }, [performance.bestEfforts, data.wellness, effProfile, vo2History]);
-  const staleness = useMemo(() => {
-    const byDay = new Map<ISODate, number>();
-    for (const a of data.activities) byDay.set(a.date, (byDay.get(a.date) ?? 0) + (a.tss ?? 0));
-    const daily = Array.from({ length: 42 }, (_, i) => addDays(asOf, -i)).map((d) => ({ date: d, load: byDay.get(d) ?? 0 }));
-    const tsb = data.wellness.filter((w) => w.ctl != null && w.atl != null).map((w) => ({ date: w.date, tsb: (w.ctl as number) - (w.atl as number) }));
-    const rides = data.activities.filter((a) => !a.isStrength && diffDays(asOf, a.date) >= 0).sort((a, b) => b.date.localeCompare(a.date)); // any endurance session
-    const hard = rides.find(isHardSession);
-    const eftpF = performance.improvement.factors.find((f) => f.label.startsWith('eFTP'));
-    const ctlF = performance.improvement.factors.find((f) => f.label.startsWith('Fitness'));
-    return computeStaleness({
-      asOf,
-      daily,
-      tsb,
-      lastRide: rides[0]?.date ?? null,
-      lastHard: hard?.date ?? null,
-      prsLast8w: null,
-      eftpChangePct: eftpF ? parseFloat(eftpF.value) : null,
-      ctlChange28: ctlF ? parseFloat(ctlF.value) : null,
-      hrvLow: readiness.flags.some((f) => f.id === 'hrv-low' || f.id === 'hrv-below'),
-      rhrHigh: readiness.flags.some((f) => f.id === 'rhr-high'),
-    });
-  }, [data.activities, data.wellness, asOf, performance.improvement, readiness]);
+  // (the same calculations as a picked rider's Progress view — see analysis.ts)
+  const vo2History = useMemo(() => vo2HistoryFor(data.wellness, asOf), [data.wellness, asOf]);
+  const vo2 = useMemo(() => vo2For(performance, data.wellness, effProfile, vo2History), [performance, data.wellness, effProfile, vo2History]);
+  const staleness = useMemo(() => stalenessFor(data.activities, data.wellness, asOf, performance, readiness), [data.activities, data.wellness, asOf, performance, readiness]);
   const snapshots = useMemo(() => (settings.demo ? demoSnapshots(asOf) : history), [settings.demo, asOf, history]);
   const compliance = useMemo(
     () => computeCompliance(range(addDays(asOf, -7), 8), asOf, events, data.activities, snapshots),
