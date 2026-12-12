@@ -11,7 +11,7 @@ import { applyRideContext, withJournalContext, type RideContext } from '../engin
 import { estimateVo2, type Vo2Estimate } from '../engine/vo2max';
 import { computeProgression, type Feedback, type Progression } from '../engine/progression';
 import { trainingStatus, type TrainingStatus } from '../engine/status';
-import { buildMacroPlan, macroWeekFor, withAppRaces, withAwayWeeks } from '../engine/periodization';
+import { buildMacroPlan, lastRestFromActivities, macroWeekFor, withAppRaces, withAwayWeeks, type LastRest } from '../engine/periodization';
 import { assessReadiness } from '../engine/readiness';
 import type { Activity, AthleteProfile, CalendarEvent, CheckIn, GoalSettings, ISODate, PowerCurve, Readiness, Trends, Wellness } from '../engine/types';
 import { defaultGoal } from './defaults';
@@ -32,6 +32,11 @@ export function vo2For(performance: PerformanceAnalysis, wellness: Wellness[], e
 
 export function vo2HistoryFor(wellness: Wellness[], asOf: ISODate) {
   return wellness.filter((w) => w.vo2max && diffDays(asOf, w.date) >= 0 && diffDays(asOf, w.date) <= 180).map((w) => ({ date: w.date, vo2: w.vo2max as number }));
+}
+
+/** The last rest week — the planner's detectRestWeeks rule on the same activities. */
+export function lastRestFor(activities: Activity[], asOf: ISODate): LastRest {
+  return lastRestFromActivities(activities, asOf);
 }
 
 /** Staleness: is the training still producing gains, or time to change the stimulus? */
@@ -91,6 +96,8 @@ export interface ProgressAnalysis {
   vo2History: { date: ISODate; vo2: number }[];
   vo2: Vo2Estimate;
   staleness: Staleness;
+  /** the last week that was a rest week in practice */
+  lastRest: LastRest;
   /** planned training load for the coming days (for the fitness/fatigue projection) */
   upcoming: { date: ISODate; tss: number }[];
 }
@@ -121,9 +128,10 @@ export function analyzeAthlete(inp: AthleteInput): ProgressAnalysis {
   const vo2History = vo2HistoryFor(wellness, asOf);
   const vo2 = vo2For(performance, wellness, effProfile, vo2History);
   const staleness = stalenessFor(activities, wellness, asOf, performance, readiness);
+  const lastRest = lastRestFor(activities, asOf);
   const upcoming = Array.from({ length: 7 }, (_, i) => addDays(asOf, i + 1)).map((date) => ({
     date,
     tss: inp.events.filter((e) => e.date === date && e.category === 'WORKOUT').reduce((s, e) => s + (e.plannedTss ?? 0), 0),
   }));
-  return { asOf, data: { activities, wellness }, profile, powerCurves: inp.powerCurves, journal, effects, readiness, trends, progression, loadFocus, performance, impacts, heat, status, vo2History, vo2, staleness, upcoming };
+  return { asOf, data: { activities, wellness }, profile, powerCurves: inp.powerCurves, journal, effects, readiness, trends, progression, loadFocus, performance, impacts, heat, status, vo2History, vo2, staleness, lastRest, upcoming };
 }

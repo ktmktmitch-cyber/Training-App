@@ -3,6 +3,7 @@
 // VO2max estimate, staleness risk, form zone — and optional live enrichment per athlete
 // (load buckets, readiness, training status) straight from intervals.icu.
 import { addDays, diffDays, mondayOf } from './dates';
+import { lastRestWeek, type LastRest } from './periodization';
 import { computeLoadFocus, type LoadFocus } from './loadFocus';
 import { morton } from './powerProfile';
 import { assessReadiness } from './readiness';
@@ -76,6 +77,8 @@ export interface TeamRider {
   prs: TeamPR[];
   weeks: TeamWeek[];
   trend: TeamTrend[];
+  /** completed Monday weeks of training load (all sports) and hard sessions, ~6 months */
+  weekly_load?: { week: ISODate; load: number; hard: number }[];
   recent_rides: TeamRide[];
   /** published planned workouts and races (next 2 weeks) */
   planned?: { date: ISODate; category: string; name: string; type: string; minutes: number | null; load: number | null }[];
@@ -124,6 +127,7 @@ export function parseTeamData(raw: unknown): TeamData {
     prs: arr<Record<string, unknown>>(x.prs).map((p) => ({ rider: str(p.rider), duration: str(p.duration), watts: num(p.watts) ?? 0, wkg: num(p.wkg), date: (p.date as string) ?? null, ride: (p.ride as string) ?? null })),
     weeks: arr<Record<string, unknown>>(x.weeks).map((w) => ({ week: str(w.week), hours: num(w.hours) ?? 0, miles: num(w.miles) ?? 0, rides: num(w.rides) ?? 0 })),
     trend: arr<Record<string, unknown>>(x.trend).map((t) => ({ date: str(t.date), fitness: num(t.fitness) ?? 0, fatigue: num(t.fatigue) ?? 0, form: num(t.form) ?? 0 })),
+    weekly_load: arr<Record<string, unknown>>(x.weekly_load).map((w) => ({ week: str(w.week), load: num(w.load) ?? 0, hard: num(w.hard) ?? 0 })),
     planned: arr<Record<string, unknown>>(x.planned).map((e) => ({ date: str(e.date), category: str(e.category), name: str(e.name), type: str(e.type), minutes: num(e.minutes), load: num(e.load) })),
     recent_rides: arr<Record<string, unknown>>(x.recent_rides).map((a) => ({
       start: str(a.start),
@@ -463,4 +467,13 @@ export function withLiveActivities(team: TeamData, live: Record<string, Activity
   if (!changed) return team;
   feed.sort((a, b) => b.start.localeCompare(a.start));
   return { ...team, riders, feed };
+}
+
+/** A rider's last rest week from the team data: ~6 months of weekly load, or (older data) their 8-week trend. */
+/**
+ * A rider's last rest week, from the team data's weekly totals: the same 120 days of activities their own
+ * app loads, summed the same way, through the planner's rest-week rule — so it matches their Progress tab.
+ */
+export function riderLastRest(r: TeamRider, asOf: ISODate): LastRest | null {
+  return r.weekly_load?.length ? lastRestWeek(r.weekly_load.filter((w) => w.week < mondayOf(asOf)), asOf) : null;
 }

@@ -14,7 +14,7 @@ import { registerCustomWorkouts, staleOneOffs, type CustomWorkout } from '../eng
 import { WORKOUT_BY_ID } from '../engine/workouts';
 import { DESCRIBE_VERSION, describeWorkout } from '../engine/describe';
 import { liftsFromFit } from './fitStrength';
-import { stalenessFor, vo2For, vo2HistoryFor } from './analysis';
+import { lastRestFor, stalenessFor, vo2For, vo2HistoryFor } from './analysis';
 import { fetchActivityFile } from './intervals';
 import { clearHevy, getHevyKey, hevyUser, loadHevyStore, mergeHevy, setHevyKey, syncHevy, type HevyStore } from './hevy';
 import { applyRideContext, withJournalContext, type RideContext, type RideTag } from '../engine/rideContext';
@@ -22,7 +22,7 @@ import { type Vo2Estimate } from '../engine/vo2max';
 import { powerProfile, type PowerProfile } from '../engine/powerProfile';
 import { computeProgression, type Feedback, type Progression } from '../engine/progression';
 import { trainingStatus, type TrainingStatus } from '../engine/status';
-import { buildMacroPlan, macroWeekFor, withAppRaces, withAwayWeeks } from '../engine/periodization';
+import { buildMacroPlan, macroWeekFor, withAppRaces, withAwayWeeks, type LastRest } from '../engine/periodization';
 import { deviceName, flatten, mergeDocs, readDoc, restamp, syncRaces, trim, unflatten, writeDoc, type SyncState } from './cloudSync';
 import { coachWorkoutName, isHard, isReplacedCoachNote, planWeek } from '../engine/planner';
 import { applySecondSessions, applySports, bikeHoursFor } from '../engine/multisport';
@@ -331,6 +331,7 @@ interface Ctx {
   vo2: Vo2Estimate;
   vo2History: { date: ISODate; vo2: number }[];
   staleness: Staleness;
+  lastRest: LastRest;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -819,6 +820,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // (the same calculations as a picked rider's Progress view — see analysis.ts)
   const vo2History = useMemo(() => vo2HistoryFor(data.wellness, asOf), [data.wellness, asOf]);
   const vo2 = useMemo(() => vo2For(performance, data.wellness, effProfile, vo2History), [performance, data.wellness, effProfile, vo2History]);
+  const lastRest = useMemo(() => lastRestFor(data.activities, asOf), [data.activities, asOf]);
   const staleness = useMemo(() => stalenessFor(data.activities, data.wellness, asOf, performance, readiness), [data.activities, data.wellness, asOf, performance, readiness]);
   const snapshots = useMemo(() => (settings.demo ? demoSnapshots(asOf) : history), [settings.demo, asOf, history]);
   const compliance = useMemo(
@@ -1267,6 +1269,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     vo2,
     vo2History,
     staleness,
+    lastRest,
   };
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
