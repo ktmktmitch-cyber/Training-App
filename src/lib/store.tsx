@@ -880,7 +880,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return out;
   }, [data.activities, snapshots, startDate]);
   // Today's workout once it has settled (see todaySettled): planned as a kept pin, unless you or your coach set the day
-  const todayLock = history[asOf]?.locked ? history[asOf] : null;
+  // what you've set for today; changing it re-plans today even once it has settled
+  const todayCfg = `${week.days[asOf]?.status ?? 'available'}|${week.days[asOf]?.maxMinutes ?? ''}|${week.rideCaps?.[asOf] ?? week.maxRideMin ?? ''}|${week.hours}`;
+  const todayLimit = Math.min(week.days[asOf]?.maxMinutes ?? Infinity, week.rideCaps?.[asOf] ?? week.maxRideMin ?? Infinity);
+  /** the kept workout no longer matches what you've set for today (or no longer fits in it) */
+  const todayStale = (s: PlanSnapshot | undefined) => !!s && ((s.cfg != null && s.cfg !== todayCfg) || s.durationMin > todayLimit + 5);
+  const todayLock = history[asOf]?.locked && !todayStale(history[asOf]) ? history[asOf] : null;
   const lockKey = todayLock ? `${todayLock.templateId}|${todayLock.durationMin}|${todayLock.level ?? ''}` : '';
   const planWeekCfg = useMemo<WeekConfig>(() => {
     // (a sick check-in still changes today)
@@ -1012,17 +1017,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (d.date < asOf || !ws.length) continue;
         // a day you've already ridden keeps its snapshot, unless you picked its workout yourself
         const userPick = d.ride?.fixed === 'pinned' && !d.ride.locked;
-        if ((doneToday.has(d.date) || h[d.date]?.locked) && h[d.date] && !userPick) {
-          n[d.date] = d.date === asOf && todaySettled ? { ...h[d.date], locked: true } : h[d.date];
+        const cfgChanged = d.date === asOf && !doneToday.has(d.date) && todayStale(h[d.date]);
+        if ((doneToday.has(d.date) || h[d.date]?.locked) && h[d.date] && !userPick && !cfgChanged) {
+          n[d.date] = d.date === asOf && todaySettled ? { ...h[d.date], locked: true, cfg: h[d.date].cfg ?? todayCfg } : h[d.date];
           continue;
         }
         n[d.date] = { date: d.date, name: ws.map((w) => w.name).join(' + '), templateId: ws[0].templateId, durationMin: ws.reduce((a, w) => a + w.durationMin, 0), tss: ws.reduce((a, w) => a + w.tss, 0), key: ws.some((w) => w.key),
           ...(ws[0].level != null ? { level: ws[0].level } : {}),
-          ...(d.date === asOf && todaySettled && WORKOUT_BY_ID[ws[0].templateId] ? { locked: true } : {}) };
+          ...(d.date === asOf && todaySettled && WORKOUT_BY_ID[ws[0].templateId] ? { locked: true, cfg: todayCfg } : {}) };
       }
       return JSON.stringify(n) === JSON.stringify(h) ? h : n;
     });
-  }, [plan, asOf, settings.demo, doneToday, todaySettled]);
+  }, [plan, asOf, settings.demo, doneToday, todaySettled, todayCfg]);
 
   const canPush = !settings.demo && (Boolean(settings.connection.apiKey) || Boolean(server?.serverIcuKey) || Boolean(account));
 
