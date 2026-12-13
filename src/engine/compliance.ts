@@ -13,6 +13,8 @@ export interface PlanSnapshot {
   level?: number;
   /** today's workout, kept as it is for the rest of the day */
   locked?: boolean;
+  /** what you'd set for the day when it was kept (time available, ride limit, week hours): change any and it re-plans */
+  cfg?: string;
 }
 
 export type ComplianceColor = 'green' | 'yellow' | 'orange' | 'red' | 'unplanned' | 'rest' | 'pending';
