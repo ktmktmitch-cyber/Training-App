@@ -28,6 +28,7 @@ export const DEFAULT_STRENGTH: StrengthSettings = {
 };
 
 export const DEFAULT_PREFS: PlannerPrefs = {
+  sport: 'cycling',
   longRideDay: 'auto',
   minRestDays: 1,
   targetMode: 'power',
