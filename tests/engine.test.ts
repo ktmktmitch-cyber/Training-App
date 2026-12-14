@@ -680,3 +680,14 @@ describe('Zone 2 intervals', () => {
     expect(p.days.some((d) => d.ride?.templateId === 'end_intervals')).toBe(true);
   });
 });
+
+describe('plan reasons on intervals.icu', () => {
+  it('each planned workout description ends with the phase, week type and why', () => {
+    const p = planWeek(baseInput());
+    const d = p.days.find((x) => x.ride && x.ride.category !== 'race')!;
+    const ev = dayToIcuEvents(d, baseInput().profile, 'power').find((e) => e.external_id.endsWith('-ride'))!;
+    const last = ev.description.trim().split('\n').pop()!;
+    expect(last).toMatch(/^Plan: \w+ phase, \w+ week\./);
+    expect(last).not.toMatch(/\dx[\s\d]/);
+  });
+});
