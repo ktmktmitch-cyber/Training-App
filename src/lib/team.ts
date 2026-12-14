@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDays, diffDays } from '../engine/dates';
-import { parseTeamData, riderFromData, riderMetrics, withLiveActivities, type DeepRider, type RiderMetrics, type TeamData, type TeamFeedItem } from '../engine/team';
+import { parseTeamData, riderFromData, riderMetrics, rollTeamData, withLiveActivities, type DeepRider, type RiderMetrics, type TeamData, type TeamFeedItem } from '../engine/team';
 import { demoData, type DemoOpts } from './demo';
 import { fetchAthleteData, fetchEvents } from './intervals';
 import { readDoc } from './cloudSync';
@@ -116,8 +116,8 @@ export function useTeam(): TeamState {
     const live: Record<string, import('../engine/types').Activity[]> = {};
     for (const [id, d] of Object.entries(deep)) if (!d.error && d.activities.length) live[id] = d.activities;
     if (myId && myActs.length) live[myId] = myActs;
-    return withLiveActivities(base, live);
-  }, [demoSet, team, deep, myId, myActs]);
+    return withLiveActivities(rollTeamData(base, app.asOf), live);
+  }, [demoSet, team, deep, myId, myActs, app.asOf]);
   // Detailed per-rider health data (HRV, readiness) is for the coach only
   const deepAvailable = !demo && app.canPush && (!app.account || app.account.role === 'coach');
 
