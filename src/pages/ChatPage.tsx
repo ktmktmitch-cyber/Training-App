@@ -31,8 +31,9 @@ function KeySetup({ onSaved, hasKey }: { onSaved: () => void; hasKey: boolean })
         <li>
           Go to <a href="https://console.anthropic.com" target="_blank" rel="noreferrer">console.anthropic.com</a> and sign in with your existing Anthropic account (or create one).
         </li>
-        <li>Check your credit balance under Billing. If it's $0, add a few dollars; that lasts a long time. You can also set a monthly spending limit there.</li>
-        <li>Under API keys, create a key (name it something like "Training app") and copy it. It starts with sk-ant-.</li>
+        <li>
+          Get your API key: in the Console go to <b>Settings → API keys</b> (or open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com/settings/keys</a>), tap <b>Create key</b>, name it something like "Training app" and copy it. It starts with sk-ant- and is only shown once, so paste it straight in.
+        </li>
         <li>Paste it below and tap Save key. It's saved only in this browser, isn't synced to your other devices, and is only ever sent to Anthropic. Do this once on each device you use.</li>
       </ol>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
