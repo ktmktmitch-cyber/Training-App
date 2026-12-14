@@ -30,7 +30,10 @@ const DAY_RE = /\b(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:r(?:s(?:
 const DOW: Record<string, number> = { mon: 0, tue: 1, wed: 2, thu: 3, fri: 4, sat: 5, sun: 6 };
 /** Short day names at the start of a line: "M- off", "T- …", "Th- …", "Fr- …", "Sa:", "Su)", "R" (Thursday). */
 const SHORT_RE = /(^|\n)[ \t]*(m|tu|t|w|th|r|f|fr|sa|su|s)[ \t]*[-–—:.)][ \t]*/gi;
-const SHORT: Record<string, number> = { m: 0, tu: 1, w: 2, th: 3, r: 3, f: 4, fr: 4, sa: 5, su: 6 };
+const SHORT: Record<string, number> = { m: 0, tu: 1, w: 2, we: 2, th: 3, r: 3, f: 4, fr: 4, sa: 5, su: 6 };
+/** The same short names mid-line, when a pasted week has lost its line breaks ("M- off Tu- 4x15 … We- 1 hr"):
+ * only two-letter names (and M) followed by a dash, so "w/", "z4-5" or "3x4 w 3 mins" aren't read as days. */
+const SHORT_MID_RE = /(\s)(m|tu|we|th|fr|sa|su)[ \t]*[-–—:][ \t]+/gi;
 
 /** Where each day starts: full names anywhere ("Tues- …"), short ones at the start of a line ("T- …"). A lone
  * T or S is read from the order: T after Monday is Tuesday, after Wednesday Thursday; S after Friday is Saturday, after Saturday Sunday. */
@@ -38,6 +41,11 @@ function dayMarks(input: string): { dow: number; at: number; end: number }[] {
   const marks: { dow: number; at: number; end: number }[] = [];
   for (const m of input.matchAll(DAY_RE)) marks.push({ dow: DOW[m[1].slice(0, 3).toLowerCase()], at: m.index!, end: m.index! + m[0].length });
   const short = [...input.matchAll(SHORT_RE)].map((m) => ({ key: m[2].toLowerCase(), at: m.index! + m[1].length, end: m.index! + m[0].length }));
+  for (const m of input.matchAll(SHORT_MID_RE)) {
+    const at = m.index! + m[1].length;
+    if (!short.some((x) => x.at === at)) short.push({ key: m[2].toLowerCase(), at, end: m.index! + m[0].length });
+  }
+  short.sort((a, b) => a.at - b.at);
   // only when the text is laid out that way (two or more short day lines), so "S- …" in prose isn't taken as a day
   if (short.length >= 2) {
     for (const x of short) {
@@ -64,7 +72,19 @@ const IF_CAN = /,?\s*\bif (?:you )?can\b\.?/gi;
 const VARIANT_RE = /(?:^|[\s.;])((?:[A-Z][\w'’-]*)(?:\s*(?:,|&|\band\b|\+|\/)\s*[A-Z][\w'’-]*)*)\s*[,:–-]\s*(?=\d+\s*x|\d+\s*(?:min|mins|m|h|hr|hrs|hour)\b)/g;
 const NOT_NAMES = /^(z\d|zone|hr|ftp|rest|easy|then|and|with|warm|cool|recovery|sweet|tempo|threshold|vo2|endurance|base|long|group|ride|run|swim|intervals?|workout|session|race|sprints?|hills?|climbs?|indoor|outdoor|zwift|optional|am|pm|morning|evening|everyone|all)/i;
 
-export function describeWeek(input: string, ftp: number): DescribedWeek {
+/** "——— Tuesday for vets: 10 WU 4x12 …" — a version of a day for some riders, written after the week. */
+const FOR_RE = /\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\s+for\s+(?:the\s+)?([^:\n]{1,40}?)\s*:\s*/gi;
+const SEPARATOR = /\s*[—–_=*-]{3,}\s*/g;
+
+export function describeWeek(input0: string, ftp: number): DescribedWeek {
+  // pull out "<Day> for <who>:" sections (they run to the next one or the end) before reading the days
+  const fors = [...input0.matchAll(FOR_RE)];
+  const sections = fors.map((m, k) => ({
+    dow: DOW[m[1].toLowerCase()],
+    names: m[2].split(/\s*(?:,|&|\band\b|\+|\/)\s*/).map((x) => x.trim().replace(/^\w/, (c) => c.toUpperCase())).filter(Boolean),
+    text: input0.slice(m.index! + m[0].length, k + 1 < fors.length ? fors[k + 1].index : input0.length).replace(SEPARATOR, ' ').trim(),
+  }));
+  const input = (fors.length ? input0.slice(0, fors[0].index) : input0).replace(SEPARATOR, '\n');
   const marks = dayMarks(input);
   const days: WeekDay[] = [];
   marks.forEach((mk, i) => {
@@ -98,6 +118,14 @@ export function describeWeek(input: string, ftp: number): DescribedWeek {
     if (existing) return; // a day named twice: keep the first
     days.push({ dow: mk.dow, text: mainText, rest: rest || (!mainText && !variants.length), workout: w && w.blocks.length ? w : null, variants: variants.filter((v) => v.workout.blocks.length), ...(alt ? { alt } : {}) });
   });
+  for (const s of sections) {
+    const w = describeWorkout(s.text, ftp);
+    if (!w.blocks.length || !s.names.length) continue;
+    let d = days.find((x) => x.dow === s.dow);
+    if (!d) days.push((d = { dow: s.dow, text: '', rest: false, workout: null, variants: [] }));
+    d.variants.push({ names: s.names, text: s.text, workout: w });
+    d.rest = false;
+  }
   days.sort((a, b) => a.dow - b.dow);
   return { days, preamble: marks.length ? input.slice(0, marks[0].at).trim() : input.trim() };
 }

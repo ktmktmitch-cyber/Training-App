@@ -8,7 +8,7 @@ import type { Block, Step } from './types';
 import { blocksLoad, totalSeconds } from './workouts';
 
 /** Bumped when the parser improves: workouts saved from a description are rebuilt from their text. */
-export const DESCRIBE_VERSION = 5;
+export const DESCRIBE_VERSION = 6;
 
 /** 270 s → "4:30", 300 s → "5 min", 30 s → "30s" (names keep the real length, never rounded). */
 function fmtDur(secs: number): string {
@@ -109,8 +109,11 @@ function normalize(text: string): string {
     .replace(/[\t\u00a0]+/g, ' ')
     .replace(/(^|[\s(])(:\d{2})\b/g, '$10$2') // ":30" = 0:30
     .replace(/(\d)\s*x\s*(\d)/g, '$1x$2')
+    .replace(/\bnotes?\s*:[^\n]*/g, '') // "note: 3,2,3,2…" is for the rider, not steps
+    .replace(/(\d)(wu|cd)\b/g, '$1 $2')
     .replace(/\bwarm[- ]?up\b|\bwu\b/g, 'warmup')
     .replace(/\bcool[- ]?down\b|\bcd\b/g, 'cooldown')
+    .replace(/\b(\d+)\s+(warmup|cooldown)\b/g, '$1 min $2') // "10 WU" = 10 min warm-up
     .replace(/\bminutes?\b/g, 'min')
     .replace(/\bseconds?\b/g, 'sec');
 }
@@ -201,6 +204,7 @@ function joinsRepeat(before: string, next: string): boolean {
   const r = before.match(new RegExp(`(\\d+)\\s*x\\s*${DUR}`)) ?? before.match(/(\d+)\s*x\s*(\d+)/);
   if (!r || (before.match(durAll) ?? []).length > 1) return false;
   if (/\d\s*\/\s*\d/.test(before)) return false; // on/off sets ("4x 30/30") carry their own rest
+  if (recoveryIn(before.replace(/^\s*\d+\s*x\s*\S+/, '')) != null) return false; // has its recovery: "5 min rest" next is between sets
   if (/^\d+\s*x\s*\d/.test(next)) return false;
   const on = parseDuration(r[2]) ?? Number(r[2]) * 60;
   const nm = next.match(durRe);
@@ -223,7 +227,9 @@ function splitRunOn(p: string): string[] {
       if (!m || m.index !== i) continue;
       const before = p.slice(from, i).trim();
       // a new item only once the one before has a duration or repeat of its own
-      if (!before || JOINERS.test(before) || (REST_WORD.test(before) && !DUR_THEN_REST.test(before)) || !(durRe.test(before) || /\d\s*x\s*\d/.test(before))) continue;
+      // "3x4 w 3 mins rest in between" is finished (its recovery is written), whatever comes next
+      const restDone = /between$/.test(before) && recoveryIn(before.replace(/^\s*\d+\s*x\s*\S+/, '')) != null;
+      if (!before || (JOINERS.test(before) && !restDone) || (REST_WORD.test(before) && !DUR_THEN_REST.test(before)) || !(durRe.test(before) || /\d\s*x\s*\d/.test(before))) continue;
       if (joinsRepeat(before, p.slice(i).trim())) continue;
       out.push(before);
       from = i;
@@ -244,11 +250,31 @@ function recoveryIn(s: string): number | null {
   return m ? parseDuration(m[1]) : null;
 }
 
+/**
+ * Surges inside each interval: "4x12 min z3 :30 z6 4:30 z2/3 5 min z1/rest" — every 12 min rep is 30 s Z6 + 4:30 Z2-3
+ * cycles (the remainder at Z3), with 5 min easy between reps. Written out as plain steps.
+ */
+function expandSurges(text: string): { text: string; name: string | null } {
+  const re = new RegExp(`(\\d+)\\s*x\\s*${DUR}\\s*(z[1-7])?\\s+${DUR}\\s*(z[1-7])\\s+${DUR}\\s*(z[1-7](?:\\s*[-/]\\s*z?[1-7])?)(?:\\s+${DUR}\\s*((?:z1\\s*\\/?\\s*)?(?:rest|recovery|easy|z1)))?`);
+  const m = text.match(re);
+  if (!m) return { text, name: null };
+  const [reps, d1, d2, d3] = [Number(m[1]), parseDuration(m[2]), parseDuration(m[4]), parseDuration(m[6])];
+  if (!d1 || !d2 || !d3 || d2 > 60 || d2 + d3 >= d1) return { text, name: null };
+  const base = m[3] ?? m[7];
+  const cycles = Math.floor(d1 / (d2 + d3));
+  const rem = d1 - cycles * (d2 + d3);
+  const one = [...Array.from({ length: cycles }, () => `${d2}s ${m[5]}, ${d3}s ${m[7]}`), ...(rem >= 30 ? [`${rem}s ${base}`] : [])].join(', ');
+  const rest = m[8] ? `, ${parseDuration(m[8])}s easy rest, ` : ', ';
+  const out = Array.from({ length: reps }, () => one).join(rest);
+  return { text: `${text.slice(0, m.index!)}${out}${text.slice(m.index! + m[0].length)}`, name: `${reps}×${fmtDur(d1)} ${base.toUpperCase()} with ${fmtDur(d2)} ${m[5].toUpperCase()} surges` };
+}
+
 export function describeWorkout(input: string, ftp: number): Described {
   const assumed: string[] = [];
   const skipped: string[] = [];
   const blocks: Block[] = [];
-  let text = expandGroups(normalize(input));
+  const surges = expandSurges(normalize(input));
+  let text = expandGroups(surges.text);
   const sport: Sport = /\b(run|runs|running|jog|strides?|tempo run|track)\b/.test(text) && !/\b(ride|bike|cycling)\b/.test(text) ? 'run' : /\b(swim|swims|swimming|pool|laps)\b/.test(text) ? 'swim' : 'ride';
   // Swims are usually written in metres ("400 easy, 8x50 hard"): turn distances into time at about 1:50 / 100 m
   if (sport === 'swim') {
@@ -287,6 +313,15 @@ export function describeWorkout(input: string, ftp: number): Described {
   let title = '';
   if (all.length > 1 && /^\d+\s*x\s*\d+(?:\s*(?:min|mins|m|'))?$/.test(all[0].trim()) && all.slice(1).some((x) => /\d\s*x\s*\d/.test(x))) {
     title = all.shift()!.trim().replace(/\s*x\s*/, '×');
+  }
+  // "6x4 mins @100% (z4-5) · 10 WU 3x4 w 3 mins rest …": a summary before a written-out session (from its warm-up)
+  // is a heading — its intensity applies where the session gives none, and it names the workout when they agree
+  let head: { reps: number; on: number; target: Target | null } | null = null;
+  const wu = all.findIndex((x) => /\bwarmup\b/.test(x));
+  if (!title && wu > 0 && all.slice(0, wu).some((x) => /\d\s*x\s*\d/.test(x)) && all.slice(wu + 1).some((x) => /\d\s*x\s*\d/.test(x))) {
+    const h = all.splice(0, wu).join(' ');
+    const hm = h.match(new RegExp(`(\\d+)\\s*x\\s*${DUR}`)) ?? h.match(/(\d+)\s*x\s*(\d+)/);
+    if (hm) head = { reps: Number(hm[1]), on: parseDuration(hm[2]) ?? Number(hm[2]) * 60, target: parseTarget(h.replace(/\([^)]*\)/g, (x) => (/z\d|%|\bw\b/.test(x) ? x : '')), ftp) };
   }
   for (const raw0 of all) {
     placeInside();
@@ -365,6 +400,7 @@ export function describeWorkout(input: string, ftp: number): Described {
       const t2 = seg2 ? parseTarget(seg2.slice(nd![0].length), ftp) : null;
       const second: Step | null = d2 != null && t2 && t2.high >= 70 && !REST_TEXT.test(seg2.slice(nd![0].length).split(durRe)[0]) ? st(d2, t2, t2.label && !/%|W$/.test(t2.label) ? t2.label : 'Work') : null;
       let tgt = parseTarget(`${pre} ${seg1}`, ftp) ?? (second ? null : t);
+      if (!tgt && head?.target) tgt = head.target;
       if (!tgt) {
         tgt = on <= 30 ? { low: 150, high: 200, label: 'Sprint' } : on <= 300 ? { low: 110, high: 118, label: 'VO2max' } : { low: 95, high: 100, label: 'Threshold' };
         assumed.push(`${reps}×${on >= 60 ? `${Math.round(on / 60)} min` : `${on}s`} at ${tgt.low}-${tgt.high}% (${tgt.label}) — no intensity was given`);
@@ -454,6 +490,12 @@ export function describeWorkout(input: string, ftp: number): Described {
     assumed.push('added a 10 min cool-down');
   }
   if (title) mainName = title;
+  else if (surges.name) mainName = surges.name;
+  else if (head) {
+    const done = blocks.reduce((n, b) => n + (b.steps[0] && b.steps[0].durationSec === head!.on && (b.steps[0].low + b.steps[0].high) / 2 >= 76 ? b.reps : 0), 0);
+    const lab = head.target?.label ? (/%|W$/.test(head.target.label) ? ` @ ${head.target.label}` : ` ${head.target.label}`) : '';
+    if (done === head.reps) mainName = `${head.reps}×${fmtDur(head.on)}${lab}`;
+  }
   // "1 hr recovery": a single steady block is named after itself
   if (!mainName && blocks.length === 1 && blocks[0].reps === 1 && blocks[0].steps.length === 1) {
     const x = blocks[0].steps[0];
