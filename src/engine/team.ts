@@ -415,6 +415,39 @@ export function riderFromData(
 }
 
 /**
+ * The team data is built by a scheduled job that can run hours late. When it was built in an
+ * earlier week (or month, or year) than today, roll its totals over: last week becomes the data's
+ * "this week", and this week starts at zero until new rides come in (live or at the next update).
+ */
+export function rollTeamData(team: TeamData, asOf: ISODate): TeamData {
+  if (!team.today || asOf <= team.today) return team;
+  const monday = mondayOf(asOf);
+  const dataMonday = mondayOf(team.today);
+  const newWeek = monday > dataMonday;
+  const newMonth = asOf.slice(0, 7) !== team.today.slice(0, 7);
+  const newYear = asOf.slice(0, 4) !== team.today.slice(0, 4);
+  if (!newWeek && !newMonth) return { ...team, today: asOf };
+  const prev = addDays(monday, -7);
+  const riders = team.riders.map((r) => {
+    if (r.state !== 'ok') return r;
+    const n = { ...r };
+    if (newWeek) {
+      n.hours_last_week = prev === dataMonday ? r.hours_this_week : r.weeks.find((w) => w.week === prev)?.hours ?? 0;
+      n.hours_this_week = 0;
+      const kept = r.weeks.filter((w) => w.week < monday);
+      n.weeks = [...kept.slice(Math.max(0, kept.length - Math.max(1, r.weeks.length) + 1)), { week: monday, hours: 0, miles: 0, rides: 0 }];
+    }
+    if (newMonth) n.hours_month = 0;
+    if (newYear) {
+      n.hours_ytd = 0;
+      n.miles_ytd = 0;
+    }
+    return n;
+  });
+  return { ...team, today: asOf, riders };
+}
+
+/**
  * The team data is refreshed by a scheduled job (every hour or so), so a ride you just finished
  * isn't in it yet. Add activities from live intervals.icu data (yours, and coached riders' when
  * their details are loaded) that are newer than anything the team data has for that rider.
