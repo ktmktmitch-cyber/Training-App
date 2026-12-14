@@ -114,6 +114,19 @@ export function mobilityDescription(m: { title: string; note: string; moves: { n
   return [...list, '', `${m.title}. ${m.note}`, '', ...m.moves.map((x) => `• ${x.name}: ${x.how}`)].join('\n');
 }
 
+/**
+ * One line at the end of each planned workout's description: where it sits in the season and why the plan
+ * chose it — so it can be read in intervals.icu, Garmin Connect or by an assistant reading the calendar.
+ * (A plain text line after the steps; intervals.icu doesn't read it as a step.)
+ */
+export function planWhy(day: PlannedDay, w: PlannedWorkout | null): string {
+  const reasons = [...new Set([...(w?.why ?? []), ...(day.notes ?? [])].map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))].join(' ');
+  // "3x" at a line start could read as a repeat in intervals.icu's workout text; write it as "3×"
+  let txt = reasons.replace(/(\d)\s*[xX](?=[\s\d]|$)/g, '$1×');
+  if (txt.length > 500) txt = `${txt.slice(0, 497).replace(/\s\S*$/, '')}…`;
+  return `Plan: ${day.phase} phase, ${day.weekType} week.${txt ? ` Why: ${txt}` : ''}`;
+}
+
 export interface IcuEvent {
   category: 'WORKOUT' | 'NOTE' | 'RACE_A' | 'RACE_B' | 'RACE_C' | 'HOLIDAY';
   start_date_local: string;
@@ -137,7 +150,7 @@ export function dayToIcuEvents(day: PlannedDay, _profile: AthleteProfile, mode: 
   const at = (t?: string | null) => (t && /^\d{2}:\d{2}$/.test(t) ? `${day.date}T${t}:00` : start);
   const rideStart = at(startTime);
   const r = day.ride;
-  if (day.restNote && !r) out.push({ category: 'NOTE', start_date_local: start, type: 'Note', name: 'Rest day', description: 'Rest day — no training today.', external_id: `${EXTERNAL_PREFIX}-${day.date}-rest` });
+  if (day.restNote && !r) out.push({ category: 'NOTE', start_date_local: start, type: 'Note', name: 'Rest day', description: `Rest day — no training today.\n\n${planWhy(day, null)}`, external_id: `${EXTERNAL_PREFIX}-${day.date}-rest` });
   // Don't duplicate events the athlete already has (group rides are added as notes-only workouts, races are on the calendar)
   if (r && r.category !== 'race' && r.fixed !== 'calendar') {
     out.push({
@@ -145,7 +158,7 @@ export function dayToIcuEvents(day: PlannedDay, _profile: AthleteProfile, mode: 
       start_date_local: rideStart,
       type: ICU_TYPE[r.sport ?? 'ride'],
       name: r.name,
-      description: r.fixed === 'group' ? `${r.purpose}\n\nFueling: ${r.fueling}` : workoutDescription(r, mode),
+      description: `${r.fixed === 'group' ? `${r.purpose}\n\nFueling: ${r.fueling}` : workoutDescription(r, mode)}\n\n${planWhy(day, r)}`,
       moving_time: Math.round(r.durationMin * 60),
       icu_training_load: r.tss,
       external_id: `${EXTERNAL_PREFIX}-${day.date}-ride`,
@@ -168,7 +181,7 @@ export function dayToIcuEvents(day: PlannedDay, _profile: AthleteProfile, mode: 
       start_date_local: start,
       type: ICU_TYPE[w.sport ?? 'ride'],
       name: w.name,
-      description: workoutDescription(w, mode),
+      description: `${workoutDescription(w, mode)}\n\n${planWhy(day, w)}`,
       moving_time: Math.round(w.durationMin * 60),
       icu_training_load: w.tss,
       external_id: `${EXTERNAL_PREFIX}-${day.date}-x${i}`,
