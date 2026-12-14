@@ -77,13 +77,18 @@ export function TeamPage() {
   const ok = useMemo(() => (team?.riders ?? []).filter((r) => r.state === 'ok'), [team]);
   const blocked = useMemo(() => (team?.riders ?? []).filter((r) => r.state !== 'ok'), [team]);
   const sum = (k: keyof TeamRider) => ok.reduce((a, r) => a + ((r[k] as number) || 0), 0);
-  const ranked = ok.filter((r) => r.hours_this_week > 0).sort((a, b) => b.hours_this_week - a.hours_this_week);
+  const ranked = ok.filter((r) => r.hours_this_week > 0).sort((a, b) => b.hours_this_week - a.hours_this_week || b.hours_last_week - a.hours_last_week);
   const prs = ok.flatMap((r) => r.prs).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   const staleWatch = ok.filter((r) => ['moderate', 'high'].includes(t.metrics[r.id]?.staleness.level));
   const vo2s = ok.map((r) => t.metrics[r.id]?.vo2.value).filter((v): v is number => v != null);
   const hasDeep = ok.some((r) => t.metrics[r.id]?.loadFocus);
   const me = ok.find((r) => r.id === meId) ?? null;
-  const rank = (k: keyof TeamRider) => (me ? [...ok].sort((a, b) => ((valOf(b, k) as number) ?? -1) - ((valOf(a, k) as number) ?? -1)).findIndex((r) => r.id === me.id) + 1 : null);
+  const rank = (k: keyof TeamRider) =>
+    me
+      ? [...ok]
+          .sort((a, b) => ((valOf(b, k) as number) ?? -1) - ((valOf(a, k) as number) ?? -1) || (k === 'hours_this_week' ? b.hours_last_week - a.hours_last_week : 0))
+          .findIndex((r) => r.id === me.id) + 1
+      : null;
 
   // Estimated FTP as on the Progress page (blends eFTP, best recent effort and power at LTHR), for you from your own
   // data and for teammates from their rides (coach data); intervals.icu's eFTP where their rides aren't loaded
@@ -120,7 +125,9 @@ export function TeamPage() {
     if (x == null && y == null) return 0;
     if (x == null) return 1;
     if (y == null) return -1;
-    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * sort.dir;
+    const d = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+    // Tied on this week's hours (e.g. everyone on 0 on a Monday): last week's hours decide
+    return (d || (sort.key === 'hours_this_week' ? a.hours_last_week - b.hours_last_week : 0)) * sort.dir;
   });
   const th = (key: SortKey, label: string, cls = '') => (
     <th
