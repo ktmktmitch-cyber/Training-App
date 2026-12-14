@@ -640,7 +640,10 @@ export function planWeek(input: PlanInput): WeekPlan {
   // the goal event's useful length, and ~25% above your recent longest ride (progress safely)
   const eventCap = longRideCap(goal.eventType, goal.eventDurationHours, mw.phase);
   const progressionCap = trends.longestRideMin28 > 0 ? Math.max(150, Math.round(trends.longestRideMin28 * 1.25 + 15)) : 180;
-  const groupLong = days.find((d) => ctx.rides[d]?.fixed === 'group' && (ctx.rides[d]?.durationMin ?? 0) >= 150);
+  // Long rides already on the calendar (a coach's 3 h ride, a long group ride, one you picked)
+  // are the week's long ride(s): no extra one is planned, and intensity is kept away from them.
+  const longFixed = new Set(days.filter((d) => ctx.rides[d]?.fixed && ctx.rides[d]?.fixed !== 'race' && (ctx.rides[d]?.durationMin ?? 0) >= 150));
+  const groupLong = days.find((d) => longFixed.has(d));
   if (profile.longRide && !groupLong) {
     const free = days.filter((d) => !ctx.locked.has(d) && !easyLead.has(d) && ctx.cap[d] >= 90);
     const pref = prefs.longRideDay === 'sat' ? 6 : prefs.longRideDay === 'sun' ? 0 : null;
@@ -690,6 +693,7 @@ export function planWeek(input: PlanInput): WeekPlan {
 
   // ---------- 5. key sessions ----------
   const longIsHard = longDay ? isHard(ctx.rides[longDay]) : false;
+  const isLong = (d: ISODate) => d === longDay || longFixed.has(d);
   // Quality sessions per calendar week: that week's target (its own type — none in a recovery week),
   // less hard sessions already done in it, less fixed hard sessions; a partial next week gets its share.
   const kByWeek = new Map<ISODate, number>();
@@ -735,8 +739,13 @@ export function planWeek(input: PlanInput): WeekPlan {
       if (hs.has(prev)) s -= 1;
       if (hs.has(next)) s -= 1;
       if (raceDays.includes(next)) s -= 100;
-      if (longDay && prev === longDay) s -= 3;
-      if (longDay && next === longDay) s -= 2;
+      // intensity the day before a long ride takes the legs out of it; the day after, it's done on tired legs
+      if (isLong(prev)) s -= 3;
+      if (isLong(next)) s -= 2;
+      // keep away from hard days that are already set (done, from your coach, a race): the further the better
+      let gap = 7;
+      for (const h of hs) if (!combo.includes(h)) gap = Math.min(gap, Math.abs(diffDays(d, h)));
+      s += Math.min(gap, 4) * 0.5;
       if (d === days[0] && prevHard) s -= 8;
       s += Math.min(ctx.cap[d], 120) / 60;
       if (dow(d) !== 0 && dow(d) !== 6) s += 0.5;
@@ -881,14 +890,14 @@ export function planWeek(input: PlanInput): WeekPlan {
     if (deepFatigue && formNow != null && d <= addDays(days[0], 2)) return `Rest day — fatigue is high (form ${Math.round(formNow)}); recovering now lets the next sessions count.`;
     if (run >= 5) return `Rest day — after ${run} days of training in a row.`;
     if (hardOn(prev)) return `Rest day — recover from ${dowLong(prev)}’s hard session.`;
-    if (prev === longDay) return `Rest day — after ${dowLong(prev)}’s long ride.`;
+    if (isLong(prev)) return `Rest day — after ${dowLong(prev)}’s long ride.`;
     if (isHard(ctx.rides[addDays(d, 1)])) return `Rest day — fresh legs for ${dowLong(addDays(d, 1))}’s key session.`;
     if (ctx.cap[d] < 60) return 'Rest day — you have the least time this day.';
     return 'Rest day — adaptation happens when you recover.';
   };
   const restScore = (d: ISODate) => {
     let s = 0;
-    if (hardOn(addDays(d, -1)) || addDays(d, -1) === longDay) s += 3;
+    if (hardOn(addDays(d, -1)) || isLong(addDays(d, -1))) s += 3;
     if (isHard(ctx.rides[addDays(d, 1)])) s += 1.5;
     if (dow(d) === 1) s += 0.5;
     if (easyLead.has(d)) s += 1;
@@ -953,7 +962,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     let mins = Math.round(alloc[d] / 5) * 5;
     // Only intensity calls for an easier next day: a long Zone 2 ride doesn't need a recovery spin after it
     const afterHard = hardOn(addDays(d, -1));
-    const afterLong = !afterHard && addDays(d, -1) === longDay;
+    const afterLong = !afterHard && isLong(addDays(d, -1));
     const sandwiched = afterHard && isHard(ctx.rides[addDays(d, 1)]);
     if (mins < 30) {
       ctx.locked.add(d);
