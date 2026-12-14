@@ -748,3 +748,18 @@ describe('quality sessions within a week', () => {
     expect(picks[0].ride!.why.join(' ')).not.toMatch(/low aerobic load shortage/);
   });
 });
+
+describe('mixing steady Zone 2 and Zone 2 Intervals', () => {
+  const green = (b: PlanInput) => ({ ...b.readiness, status: 'green' as const, volumeModifier: 1, maxKeySessionsDelta: 0, easyDays: 0 });
+  it('a week with several hour-plus easy rides gets both kinds', () => {
+    for (const [indoor, hours] of [[false, 14], [true, 11]] as const) {
+      const b = baseInput({}, { hours });
+      const p = planWeek({ ...b, prefs: { ...b.prefs, indoorFriendly: indoor }, readiness: green(b) });
+      const easy = p.days.filter((d) => d.ride && !isHard(d.ride) && d.ride.durationMin >= 60 && ['endurance', 'end_intervals'].includes(d.ride.templateId));
+      expect(easy.some((d) => d.ride!.templateId === 'end_intervals')).toBe(true);
+      expect(easy.some((d) => d.ride!.templateId === 'endurance')).toBe(true);
+      // alternating: never two Zone 2 Intervals days in a row
+      p.days.forEach((d, i) => i > 0 && d.ride?.templateId === 'end_intervals' && expect(p.days[i - 1].ride?.templateId).not.toBe('end_intervals'));
+    }
+  });
+});
