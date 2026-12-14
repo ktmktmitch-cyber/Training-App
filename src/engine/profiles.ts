@@ -92,7 +92,7 @@ export function weekProfile(week: MacroWeek, goal: GoalSettings, hours: number):
     slots: [],
     longRide: ['endurance'],
     longRideShare: share,
-    variety: ['end_sprints', 'end_cadence'],
+    variety: ['end_sprints', 'end_cadence', 'end_intervals'],
     allowBackToBack: false,
     levelCap: null,
     distribution: dist,
@@ -127,7 +127,7 @@ export function weekProfile(week: MacroWeek, goal: GoalSettings, hours: number):
       slots: [],
       longRide: ['endurance'],
       longRideShare: 0.3,
-      variety: ['end_cadence', 'end_sprints'],
+      variety: ['end_cadence', 'end_intervals', 'end_sprints'],
       note: 'Recovery week: lower volume and no hard intervals so the last block can turn into fitness.',
     });
   }
@@ -201,7 +201,7 @@ export function weekProfile(week: MacroWeek, goal: GoalSettings, hours: number):
         keySessions: hours >= 12 && dist !== 'polarized' ? 3 : 2,
         slots,
         longRide: longEvent && late ? ['durability', 'endurance'] : ['endurance'],
-        variety: ['end_sprints'],
+        variety: ['end_sprints', 'end_intervals'],
         note:
           dist === 'polarized'
             ? 'Polarized build: two high-intensity sessions, strictly easy otherwise.'

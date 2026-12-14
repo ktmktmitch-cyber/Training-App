@@ -927,6 +927,13 @@ export function planWeek(input: PlanInput): WeekPlan {
     }
   }
   let varietyUsed = false;
+  // One easy ride a week gets some variety: sprints when anaerobic work is short; Zone 2 intervals when
+  // low-aerobic work is short or you train indoors (they're pure Zone 2); otherwise the week's rotation.
+  const varietyFor = (focus: string | null | undefined): string | null => {
+    if (focus === 'anaerobic') return 'end_sprints';
+    if (focus === 'low' || prefs.indoorFriendly) return profile.variety.includes('end_intervals') ? 'end_intervals' : null;
+    return profile.variety.length ? profile.variety[mw.index % profile.variety.length] : null;
+  };
   for (const d of fillDays) {
     let mins = Math.round(alloc[d] / 5) * 5;
     // Only intensity calls for an easier next day: a long Zone 2 ride doesn't need a recovery spin after it
@@ -951,10 +958,14 @@ export function planWeek(input: PlanInput): WeekPlan {
             ? 'Easy day after a hard one — recovery is lagging, so keep it very light.'
             : 'Easy spin between two hard days — fresh legs for tomorrow.',
       );
-    } else if (!varietyUsed && !afterHard && !hardOn(addDays(d, 1)) && profile.variety.length && mins >= 60 && focus !== 'low') {
-      t = getTemplate(focus === 'anaerobic' ? 'end_sprints' : profile.variety[mw.index % profile.variety.length]);
+    } else if (!varietyUsed && !afterHard && !hardOn(addDays(d, 1)) && mins >= 60 && varietyFor(focus)) {
+      t = getTemplate(varietyFor(focus)!);
       varietyUsed = true;
-      why.push('Easy aerobic ride with a little neuromuscular work for variety.');
+      why.push(
+        t.id === 'end_intervals'
+          ? 'Zone 2 split into changing blocks (upper and lower Zone 2, cadence changes) so an indoor ride doesn’t drag. Same easy aerobic work as steady Zone 2.'
+          : 'Easy aerobic ride with a little neuromuscular work for variety.',
+      );
     } else {
       t = getTemplate('endurance');
       why.push(

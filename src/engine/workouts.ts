@@ -264,6 +264,42 @@ const enduranceCadence: WorkoutTemplate = {
   },
 };
 
+/**
+ * Zone 2 broken into a repeating 10-minute set (settle, upper Z2, high cadence, low cadence, float) so an
+ * indoor endurance ride has something to do every few minutes. Everything stays at or below ~75% FTP, and
+ * there's no standing, so it works on rollers too.
+ */
+const enduranceIntervals: WorkoutTemplate = {
+  id: 'end_intervals',
+  name: 'Zone 2 Intervals',
+  category: 'endurance',
+  intensity: 'easy',
+  key: false,
+  minMin: 45,
+  maxMin: 180,
+  levels: 1,
+  purpose:
+    'Zone 2 split into changing blocks (lower and upper Zone 2, high- and low-cadence segments) so a trainer or rollers ride doesn\'t feel like one long grind. Same easy aerobic work as steady Zone 2: everything stays at or below ~75% FTP, all seated.',
+  science:
+    'Small changes inside Zone 2 keep you below the first lactate threshold, so the adaptations (mitochondria, fat use, capillaries) are the same as steady endurance riding; the cadence changes add pedalling-skill practice, and the variety mainly helps you actually do the indoor volume.',
+  build(d) {
+    const main = Math.max(10, d - 15);
+    const sets = Math.max(1, Math.floor(main / 10));
+    const extra = main - sets * 10;
+    const set = block('Zone 2 set', sets, [
+      steady(m(3), 62, 68, { cadence: '85-90rpm', label: 'settle' }),
+      steady(m(3), 70, 75, { cadence: '90-95rpm', label: 'upper Z2' }),
+      steady(m(2), 64, 70, { cadence: '100-110rpm', label: 'high cadence' }),
+      steady(m(1), 70, 75, { cadence: '60-70rpm', label: 'low cadence, seated' }),
+      steady(m(1), 60, 65, { cadence: '85-90rpm', label: 'float' }),
+    ]);
+    return {
+      name: `Zone 2 Intervals ${sets}×10`,
+      blocks: [block('Warmup', 1, [ramp(m(10), 50, 68)]), set, ...(extra >= 3 ? [endurance(extra)] : []), block('Cooldown', 1, [steady(m(5), 50, 55)])],
+    };
+  },
+};
+
 const tempo = intervalTemplate({
   id: 'tempo',
   name: 'Tempo',
@@ -1355,6 +1391,7 @@ const BASE_TAGS: Record<string, string[]> = {
   endurance: ['classic', 'evidence'],
   end_sprints: ['outdoor'],
   end_cadence: ['indoor'],
+  end_intervals: ['indoor'],
   tempo: ['classic'],
   sweetspot: ['classic', 'indoor'],
   threshold: ['classic'],
@@ -1383,6 +1420,7 @@ export const WORKOUTS: WorkoutTemplate[] = [
   enduranceZ2,
   enduranceSprints,
   enduranceCadence,
+  enduranceIntervals,
   tempo,
   sweetspot,
   threshold,

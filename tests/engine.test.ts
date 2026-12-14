@@ -9,7 +9,7 @@ import { buildStrengthSession } from '../src/engine/strength';
 import { computeTrends } from '../src/engine/trends';
 import { ewma } from '../src/engine/stats';
 import type { GoalSettings, PlannedDay, Wellness, WeekConfig } from '../src/engine/types';
-import { blocksLoad, WORKOUTS } from '../src/engine/workouts';
+import { blocksLoad, getTemplate, WORKOUTS } from '../src/engine/workouts';
 import { DEFAULT_PREFS, DEFAULT_STRENGTH, defaultGoal } from '../src/lib/defaults';
 import { demoData } from '../src/lib/demo';
 
@@ -660,5 +660,23 @@ describe('what the season builds toward', () => {
     expect(buildMacroPlan(g, [events[1]], AS_OF).taperDays).toBeLessThanOrEqual(4);
     // nothing left: general fitness
     expect(resolveGoalDate(g, [race('c', '2027-01-10', 'RACE_C', 'C')], AS_OF).date).toBeNull();
+  });
+});
+
+describe('Zone 2 intervals', () => {
+  it('stays in Zone 2 (≤75% FTP), all seated, in 10-minute sets', () => {
+    const t = getTemplate('end_intervals');
+    const b = t.build(90, 0);
+    const steps = b.blocks.flatMap((x) => x.steps);
+    expect(Math.max(...steps.map((s) => s.high))).toBeLessThanOrEqual(75);
+    expect(b.name).toBe('Zone 2 Intervals 7×10');
+    const total = b.blocks.reduce((a, x) => a + x.reps * x.steps.reduce((s, y) => s + y.durationSec, 0), 0);
+    expect(total).toBe(90 * 60);
+    expect(t.key).toBe(false);
+  });
+  it('the plan uses it for an easy day when you train indoors', () => {
+    const b = baseInput({}, { hours: 9 });
+    const p = planWeek({ ...b, prefs: { ...b.prefs, indoorFriendly: true }, readiness: { ...b.readiness, status: 'green', volumeModifier: 1, maxKeySessionsDelta: 0, easyDays: 0 } });
+    expect(p.days.some((d) => d.ride?.templateId === 'end_intervals')).toBe(true);
   });
 });
