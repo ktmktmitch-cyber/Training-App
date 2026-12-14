@@ -18,16 +18,22 @@ function KeySetup({ onSaved, hasKey }: { onSaved: () => void; hasKey: boolean })
   return (
     <div className="stack">
       {!hasKey && (
-        <p className="muted" style={{ margin: 0 }}>
-          The chat uses Claude with your own Anthropic API key, so you pay Anthropic directly for your questions, usually 1–3 cents each.
-        </p>
+        <>
+          <p className="muted" style={{ margin: 0 }}>
+            The chat connects to <b>your own Anthropic account</b> and uses the API credits on it, so each question is billed to you by Anthropic, usually 1–3 cents. If you already have an Anthropic (Claude Console) account with credits, you only need to make a key from it.
+          </p>
+          <p className="tiny muted" style={{ margin: 0 }}>
+            A Claude.ai Pro or Max subscription can't be used: Anthropic bills API use (which this chat is) separately from claude.ai plans, even on the same email.
+          </p>
+        </>
       )}
       <ol className="tiny muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
         <li>
-          Sign in or create an account at <a href="https://console.anthropic.com" target="_blank" rel="noreferrer">console.anthropic.com</a> and add a little credit under Billing (a few dollars lasts a long time).
+          Go to <a href="https://console.anthropic.com" target="_blank" rel="noreferrer">console.anthropic.com</a> and sign in with your existing Anthropic account (or create one).
         </li>
-        <li>Under API keys, create a key and copy it (it starts with sk-ant-).</li>
-        <li>Paste it here. It's saved only in this browser, isn't synced to your other devices, and is only ever sent to Anthropic.</li>
+        <li>Check your credit balance under Billing. If it's $0, add a few dollars; that lasts a long time. You can also set a monthly spending limit there.</li>
+        <li>Under API keys, create a key (name it something like "Training app") and copy it. It starts with sk-ant-.</li>
+        <li>Paste it below and tap Save key. It's saved only in this browser, isn't synced to your other devices, and is only ever sent to Anthropic. Do this once on each device you use.</li>
       </ol>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <input className="input" type="password" autoComplete="off" style={{ flex: '1 1 220px' }} placeholder="sk-ant-…" value={k} onChange={(e) => setK(e.target.value)} />

@@ -240,7 +240,7 @@ const TSS_PER_HOUR: Record<Phase, number> = {
   transition: 35,
 };
 
-function strengthPhaseFor(phase: Phase, weekType: WeekType, weekInPhase: number, phaseWeeks: number, firstPhase: boolean): StrengthPhase {
+export function strengthPhaseFor(phase: Phase, weekType: WeekType, weekInPhase: number, phaseWeeks: number, firstPhase: boolean): StrengthPhase {
   if (weekType === 'recovery') return 'DL';
   switch (phase) {
     case 'prep':
