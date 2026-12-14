@@ -4,7 +4,6 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { AppProvider, useApp } from './lib/store';
 import { LoginPage } from './pages/LoginPage';
 import { CalendarPage } from './pages/CalendarPage';
-import { ChatPage } from './pages/ChatPage';
 import { RequireData } from './components/EmptyStates';
 import { GuidePage } from './pages/GuidePage';
 import { LibraryPage } from './pages/LibraryPage';
@@ -21,7 +20,6 @@ function MorePage() {
       <h1>More</h1>
       <div className="more-links">
         {[
-          { id: 'chat', label: 'Chat with Claude', icon: 'chat' as const },
           { id: 'library', label: 'Workout library', icon: 'library' as const },
           { id: 'season', label: 'Season plan', icon: 'season' as const },
           { id: 'strength', label: 'Strength', icon: 'strength' as const },
@@ -45,7 +43,6 @@ const ROUTES = [
   { id: 'library', label: 'Library', icon: 'library' as const, el: <LibraryPage />, mobile: false },
   { id: 'progress', label: 'Progress', icon: 'trends' as const, el: <RequireData title="Progress" what="your progress"><TrendsPage /></RequireData>, mobile: true },
   { id: 'team', label: 'Team', icon: 'team' as const, el: <TeamPage />, mobile: true },
-  { id: 'chat', label: 'Chat', icon: 'chat' as const, el: <RequireData title="Chat" what="the chat"><ChatPage /></RequireData>, mobile: false },
   { id: 'strength', label: 'Strength', icon: 'strength' as const, el: <StrengthPage />, mobile: false },
   { id: 'settings', label: 'Settings', icon: 'settings' as const, el: <SettingsPage />, mobile: false },
   { id: 'guide', label: 'Guide', icon: 'guide' as const, el: <GuidePage />, mobile: false },
@@ -70,7 +67,7 @@ function Shell() {
   const route = useRoute();
   const app = useApp();
   const current = ROUTES.find((x) => x.id === (route === 'trends' ? 'progress' : route)) ?? ROUTES[0];
-  const moreActive = ['season', 'strength', 'settings', 'guide', 'chat', 'library', 'more'].includes(current.id);
+  const moreActive = ['season', 'strength', 'settings', 'guide', 'library', 'more'].includes(current.id);
   return (
     <div className="app">
       <header className="topbar">

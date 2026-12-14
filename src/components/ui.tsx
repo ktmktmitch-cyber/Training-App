@@ -110,7 +110,7 @@ export function useToast(): [ReactNode, (msg: string) => void] {
   return [msg ? <div className="toast" role="status">{msg}</div> : null, setMsg];
 }
 
-export function Icon({ name, size = 18 }: { name: 'week' | 'calendar' | 'season' | 'trends' | 'strength' | 'settings' | 'guide' | 'bolt' | 'sync' | 'library' | 'more' | 'team' | 'chat'; size?: number }) {
+export function Icon({ name, size = 18 }: { name: 'week' | 'calendar' | 'season' | 'trends' | 'strength' | 'settings' | 'guide' | 'bolt' | 'sync' | 'library' | 'more' | 'team'; size?: number }) {
   const p = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   switch (name) {
     case 'week':
@@ -181,12 +181,6 @@ export function Icon({ name, size = 18 }: { name: 'week' | 'calendar' | 'season'
           <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
           <circle cx="17" cy="9" r="2.5" />
           <path d="M16 14.2c2.9.4 5 2.9 5 5.8" />
-        </svg>
-      );
-    case 'chat':
-      return (
-        <svg {...p}>
-          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z" />
         </svg>
       );
     case 'more':
