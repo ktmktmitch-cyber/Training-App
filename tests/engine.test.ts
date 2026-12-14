@@ -707,3 +707,25 @@ describe('strength A/B order', () => {
     expect(run('Strength — Max Strength B')[0]).toBe('A');
   });
 });
+
+describe('long rides already on the calendar', () => {
+  it('keeps intensity off the day before a coach’s weekend of long rides', () => {
+    const d = (i: number) => addDays(START, i);
+    const days: WeekConfig['days'] = {
+      [d(0)]: { status: 'pinned', maxMinutes: 120, pinned: { workoutId: 'sweetspot', durationMin: 120 } },
+      [d(1)]: { status: 'off', maxMinutes: null },
+      [d(2)]: { status: 'available', maxMinutes: 120 },
+      [d(3)]: { status: 'available', maxMinutes: 120 },
+      [d(4)]: { status: 'available', maxMinutes: 120 },
+      [d(5)]: { status: 'pinned', maxMinutes: null, pinned: { workoutId: 'endurance', durationMin: 180 } },
+      [d(6)]: { status: 'pinned', maxMinutes: null, pinned: { workoutId: 'endurance', durationMin: 180 } },
+    };
+    const b = baseInput({}, { hours: 16, days });
+    const p = planWeek({ ...b, readiness: { ...b.readiness, status: 'green', volumeModifier: 1, maxKeySessionsDelta: 0, easyDays: 0 } });
+    const quality = p.days.filter((x, i) => i > 0 && i < 5 && isHard(x.ride)).map((x) => x.date);
+    expect(quality).not.toContain(d(4)); // not Friday, the day before the 3 h rides
+    expect(quality).toContain(d(3)); // Thursday: away from Monday and from the weekend
+    // the 3 h rides are the week's long rides: no extra "long ride" is planned midweek
+    expect(p.days.some((x) => x.ride?.why.some((w) => w.startsWith('Long ride on')))).toBe(false);
+  });
+});
