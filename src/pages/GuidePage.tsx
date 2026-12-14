@@ -45,16 +45,33 @@ export function GuidePage() {
             <b>Connect this app:</b> in intervals.icu → Settings → Developer Settings, copy your <b>API key</b> and <b>athlete ID</b> (looks like i12345). Paste them in this app under <a href="#/settings">Settings → intervals.icu</a> (or on the login screen, if you see one), tap <b>Test connection</b>, then <b>Sync now</b>. Also in intervals.icu → Settings, under <b>Apps</b>, set <b>Who can access your data using apps</b> to <b>Coaches</b>, so your coach can see your data through this app (the team leaderboard, readiness and sending you workouts).
           </li>
           <li>
+            <b>Choose your sport</b> in <a href="#/settings">Settings → Your sport</a>. Everyone starts on <b>Cycling</b> (a bike plan with lifting and mobility), so most riders can leave it. Running, Run + bike and Triathlon split your weekly hours across sports and need your threshold run pace (and swim CSS for triathlon); the app uses intervals.icu’s values if you’ve set them there. Picking a running or triathlon goal event on the Season page switches this for you.
+          </li>
+          <li>
             <b>Set your goal and races</b> on the <a href="#/season">Season</a> page: your goal event (name, date, type), other races with A/B/C priority, and any time off. The whole season is planned backwards from these.
           </li>
           <li>
             <b>Set your usual week</b> in <a href="#/settings">Settings → Your usual week</a>: hours you can train, days you can’t, regular group rides (with start times) and your longest ride. Every new week starts from this; change a single week with <b>Edit this week</b> / <b>Edit next week</b> on the Week tab.
           </li>
           <li>
-            <b>Strength and mobility</b> (optional): on the <a href="#/strength">Strength</a> page, choose how often you lift and when you want mobility sessions. Long-ride day and rest days are in Settings → Training preferences.
+            <b>Strength and mobility</b> (optional): on the <a href="#/strength">Strength</a> page, choose how often you lift and when you want mobility sessions.
+          </li>
+          <li>
+            <b>Check your training preferences</b> in <a href="#/settings">Settings → Training preferences</a>. The defaults suit most riders:
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              <li><b>Long ride day:</b> Auto puts it on your day with the most time, or pick Saturday or Sunday.</li>
+              <li><b>Minimum rest days / week:</b> 0, 1 (default) or 2 full days off.</li>
+              <li><b>Workout targets:</b> Power (% FTP) if you have a power meter or smart trainer, Heart rate if you don’t.</li>
+              <li><b>Easy rides indoors:</b> turn on if your easy days are on a trainer or rollers, for Zone 2 Intervals instead of steady Zone 2.</li>
+              <li><b>Max fitness ramp:</b> how fast fitness (CTL) may rise per week; 5–8 is typical, lower is safer.</li>
+              <li><b>FTP override:</b> leave empty to use intervals.icu’s FTP; only fill it in if that number is wrong and you can’t fix it there.</li>
+            </ul>
           </li>
           <li>
             <b>Join the team:</b> send your coach your athlete ID so they add you to the team leaderboard. Then add them in intervals.icu → Settings → Coaches, with permission to edit your calendar, so their workouts and team rides reach you.
+          </li>
+          <li>
+            <b>Other devices:</b> your settings, races, week edits and journal are saved to a hidden note on your intervals.icu calendar (31 Dec 2099; please don’t delete it), so logging in on another phone or computer picks them up. <a href="#/settings">Settings → Sync across devices</a> also has the option to let your coach see your journal.
           </li>
           <li>
             <b>Your phone calendar</b> (optional): <a href="#/settings">Settings → Your calendar app</a> has a link to subscribe to in Google, Apple or Outlook Calendar, so your workouts, races, team rides and meetings show up there.

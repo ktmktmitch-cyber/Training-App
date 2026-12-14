@@ -310,6 +310,13 @@ export function SettingsPage() {
               ]}
             />
           </div>
+          <div className="stack">
+            <h3>Easy rides indoors</h3>
+            <label className="check small">
+              <input type="checkbox" checked={Boolean(settings.prefs.indoorFriendly)} onChange={(e) => setPrefs({ indoorFriendly: e.target.checked })} />
+              <span>I ride easy days on a trainer or rollers: make the weekly variety ride Zone 2 Intervals instead of steady Zone 2.</span>
+            </label>
+          </div>
           <Field label="Max fitness ramp (CTL / week)" hint="5-8 is a common sustainable range. Lower = safer.">
             <NumberInput min={2} max={12} step={0.5} value={settings.prefs.maxRampPerWeek} onChange={(v) => v != null && setPrefs({ maxRampPerWeek: v })} />
           </Field>
