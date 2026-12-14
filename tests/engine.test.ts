@@ -691,3 +691,19 @@ describe('plan reasons on intervals.icu', () => {
     expect(last).not.toMatch(/\dx[\s\d]/);
   });
 });
+
+describe('strength A/B order', () => {
+  it('carries on from your last lift, across weeks', () => {
+    const b = baseInput();
+    const last = addDays(b.startDate, -7);
+    const ev = (name: string) => ({ id: `e-${name}`, date: last, category: 'WORKOUT', name }) as never;
+    const run = (name: string) => {
+      const p = planWeek({ ...b, strength: { ...b.strength, frequency: 2 }, trends: { ...b.trends, daysSinceStrength: diffDays(b.asOf, last), strengthDates7: [] }, events: [...b.events, ev(name)] });
+      return p.days.filter((d) => d.strength).map((d) => d.strength!.title.slice(-1));
+    };
+    const afterA = run('Strength — Max Strength A');
+    expect(afterA.length).toBeGreaterThan(0);
+    expect(afterA[0]).toBe('B');
+    expect(run('Strength — Max Strength B')[0]).toBe('A');
+  });
+});
