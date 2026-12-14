@@ -301,6 +301,21 @@ function levelFor(t: WorkoutTemplate, ctx: Ctx, durationMin: number): number {
   return Math.max(0, Math.min(t.levels - 1, lvl));
 }
 
+/**
+ * A or B of your last lift before the plan's first day: your last lift done (or one still planned
+ * earlier this week, when planning next week), read from the app's strength workout on that day.
+ */
+export function lastLiftVariant(input: PlanInput): 0 | 1 | null {
+  const { startDate, asOf, trends, events } = input;
+  const isLift = (name: string) => /^Strength — /.test(name);
+  const done = trends.daysSinceStrength != null ? addDays(asOf, -trends.daysSinceStrength) : null;
+  const planned = events.filter((e) => e.date >= asOf && e.date < startDate && isLift(e.name)).map((e) => e.date);
+  const last = [...(done && done < startDate ? [done] : []), ...planned].sort().pop();
+  if (!last) return null;
+  const m = events.find((e) => e.date === last && isLift(e.name) && / [AB]$/.test(e.name))?.name.match(/ ([AB])$/);
+  return m ? (m[1] === 'A' ? 0 : 1) : null;
+}
+
 export function planWeek(input: PlanInput): WeekPlan {
   const { startDate, week, goal, macro, prefs, readiness, trends } = input;
   const days = range(startDate, 7);
@@ -1108,6 +1123,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     ],
     raceDates: raceDays,
     basePhase: mw.strengthPhase,
+    lastVariant: lastLiftVariant(input),
   });
   for (const p of planned) {
     p.strength = strengthRes.sessions[p.date] ?? null;

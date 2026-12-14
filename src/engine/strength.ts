@@ -199,6 +199,8 @@ export interface StrengthPlanArgs {
   aRaceDates: ISODate[];
   raceDates: ISODate[];
   basePhase: StrengthPhase; // from the macro plan
+  /** A (0) or B (1) of your last lift before these days, so the A/B order carries on across weeks */
+  lastVariant?: 0 | 1 | null;
 }
 
 /** Maintaining: hold strength with the maintenance program instead of progressive build blocks. */
@@ -214,7 +216,7 @@ export function phaseCap(phase: StrengthPhase): number {
 }
 
 export function planStrength(args: StrengthPlanArgs): { sessions: Record<ISODate, StrengthSession>; notes: string[] } {
-  const { days, settings, trends, readiness, dayCfg, aRaceDates, raceDates, basePhase } = args;
+  const { days, settings, trends, readiness, dayCfg, aRaceDates, raceDates, basePhase, lastVariant } = args;
   const notes: string[] = [];
   const sessions: Record<ISODate, StrengthSession> = {};
   if (settings.frequency === 0) return { sessions, notes };
@@ -347,8 +349,9 @@ export function planStrength(args: StrengthPlanArgs): { sessions: Record<ISODate
 
   best.forEach((c, k) => {
     const d = days[c.i];
-    // alternate A/B, continuing from any lift already done this week
-    const session = buildStrengthSession(phase, settings.equipment, settings.experience, ((k + firstWeekDone) % 2) as 0 | 1);
+    // alternate A/B, continuing from your last lift (A → B → A…), or from the lifts done this week if unknown
+    const start = lastVariant != null ? lastVariant + 1 : firstWeekDone;
+    const session = buildStrengthSession(phase, settings.equipment, settings.experience, ((k + start) % 2) as 0 | 1);
     session.timing = isHardDay(d)
       ? 'Ride first, lift later — ideally 6+ h after the ride (or straight after if that is your only window). Never lift legs right before intervals.'
       : d.ride
