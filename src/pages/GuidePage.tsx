@@ -21,7 +21,10 @@ export function GuidePage() {
                 <b>Wahoo, Hammerhead (Karoo), COROS, Polar, Suunto, Zwift:</b> connect the account the same way so rides sync in automatically, and turn on sending planned workouts where your brand offers it.
               </li>
               <li>
-                <b>iGPSport, Bryton and others without a direct link:</b> have the device app upload to Dropbox and connect that in intervals.icu, or upload ride files (.fit) under Activities → Upload.
+                <b>iGPSport:</b> in the international <b>iGPSPORT Ride</b> app, connect intervals.icu (it links directly) so your completed rides sync across.
+              </li>
+              <li>
+                <b>Bryton and others without a direct link:</b> have the device app upload to Dropbox and connect that in intervals.icu, or upload ride files (.fit) under Activities → Upload.
               </li>
               <li>
                 <b>Strava:</b> you can connect it in intervals.icu, but Strava doesn’t let intervals.icu pass those rides on to other apps, so rides that only come from Strava show in intervals.icu yet reach this app (and the team leaderboard) without time, power or load. Connect your device directly (above) and keep Strava for sharing.
