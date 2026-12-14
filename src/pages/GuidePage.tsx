@@ -1,7 +1,56 @@
 export function GuidePage() {
   return (
     <>
-      <h1>How the plan works</h1>
+      <h1>Guide</h1>
+      <div className="card guide stack" id="getting-started">
+        <h2>Getting started</h2>
+        <p className="small ink2" style={{ margin: 0 }}>
+          First time here? Do these once, in order. The app gets everything through intervals.icu (free), which links to Garmin, so most of the setup happens there.
+        </p>
+        <ol>
+          <li>
+            <b>Create an intervals.icu account</b> at <a href="https://intervals.icu" target="_blank" rel="noreferrer">intervals.icu</a> (free).
+          </li>
+          <li>
+            <b>Connect Garmin to intervals.icu:</b> in intervals.icu → Settings → Garmin, connect your Garmin account and turn on <b>Sync activities</b>, <b>Download wellness</b> (HRV, resting HR, sleep) and <b>Upload planned workouts</b>. That sends your rides and overnight data in, and puts the app’s workouts on your Garmin calendar and device.
+            <ul>
+              <li>Also connect Zwift, Wahoo or any other app you record rides with directly in intervals.icu. Rides that only come in through Strava arrive without their details (time, power, load), so they don’t count properly.</li>
+              <li>Wear your watch overnight. Readiness needs about a week of nights; your HRV baseline settles over a few weeks.</li>
+            </ul>
+          </li>
+          <li>
+            <b>Check your numbers in intervals.icu</b> → Settings → Cycling: FTP, threshold heart rate, max HR and weight. Workout targets come from these (the app falls back on intervals.icu’s estimated FTP).
+          </li>
+          <li>
+            <b>Connect this app:</b> in intervals.icu → Settings → Developer Settings, copy your <b>API key</b> and <b>athlete ID</b> (looks like i12345). Paste them in this app under <a href="#/settings">Settings → intervals.icu</a> (or on the login screen, if you see one), tap <b>Test connection</b>, then <b>Sync now</b>.
+          </li>
+          <li>
+            <b>Set your goal and races</b> on the <a href="#/season">Season</a> page: your goal event (name, date, type), other races with A/B/C priority, and any time off. The whole season is planned backwards from these.
+          </li>
+          <li>
+            <b>Set your usual week</b> in <a href="#/settings">Settings → Your usual week</a>: hours you can train, days you can’t, regular group rides (with start times) and your longest ride. Every new week starts from this; change a single week with <b>Edit this week</b> / <b>Edit next week</b> on the Week tab.
+          </li>
+          <li>
+            <b>Strength and mobility</b> (optional): on the <a href="#/strength">Strength</a> page, choose how often you lift and when you want mobility sessions. Long-ride day and rest days are in Settings → Training preferences.
+          </li>
+          <li>
+            <b>Join the team:</b> send your coach your athlete ID so they add you to the team leaderboard. Then add them in intervals.icu → Settings → Coaches, with permission to edit your calendar, so their workouts and team rides reach you.
+          </li>
+          <li>
+            <b>Your phone calendar</b> (optional): <a href="#/settings">Settings → Your calendar app</a> has a link to subscribe to in Google, Apple or Outlook Calendar, so your workouts, races, team rides and meetings show up there.
+          </li>
+          <li>
+            <b>Chat with Claude</b> (optional): the <a href="#/chat">Chat</a> page answers questions about your plan and recovery using your own data. It needs your own Anthropic API key; the page explains how to get one.
+          </li>
+        </ol>
+        <h3 style={{ margin: '4px 0 0' }}>Then, every day</h3>
+        <ul>
+          <li>Open the <a href="#/week">Week</a> tab. Today’s workout and the rest of the week are already planned and sent to intervals.icu and your Garmin; sync your device to get them.</li>
+          <li>Ride. Once your ride syncs, today’s card shows what you did with a <b>Review workout</b> button, and the rest of the week adjusts.</li>
+          <li>Can’t do the plan? Open the day to swap, shorten, move or skip it, or tap <b>Easier</b> / <b>Shorter</b>. Feeling sick? Check in as sick and the plan rests you.</li>
+        </ul>
+      </div>
+      <h2 style={{ margin: '20px 0 8px' }}>How the plan works</h2>
       <div className="card guide stack">
         <h2>Every morning</h2>
         <ul>
