@@ -59,9 +59,6 @@ export function GuidePage() {
           <li>
             <b>Your phone calendar</b> (optional): <a href="#/settings">Settings → Your calendar app</a> has a link to subscribe to in Google, Apple or Outlook Calendar, so your workouts, races, team rides and meetings show up there.
           </li>
-          <li>
-            <b>Chat with Claude</b> (optional): the <a href="#/chat">Chat</a> page answers questions about your plan and recovery using your own data. It connects to your own Anthropic account and uses its API credits (not a Claude.ai subscription): you paste a key from console.anthropic.com once per device, and the Chat page walks you through it.
-          </li>
         </ol>
         <h3 style={{ margin: '4px 0 0' }}>Then, every day</h3>
         <ul>

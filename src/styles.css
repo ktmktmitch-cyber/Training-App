@@ -1608,18 +1608,6 @@ button.tl-week:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .race-at { font-weight: 600; font-size: 12px; color: var(--ink2, inherit); }
 
 /* Chat */
-.chat { display: flex; flex-direction: column; gap: 10px; }
-.chat-msg { max-width: 92%; padding: 10px 14px; border-radius: 14px; line-height: 1.5; }
-.chat-msg p { margin: 0 0 8px; }
-.chat-msg p:last-child, .chat-msg ul:last-child { margin-bottom: 0; }
-.chat-msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; }
-.chat-msg.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
-.chat-list { margin: 0 0 8px; padding-left: 20px; }
-.chat-list li { margin: 2px 0; }
-.chat-error { color: var(--critical-ink); }
-.chat-input { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; padding: 8px 0; background: var(--page); }
-.chat-input textarea { flex: 1; resize: vertical; min-height: 44px; }
-@media (max-width: 760px) { .chat-input { bottom: 64px; } }
 .guide ol {
   margin: 4px 0 0;
   padding-left: 20px;
