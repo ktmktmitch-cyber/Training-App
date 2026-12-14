@@ -622,6 +622,17 @@ describe('time off', () => {
     const p = planWeek({ ...b, readiness: green(b) });
     expect(p.days.slice(0, 3).reduce((s, d) => s + (d.ride?.durationMin ?? 0), 0)).toBeGreaterThan(120);
   });
+  it('days right before a break are a full loading block (two quality days, normal lifting), not a deload', () => {
+    // plan starts on the Monday of a week whose Thursday–Sunday is time off
+    const monday = mondayOf(addDays(START, 7));
+    const g = goal({ eventType: 'road_race', eventDate: '2027-05-15', eventDurationHours: 3, offRanges: [{ id: 'x', start: addDays(monday, 3), end: addDays(monday, 9) }] });
+    const b = baseInput({ goal: g, macro: buildMacroPlan(g, [], AS_OF), startDate: monday }, { startDate: monday, hours: 12 });
+    const p = planWeek({ ...b, readiness: green(b), strength: { ...b.strength, frequency: 2 } });
+    const pre = p.days.slice(0, 3);
+    expect(pre.filter((d) => isHard(d.ride)).length).toBe(2);
+    expect(isHard(pre[0].ride) && isHard(pre[1].ride)).toBe(false);
+    expect(p.days.some((d) => d.strength?.phase === 'DL')).toBe(false);
+  });
   it('no quality session on the first two days back from time off', () => {
     const g = goal({ eventType: 'road_race', eventDate: '2027-05-15', eventDurationHours: 3, offRanges: [{ id: 'x', start: addDays(START, -7), end: addDays(START, -1) }] });
     const b = baseInput({ goal: g, macro: buildMacroPlan(g, [], AS_OF) }, { hours: 10 });

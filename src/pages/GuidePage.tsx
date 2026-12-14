@@ -5,16 +5,27 @@ export function GuidePage() {
       <div className="card guide stack" id="getting-started">
         <h2>Getting started</h2>
         <p className="small ink2" style={{ margin: 0 }}>
-          First time here? Do these once, in order. The app gets everything through intervals.icu (free), which links to Garmin, so most of the setup happens there.
+          First time here? Do these once, in order. The app gets everything through intervals.icu (free), which links to Garmin, Wahoo, Hammerhead, COROS and other devices, so most of the setup happens there.
         </p>
         <ol>
           <li>
             <b>Create an intervals.icu account</b> at <a href="https://intervals.icu" target="_blank" rel="noreferrer">intervals.icu</a> (free).
           </li>
           <li>
-            <b>Connect Garmin to intervals.icu:</b> in intervals.icu → Settings → Garmin, connect your Garmin account and turn on <b>Sync activities</b>, <b>Download wellness</b> (HRV, resting HR, sleep) and <b>Upload planned workouts</b>. That sends your rides and overnight data in, and puts the app’s workouts on your Garmin calendar and device.
-            <ul>
-              <li>Also connect Zwift, Wahoo or any other app you record rides with directly in intervals.icu. Rides that only come in through Strava arrive without their details (time, power, load), so they don’t count properly.</li>
+            <b>Connect your bike computer or watch to intervals.icu</b> (intervals.icu → Settings, under the connections for each brand):
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              <li>
+                <b>Garmin:</b> connect your Garmin account and turn on <b>Sync activities</b>, <b>Download wellness</b> (HRV, resting HR, sleep) and <b>Upload planned workouts</b>. Rides and overnight data come in, and the app’s workouts land on your Garmin calendar and device.
+              </li>
+              <li>
+                <b>Wahoo, Hammerhead (Karoo), COROS, Polar, Suunto, Zwift:</b> connect the account the same way so rides sync in automatically, and turn on sending planned workouts where your brand offers it.
+              </li>
+              <li>
+                <b>iGPSport, Bryton and others without a direct link:</b> have the device app upload to Strava or Dropbox and connect that in intervals.icu, or upload ride files (.fit) under Activities → Upload. Rides that only arrive from Strava show in intervals.icu but reach this app without their details, so a direct link or file upload is better.
+              </li>
+              <li>
+                <b>Recovery data</b> (HRV, resting HR, sleep) comes from a Garmin watch, or from Oura, Whoop, Polar and similar if you connect them under intervals.icu’s wellness settings. Without it the plan still works, just without daily readiness.
+              </li>
               <li>Wear your watch overnight. Readiness needs about a week of nights; your HRV baseline settles over a few weeks.</li>
             </ul>
           </li>
@@ -40,7 +51,7 @@ export function GuidePage() {
             <b>Your phone calendar</b> (optional): <a href="#/settings">Settings → Your calendar app</a> has a link to subscribe to in Google, Apple or Outlook Calendar, so your workouts, races, team rides and meetings show up there.
           </li>
           <li>
-            <b>Chat with Claude</b> (optional): the <a href="#/chat">Chat</a> page answers questions about your plan and recovery using your own data. It needs your own Anthropic API key; the page explains how to get one.
+            <b>Chat with Claude</b> (optional): the <a href="#/chat">Chat</a> page answers questions about your plan and recovery using your own data. It connects to your own Anthropic account and uses its API credits (not a Claude.ai subscription): you paste a key from console.anthropic.com once per device, and the Chat page walks you through it.
           </li>
         </ol>
         <h3 style={{ margin: '4px 0 0' }}>Then, every day</h3>

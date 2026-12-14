@@ -15,7 +15,7 @@ import { fuelingFor } from './fueling';
 import { EXTERNAL_PREFIX } from './icuExport';
 import { buildMobility, type MobilitySession } from './mobility';
 import { longRideCap, weekProfile, type WeekProfile } from './profiles';
-import { macroWeekFor, PHASE_LABELS } from './periodization';
+import { macroWeekFor, PHASE_LABELS, strengthPhaseFor } from './periodization';
 import { projectWeekLoad, round } from './stats';
 import { planStrength } from './strength';
 import type {
@@ -304,7 +304,26 @@ function levelFor(t: WorkoutTemplate, ctx: Ctx, durationMin: number): number {
 export function planWeek(input: PlanInput): WeekPlan {
   const { startDate, week, goal, macro, prefs, readiness, trends } = input;
   const days = range(startDate, 7);
-  const mw = macroWeekFor(macro, startDate) ?? FALLBACK_WEEK;
+  const weekOf = (d: ISODate) => mondayOf(d);
+  // Time off you've set (date ranges and away weeks): those days get no share of the week's hours.
+  const offRangeDay = (d: ISODate) =>
+    (goal.offRanges ?? []).some((r) => d >= r.start && d <= r.end) || (goal.awayWeeks ?? []).some((m) => mondayOf(m) === weekOf(d));
+  // A week that's only partly away is planned as a training week on the days you're there, not as an
+  // empty away week. Days right before the break are the end of a loading block — the break itself is
+  // the recovery, so they're planned like the block's hardest week (normal lifting too). Days after a
+  // break ease back in (moderate volume, a lighter lift first).
+  const trainingWeek = (base: MacroWeek, monday: ISODate): MacroWeek => {
+    if (!base.userAway) return base;
+    const weekDays = range(monday, 7);
+    const off = weekDays.filter(offRangeDay).length;
+    if (off === 0 || off === 7) return base;
+    const preBreak = !offRangeDay(weekDays[0]);
+    const loaded: MacroWeek = { ...base, weekType: 'load', userAway: undefined, userRest: undefined, estTssPerHour: base.estTssPerHour || 52 };
+    return preBreak
+      ? { ...loaded, loadStep: 3, volumeFactor: 1, preBreak: true, focus: 'Last loading days before your time off — the break is the recovery, so train normally (and hard) until then', strengthPhase: strengthPhaseFor(base.phase, 'load', base.weekInPhase, base.phaseWeeks, false) }
+      : { ...loaded, loadStep: 1, volumeFactor: 0.85, strengthPhase: 'DL' };
+  };
+  const mw = trainingWeek(macroWeekFor(macro, startDate) ?? FALLBACK_WEEK, weekOf(startDate));
   const profile = weekProfile(mw, goal, week.hours);
   const ctx: Ctx = {
     input,
@@ -334,19 +353,11 @@ export function planWeek(input: PlanInput): WeekPlan {
   // week's own hours and type (load / recovery / taper…): this week from what's left of its hours after
   // what you've already ridden (not cramming missed time in, not ignoring a big start), next week's days as
   // their share of next week.
-  const weekOf = (d: ISODate) => mondayOf(d);
-  // Time off you've set (date ranges and away weeks): those days get no share of the week's hours. A week
-  // that's only partly away is planned as a normal (moderate) week on the days you're there, rather
-  // than as an empty away week.
-  const offRangeDay = (d: ISODate) =>
-    (goal.offRanges ?? []).some((r) => d >= r.start && d <= r.end) || (goal.awayWeeks ?? []).some((m) => mondayOf(m) === weekOf(d));
   const groups = [...new Set(days.map(weekOf))].map((monday) => {
     const gDays = days.filter((d) => weekOf(d) === monday);
     const weekDays = range(monday, 7);
     const offInWeek = weekDays.filter(offRangeDay).length;
-    const partlyAway = offInWeek > 0 && offInWeek < 7;
-    const baseMw = macroWeekFor(macro, monday) ?? mw;
-    const gmw: MacroWeek = partlyAway && baseMw.userAway ? { ...baseMw, weekType: 'load', userAway: undefined, userRest: undefined, volumeFactor: 0.85, loadStep: 1 } : baseMw;
+    const gmw = monday === weekOf(startDate) ? mw : trainingWeek(macroWeekFor(macro, monday) ?? mw, monday);
     const hours = week.hoursByWeek?.[monday] ?? week.hours;
     const full = hours * 60 * gmw.volumeFactor * readiness.volumeModifier;
     const share = full * (gDays.filter((d) => !offRangeDay(d)).length / 7);
@@ -669,7 +680,8 @@ export function planWeek(input: PlanInput): WeekPlan {
   const kByWeek = new Map<ISODate, number>();
   for (const g of groups) {
     let kg = g.profile.keySessions + readiness.maxKeySessionsDelta;
-    if (g.availFrac < 1) kg = Math.round(kg * g.availFrac);
+    // (before a break, the days you're there keep the full quality density: hard / easy / hard)
+    if (g.availFrac < 1) kg = g.mw.preBreak ? Math.min(kg, Math.ceil((7 * g.availFrac) / 2)) : Math.round(kg * g.availFrac);
     if (g.days.length < 7) {
       if (g.monday === weekOf(startDate)) kg -= [...priorHard].filter((d) => d >= g.monday && d < startDate).length;
       else kg = Math.round((kg * g.days.length) / 7);

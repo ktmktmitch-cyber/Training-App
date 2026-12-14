@@ -443,6 +443,7 @@ export interface MacroWeek {
   weekInPhase: number; // 1-based
   phaseWeeks: number; // total weeks in this phase
   loadStep: number; // 1..n position inside the current loading run (for progression)
+  preBreak?: boolean; // the days you're there before time off later that week (planned as the block's last loading week)
   volumeFactor: number; // fraction of available hours to use
   focus: string;
   strengthPhase: StrengthPhase;
