@@ -21,7 +21,13 @@ export function GuidePage() {
                 <b>Wahoo, Hammerhead (Karoo), COROS, Polar, Suunto, Zwift:</b> connect the account the same way so rides sync in automatically, and turn on sending planned workouts where your brand offers it.
               </li>
               <li>
-                <b>iGPSport, Bryton and others without a direct link:</b> have the device app upload to Strava or Dropbox and connect that in intervals.icu, or upload ride files (.fit) under Activities → Upload. Rides that only arrive from Strava show in intervals.icu but reach this app without their details, so a direct link or file upload is better.
+                <b>iGPSport, Bryton and others without a direct link:</b> have the device app upload to Dropbox and connect that in intervals.icu, or upload ride files (.fit) under Activities → Upload.
+              </li>
+              <li>
+                <b>Strava:</b> you can connect it in intervals.icu, but Strava doesn’t let intervals.icu pass those rides on to other apps, so rides that only come from Strava show in intervals.icu yet reach this app (and the team leaderboard) without time, power or load. Connect your device directly (above) and keep Strava for sharing.
+              </li>
+              <li>
+                <b>Peloton:</b> there’s no direct link. Use the free <a href="https://github.com/philosowaffle/peloton-to-garmin" target="_blank" rel="noreferrer">peloton-to-garmin</a> tool to copy your Peloton rides into Garmin Connect, which then syncs them to intervals.icu with full data. Peloton’s own Strava sharing has the Strava problem above.
               </li>
               <li>
                 <b>Recovery data</b> (HRV, resting HR, sleep) comes from a Garmin watch, or from Oura, Whoop, Polar and similar if you connect them under intervals.icu’s wellness settings. Without it the plan still works, just without daily readiness.
@@ -33,7 +39,7 @@ export function GuidePage() {
             <b>Check your numbers in intervals.icu</b> → Settings → Cycling: FTP, threshold heart rate, max HR and weight. Workout targets come from these (the app falls back on intervals.icu’s estimated FTP).
           </li>
           <li>
-            <b>Connect this app:</b> in intervals.icu → Settings → Developer Settings, copy your <b>API key</b> and <b>athlete ID</b> (looks like i12345). Paste them in this app under <a href="#/settings">Settings → intervals.icu</a> (or on the login screen, if you see one), tap <b>Test connection</b>, then <b>Sync now</b>.
+            <b>Connect this app:</b> in intervals.icu → Settings → Developer Settings, copy your <b>API key</b> and <b>athlete ID</b> (looks like i12345). Paste them in this app under <a href="#/settings">Settings → intervals.icu</a> (or on the login screen, if you see one), tap <b>Test connection</b>, then <b>Sync now</b>. Also in intervals.icu → Settings, under <b>Apps</b>, set <b>Who can access your data using apps</b> to <b>Coaches</b>, so your coach can see your data through this app (the team leaderboard, readiness and sending you workouts).
           </li>
           <li>
             <b>Set your goal and races</b> on the <a href="#/season">Season</a> page: your goal event (name, date, type), other races with A/B/C priority, and any time off. The whole season is planned backwards from these.
