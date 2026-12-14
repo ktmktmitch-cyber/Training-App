@@ -26,9 +26,15 @@ describe('readiness accuracy', () => {
     const base = (i: number) => (i >= 63 ? { hrv: 80, rhr: 44 } : { hrv: 58 + (i % 5), rhr: 49 + (i % 3) });
     const fresh = assessReadiness(mk(70, base), asOf);
     expect(fresh.flags.some((f) => f.id === 'hrv-high')).toBe(true);
-    const tired = assessReadiness(mk(70, (i) => ({ ...base(i), ctl: 60, atl: 90 })), asOf);
+    const tired = assessReadiness(mk(70, (i) => ({ ...base(i), ctl: 60, atl: 95 })), asOf);
     expect(tired.flags.some((f) => f.id === 'hrv-high-fatigued')).toBe(true);
     expect(tired.flags.some((f) => f.id === 'hrv-high')).toBe(false);
+    expect(tired.hrv.status).toBe('unbalanced');
+    expect(fresh.hrv.status).toBe('high');
+    // productive fatigue (form −17, the Optimal zone) isn't a reason to doubt a high HRV
+    const working = assessReadiness(mk(70, (i) => ({ ...base(i), ctl: 53, atl: 70 })), asOf);
+    expect(working.flags.some((f) => f.id === 'hrv-high')).toBe(true);
+    expect(working.flags.some((f) => f.id === 'hrv-high-fatigued')).toBe(false);
   });
   it('a habit stops being explained away: frequent drinking nights count in the baseline', () => {
     // drinks 3 nights a week; those mornings have low HRV
