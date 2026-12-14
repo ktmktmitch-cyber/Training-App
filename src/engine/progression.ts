@@ -74,6 +74,7 @@ export const TEMPLATE_ZONE: Record<string, ProgZone | null> = {
   endurance: 'endurance',
   end_sprints: 'endurance',
   end_cadence: 'endurance',
+  end_intervals: 'endurance',
   tempo: 'tempo',
   sweetspot: 'sweetspot',
   threshold: 'threshold',
