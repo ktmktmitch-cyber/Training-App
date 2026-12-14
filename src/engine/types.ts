@@ -492,7 +492,7 @@ export interface Readiness {
     high: number | null; // normal range in ms (from ln space)
     cv7: number | null;
     trend: 'up' | 'down' | 'flat' | null;
-    status: 'balanced' | 'unbalanced' | 'low' | 'poor' | null; // Garmin-style HRV status
+    status: 'balanced' | 'high' | 'unbalanced' | 'low' | 'poor' | null; // Garmin-style HRV status ('high' = above your range: good)
   };
   rhr: { today: number | null; avg7: number | null; baseline: number | null; sd: number | null; prior7?: number | null };
   tsb: number | null;

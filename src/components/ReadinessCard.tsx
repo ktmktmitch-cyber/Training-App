@@ -67,7 +67,7 @@ export function ReadinessCard({ r, asOf, checkIn, onCheckIn, extra }: { r: Readi
   const s = STATUS[r.status];
   const sign = (v: number) => (v > 0 ? `+${Math.round(v)}` : `${Math.round(v)}`);
   const hrvF = r.hrv.status
-    ? ({ balanced: ['green', 'Balanced'], unbalanced: ['amber', 'Unbalanced'], low: ['red', 'Low'], poor: ['red', 'Poor'] } as const)[r.hrv.status]
+    ? ({ balanced: ['green', 'Balanced'], high: ['green', 'Above normal'], unbalanced: ['amber', 'Unbalanced'], low: ['red', 'Low'], poor: ['red', 'Poor'] } as const)[r.hrv.status]
     : null;
   const rhrF =
     r.rhr.avg7 != null && r.rhr.baseline != null && r.rhr.sd != null

@@ -70,7 +70,8 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
     });
   }
   // form deep in the red (for reading a high HRV correctly)
-  const fatigueBlock = latest?.ctl != null && latest.atl != null && (latest.ctl - latest.atl < -20 || (latest.ctl >= 20 && (latest.ctl - latest.atl) / latest.ctl < -0.3));
+  // (the same line as the form badges' High risk zone: under −30)
+  const fatigueBlock = latest?.ctl != null && latest.atl != null && latest.ctl - latest.atl < -30;
   const okBase = (w: Wellness) => !eff[w.date]?.excludeBaseline;
   const okTrend = (w: Wellness) => !eff[w.date]?.excludeTrend;
   const explainedToday = eff[asOf]?.tags.filter((t) => TAG_BY_KEY[t]?.excludeTrend) ?? [];
@@ -103,7 +104,8 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
     hrv.low = round(Math.exp(lo));
     hrv.high = round(Math.exp(hi));
     hrv.cv7 = lnRecent.length >= 3 ? round((sd(lnRecent) / avg7) * 100, 1) : null;
-    hrv.status = avg7 < mu - 2 * sigma ? 'poor' : avg7 < mu - sigma ? 'low' : avg7 < lo || avg7 > hi ? 'unbalanced' : 'balanced';
+    // above your range is good news (absorbing training) — only flagged when it comes with deep fatigue, below
+    hrv.status = avg7 < mu - 2 * sigma ? 'poor' : avg7 < mu - sigma ? 'low' : avg7 < lo ? 'unbalanced' : avg7 > hi ? 'high' : 'balanced';
     const todayHrv = todayW?.hrv ?? null;
     hrv.today = todayHrv;
     const prior = hrvPts.filter((w) => okTrend(w) && inWindow(w, addDays(asOf, -7), addDays(asOf, -1))).map((w) => Math.log(w.hrv));
@@ -140,6 +142,7 @@ export function assessReadiness(wellnessAll: Wellness[], asOf: ISODate, opts: Op
       });
     } else if (avg7 > hi && fatigueBlock && rhrBelowNormal(wellness, asOf, okBase, okTrend)) {
       score -= 8;
+      hrv.status = 'unbalanced';
       flags.push({
         id: 'hrv-high-fatigued',
         level: 'warn',
