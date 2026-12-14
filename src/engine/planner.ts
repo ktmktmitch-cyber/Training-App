@@ -965,6 +965,16 @@ export function planWeek(input: PlanInput): WeekPlan {
     }
   }
   let varietyUsed = false;
+  // Easy rides alternate between steady Zone 2 and Zone 2 Intervals, so a week with several of them
+  // isn't all the same ride. Rides of 90 min+ always mix; once the week has several easy rides of an hour
+  // or more (two if you ride easy days indoors, three otherwise) the hour-plus ones mix too.
+  // A steady long ride already in the week counts as the first. The day after a hard session can be the
+  // Zone 2 Intervals day only when readiness is green (it never goes above 75% FTP, but steady is gentler).
+  const mixOk = mw.weekType !== 'race' && mw.weekType !== 'taper' && !!WORKOUT_BY_ID['end_intervals'];
+  const hourPlusEasy = fillDays.filter((d) => Math.round(alloc[d] / 5) * 5 >= 60).length;
+  const mixMin = hourPlusEasy >= (prefs.indoorFriendly ? 2 : 3) ? 60 : 90;
+  const steadyLong = days.some((d) => isLong(d) && ctx.rides[d]?.templateId === 'endurance');
+  let lastLongEasy: 'steady' | 'intervals' | null = steadyLong ? 'steady' : null;
   // One easy ride a week gets some variety: sprints when anaerobic work is short; Zone 2 intervals when
   // low-aerobic work is short or you train indoors (they're pure Zone 2); otherwise the week's rotation.
   const varietyFor = (focus: string | null | undefined): string | null => {
@@ -996,16 +1006,22 @@ export function planWeek(input: PlanInput): WeekPlan {
             ? 'Easy day after a hard one — recovery is lagging, so keep it very light.'
             : 'Easy spin between two hard days — fresh legs for tomorrow.',
       );
-    } else if (!varietyUsed && !afterHard && !hardOn(addDays(d, 1)) && mins >= 60 && varietyFor(focus)) {
+    } else if (!varietyUsed && !afterHard && !hardOn(addDays(d, 1)) && mins >= 60 && varietyFor(focus) && !(varietyFor(focus) === 'end_intervals' && lastLongEasy === 'intervals')) {
       t = getTemplate(varietyFor(focus)!);
       varietyUsed = true;
+      if (mins >= mixMin) lastLongEasy = t.id === 'end_intervals' ? 'intervals' : 'steady';
       why.push(
         t.id === 'end_intervals'
           ? 'Zone 2 split into changing blocks (upper and lower Zone 2, cadence changes) so an indoor ride doesn’t drag. Same easy aerobic work as steady Zone 2.'
           : 'Easy aerobic ride with a little neuromuscular work for variety.',
       );
+    } else if (mixOk && mins >= mixMin && (!afterHard || readiness.status === 'green') && lastLongEasy === 'steady') {
+      t = getTemplate('end_intervals');
+      lastLongEasy = 'intervals';
+      why.push('Zone 2 Intervals to mix up the week’s easy rides: changing blocks of upper and lower Zone 2 and cadence, the same easy aerobic work as steady Zone 2.');
     } else {
       t = getTemplate('endurance');
+      if (mins >= mixMin) lastLongEasy = 'steady';
       why.push(
         afterHard
           ? readiness.status === 'amber'
