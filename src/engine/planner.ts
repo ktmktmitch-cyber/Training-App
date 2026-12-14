@@ -803,7 +803,8 @@ export function planWeek(input: PlanInput): WeekPlan {
     let s = 0;
     if (focus === 'anaerobic' && z === 'anaerobic') s += 2;
     if (focus === 'high' && (z === 'threshold' || z === 'vo2max' || z === 'sweetspot')) s += 1;
-    if (focus === 'low' && (z === 'tempo' || z === 'sweetspot')) s += 1;
+    // a low-aerobic (Zone 1-2) shortage is filled by easy volume (long ride, easy days), not by the
+    // choice of interval session: tempo and sweet spot count as high aerobic load
     if (input.limiter && z === input.limiter) s += 1;
     return s;
   };
@@ -813,7 +814,11 @@ export function planWeek(input: PlanInput): WeekPlan {
   bestCombo.forEach((d, i) => {
     // the session slot from that day's own week (its n-th quality session there)
     const gp = groupOf(d).profile;
-    const gi = bestCombo.filter((x) => x < d && groupOf(x) === groupOf(d)).length;
+    // hard sessions already set in that week (done, from your coach, a hard group ride, a race) fill
+    // its slots first, so the next pick comes from the other slot instead of repeating the first
+    const g0 = groupOf(d);
+    const setHard = g0.days.filter((x) => !bestCombo.includes(x) && isHard(ctx.rides[x])).length + [...priorHard].filter((x) => x >= g0.monday && x < days[0]).length;
+    const gi = bestCombo.filter((x) => x < d && groupOf(x) === g0).length + setHard;
     const slot = gp.slots[Math.min(gi, gp.slots.length - 1)] ?? profile.slots[Math.min(i, profile.slots.length - 1)] ?? ['sweetspot'];
     const rotated = slot.map((_, k) => slot[(mw.index + i + k) % slot.length]);
     // Only sessions that can reach a productive level for you in the day's time: the week's rotation picks
@@ -821,7 +826,16 @@ export function planWeek(input: PlanInput): WeekPlan {
     // goes last. Without progression history every candidate counts.
     const gap = new Map(rotated.map((x) => [x, reachGap(x, d)]));
     const productive = (x: string) => (gap.get(x) ?? 0) >= -1;
-    const byPref = [...rotated].sort((a, b) => prefer(b) - prefer(a));
+    // and train something different from the week's other hard sessions where the slot allows it
+    const weekZones = new Set(
+      g0.days
+        .filter((x) => x !== d && isHard(ctx.rides[x]))
+        .map((x) => TEMPLATE_ZONE[ctx.rides[x]!.templateId])
+        .concat(bestCombo.filter((x) => x < d && groupOf(x) === g0).map((x) => TEMPLATE_ZONE[ctx.rides[x]?.templateId ?? '']))
+        .filter(Boolean),
+    );
+    const score = (x: string) => prefer(x) - (weekZones.has(TEMPLATE_ZONE[x]) ? 1.5 : 0);
+    const byPref = [...rotated].sort((a, b) => score(b) - score(a));
     const ranked = [...byPref.filter(productive), ...byPref.filter((x) => !productive(x)).sort((a, b) => (gap.get(b) ?? -99) - (gap.get(a) ?? -99))];
     let id = ranked[0];
     if (i === 0 && carry) id = carry.templateId;

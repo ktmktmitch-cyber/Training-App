@@ -729,3 +729,22 @@ describe('long rides already on the calendar', () => {
     expect(p.days.some((x) => x.ride?.why.some((w) => w.startsWith('Long ride on')))).toBe(false);
   });
 });
+
+describe('quality sessions within a week', () => {
+  it('a sweet spot day already done counts as the first slot: the next session trains something else', () => {
+    const d = (i: number) => addDays(START, i);
+    const days: WeekConfig['days'] = {
+      [d(0)]: { status: 'pinned', maxMinutes: 120, pinned: { workoutId: 'sweetspot', durationMin: 120 } },
+      [d(1)]: { status: 'off', maxMinutes: null },
+      [d(5)]: { status: 'pinned', maxMinutes: null, pinned: { workoutId: 'endurance', durationMin: 180 } },
+      [d(6)]: { status: 'pinned', maxMinutes: null, pinned: { workoutId: 'endurance', durationMin: 180 } },
+    };
+    const g = goal({ eventType: 'crit', eventDate: '2027-04-24', eventDurationHours: 1, intensity: 'sweetspot' });
+    const b = baseInput({ goal: g, macro: buildMacroPlan(g, [], AS_OF) }, { hours: 16, days });
+    const p = planWeek({ ...b, readiness: { ...b.readiness, status: 'green', volumeModifier: 1, maxKeySessionsDelta: 0, easyDays: 0 } });
+    const picks = p.days.filter((x, i) => i > 0 && i < 5 && isHard(x.ride));
+    expect(picks.length).toBe(1);
+    expect(picks[0].ride!.templateId).not.toBe('sweetspot');
+    expect(picks[0].ride!.why.join(' ')).not.toMatch(/low aerobic load shortage/);
+  });
+});
