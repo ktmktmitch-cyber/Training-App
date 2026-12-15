@@ -51,7 +51,7 @@ export function GuidePage() {
             <b>Set your goal and races</b> on the <a href="#/season">Season</a> page: your goal event (name, date, type), other races with A/B/C priority, and any time off. The whole season is planned backwards from these.
           </li>
           <li>
-            <b>Set your usual week</b> in <a href="#/settings">Settings → Your usual week</a>: hours you can train, days you can’t, regular group rides (with start times) and your longest ride. Every new week starts from this; change a single week with <b>Edit this week</b> / <b>Edit next week</b> on the Week tab.
+            <b>Set your usual week</b> in <a href="#/settings">Settings → Your usual week</a>: hours you can train, days you can’t, regular group rides and your longest ride. Add a usual <b>Ride at</b> / <b>Lift at</b> time to each day and every new week’s workouts land at that time on intervals.icu, Garmin and your phone calendar (a team ride’s own start time wins on its day). Every new week starts from this; change a single week with <b>Edit this week</b> / <b>Edit next week</b> on the Week tab.
           </li>
           <li>
             <b>Strength and mobility</b> (optional): on the <a href="#/strength">Strength</a> page, choose how often you lift and when you want mobility sessions.
@@ -82,6 +82,15 @@ export function GuidePage() {
           <li>Open the <a href="#/week">Week</a> tab. Today’s workout and the rest of the week are already planned and sent to intervals.icu and your Garmin; sync your device to get them.</li>
           <li>Ride. Once your ride syncs, today’s card shows what you did with a <b>Review workout</b> button, and the rest of the week adjusts.</li>
           <li>Can’t do the plan? Open the day to swap, shorten, move or skip it, or tap <b>Easier</b> / <b>Shorter</b>. Feeling sick? Check in as sick and the plan rests you.</li>
+          <li>Riding at a different time today? Open the day and change its <b>Ride start time</b> or <b>Lift start time</b> (or <b>Clear time</b> for all-day). It only changes that day.</li>
+        </ul>
+        <h3 style={{ margin: '4px 0 0' }}>Also worth knowing</h3>
+        <ul>
+          <li><b>Race days:</b> open a race on the Week tab and set its start time for a warm-up, fuelling and start timeline. Afterwards, log your place and how it went; the <a href="#/season">Season</a> page keeps your race results with your fitness and form on the day.</li>
+          <li><b>Fuelling:</b> rides that need it show a 🍌 chip with carbs and bottles; the numbers are also at the top of the workout’s fuelling note.</li>
+          <li><b>FTP test reminder:</b> when your FTP looks out of date, a card on the Week tab offers to schedule a test on a fresh day.</li>
+          <li><b>Rest weeks:</b> <a href="#/progress">Progress</a> → Training load shows when your last rest week was, and flags it if one is overdue.</li>
+          <li><b>Questions about your plan:</b> every workout on intervals.icu ends with a “Why:” line explaining the plan’s choice, so Claude (with the intervals.icu connector) can answer questions about it.</li>
         </ul>
       </div>
       <h2 style={{ margin: '20px 0 8px' }}>How the plan works</h2>
