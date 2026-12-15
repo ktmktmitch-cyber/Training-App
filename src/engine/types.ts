@@ -527,6 +527,8 @@ export interface Trends {
   daysSinceStrength: number | null;
   /** dates of strength sessions in the last 7 days (to count lifts already done this week) */
   strengthDates7?: ISODate[];
+  /** Every day with a logged lift in the loaded history (newest first) */
+  strengthDates?: ISODate[];
   /** days in a row you trained up to yesterday (0 = yesterday was a rest day) */
   trainedInRow?: number;
   monotony7: number | null;

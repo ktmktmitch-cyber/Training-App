@@ -324,6 +324,45 @@ export function DayCard(props: {
               )}
             </div>
           )}
+          {((r && (r.fixed !== 'calendar' || coachOnCal) && props.onStartTime) || (day.strength && props.onStrengthTime)) && (
+            <div className="stack" style={{ gap: 6 }}>
+              <div className="row" style={{ alignItems: 'flex-end' }}>
+                {r && (r.fixed !== 'calendar' || coachOnCal) && props.onStartTime && (
+                  <>
+                    <label className="field" style={{ flex: '0 1 150px' }}>
+                      <span>Ride start time</span>
+                      <input className="input" type="time" step={300} value={props.startTime ?? teamTime ?? ''} onChange={(e) => props.onStartTime!(e.target.value || null)} aria-label={`Start time on ${dowLong(day.date)}`} />
+                    </label>
+                    {props.startTime && (
+                      <button className="btn sm ghost" onClick={() => props.onStartTime!(null)}>
+                        Clear
+                      </button>
+                    )}
+                  </>
+                )}
+                {day.strength && props.onStrengthTime && (
+                  <>
+                    <label className="field" style={{ flex: '0 1 150px' }}>
+                      <span>Lift start time</span>
+                      <input className="input" type="time" step={300} value={props.strengthTime ?? ''} onChange={(e) => props.onStrengthTime!(e.target.value || null)} aria-label={`Strength start time on ${dowLong(day.date)}`} />
+                    </label>
+                    {props.strengthTime && (
+                      <button className="btn sm ghost" onClick={() => props.onStrengthTime!(null)}>
+                        Clear
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+              <span className="tiny muted">
+                {props.startTime || props.strengthTime
+                  ? 'Goes to your intervals.icu calendar and Garmin at that time, and to your phone calendar if you subscribed in Settings.'
+                  : teamTime && r
+                    ? `Your ride is at the team ride’s start (${fmtTime(teamTime)}) on your calendars — pick another time if you’re riding separately.`
+                    : 'Pick when you’ll ride or lift and it lands at that time on your calendars.'}
+              </span>
+            </div>
+          )}
           {hasRec && !recSameAsCoach && (
             <div className="callout row" style={{ alignItems: 'center' }}>
               <span className="small">
@@ -420,22 +459,6 @@ export function DayCard(props: {
                   <li key={i}>{w}</li>
                 ))}
               </ul>
-              {props.onStrengthTime && (
-                <div className="row" style={{ alignItems: 'flex-end' }}>
-                  <label className="field" style={{ flex: '0 1 150px' }}>
-                    <span>Lift start time</span>
-                    <input className="input" type="time" step={300} value={props.strengthTime ?? ''} onChange={(e) => props.onStrengthTime!(e.target.value || null)} aria-label={`Strength start time on ${dowLong(day.date)}`} />
-                  </label>
-                  {props.strengthTime && (
-                    <button className="btn sm ghost" onClick={() => props.onStrengthTime!(null)}>
-                      Clear time
-                    </button>
-                  )}
-                  <span className="tiny muted" style={{ flex: '1 1 160px' }}>
-                    {props.strengthTime ? `On your calendars at ${fmtTime(props.strengthTime)}.` : 'Pick when you’ll lift and it lands at that time on your calendars.'}
-                  </span>
-                </div>
-              )}
               {props.onMoveStrength && (props.strengthTargets?.length ?? 0) > 0 && (
                 <div className="row" style={{ alignItems: 'flex-end' }}>
                   <label className="field" style={{ flex: '0 1 200px' }}>
@@ -609,26 +632,6 @@ export function DayCard(props: {
             </button>
           </div>
           </details>
-          {r && (r.fixed !== 'calendar' || coachOnCal) && props.onStartTime && (
-            <div className="row" style={{ alignItems: 'flex-end' }}>
-              <label className="field" style={{ flex: '0 1 150px' }}>
-                <span>Start time</span>
-                <input className="input" type="time" step={300} value={props.startTime ?? teamTime ?? ''} onChange={(e) => props.onStartTime!(e.target.value || null)} aria-label={`Start time on ${dowLong(day.date)}`} />
-              </label>
-              {props.startTime && (
-                <button className="btn sm ghost" onClick={() => props.onStartTime!(null)}>
-                  Clear time
-                </button>
-              )}
-              <span className="tiny muted" style={{ flex: '1 1 160px' }}>
-                {props.startTime
-                  ? `Goes to your intervals.icu calendar and Garmin at ${fmtTime(props.startTime)}, and to your phone calendar if you subscribed in Settings.`
-                  : teamTime
-                    ? `At the team ride’s start (${fmtTime(teamTime)}) on your calendars — pick another time if you’re riding separately.`
-                    : 'Pick when you’ll ride and it lands at that time on your calendars.'}
-              </span>
-            </div>
-          )}
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <button className="btn sm ghost" onClick={props.onRest}>
               Can’t train

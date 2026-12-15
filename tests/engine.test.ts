@@ -706,6 +706,21 @@ describe('strength A/B order', () => {
     expect(afterA[0]).toBe('B');
     expect(run('Strength — Max Strength B')[0]).toBe('A');
   });
+
+  it('counts on from an earlier lift when the last one is no longer on the calendar', () => {
+    const b = baseInput();
+    const a = addDays(b.startDate, -14); // Max Strength A, still on the calendar
+    const last = addDays(b.startDate, -7); // a lift logged, its planned session since cleared
+    const next = (earlier: 'A' | 'B') =>
+      planWeek({
+        ...b,
+        strength: { ...b.strength, frequency: 2 },
+        trends: { ...b.trends, daysSinceStrength: diffDays(b.asOf, last), strengthDates7: [], strengthDates: [last, a] },
+        events: [...b.events, { id: 'e-a', date: a, category: 'WORKOUT', name: `Strength — Max Strength ${earlier}` } as never],
+      }).days.filter((d) => d.strength).map((d) => d.strength!.title.slice(-1))[0];
+    expect(next('A')).toBe('A'); // A, then B (logged), so A next
+    expect(next('B')).toBe('B');
+  });
 });
 
 describe('long rides already on the calendar', () => {
@@ -770,5 +785,15 @@ describe('workout reasons', () => {
       const p = planWeek(baseInput({}, { hours }));
       for (const d of p.days) if (d.ride) expect(new Set(d.ride.why).size).toBe(d.ride.why.length);
     }
+  });
+});
+
+describe('quality session numbering', () => {
+  it('counts a hard session already done earlier in the same week', () => {
+    // plan starts Tuesday; Monday's hard ride is already done
+    const b = baseInput({ startDate: addDays(START, 1), priorHard: [START] }, { startDate: addDays(START, 1), hours: 10 });
+    const p = planWeek({ ...b, readiness: { ...b.readiness, status: 'green', volumeModifier: 1, maxKeySessionsDelta: 0, easyDays: 0 } });
+    const first = p.days.find((d) => d.date < addDays(START, 7) && isHard(d.ride))!;
+    expect(first.ride!.why[0]).toMatch(/^Quality session 2 of 2 this week/);
   });
 });

@@ -1146,10 +1146,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           moving_time: e.plannedSec ?? undefined,
           external_id: e.externalId as string,
         });
-      const stale = days.flatMap((d) => allExternalIdsFor(d.date)).filter((id) => !keep.has(id));
+      // A lift you've logged keeps its planned session on the calendar (it names it A or B for the next one)
+      const lifted = new Set(data.activities.filter((a) => a.isStrength).map((a) => a.date));
+      const stale = days
+        .flatMap((d) => allExternalIdsFor(d.date))
+        .filter((id) => !keep.has(id) && !(id.endsWith('-strength') && lifted.has(id.slice(EXTERNAL_PREFIX.length + 1, EXTERNAL_PREFIX.length + 11))));
       return { outgoing, stale };
     },
-    [effProfile, settings.prefs.targetMode, events, doneToday, weeks, usual],
+    [effProfile, settings.prefs.targetMode, events, doneToday, weeks, usual, data.activities],
   );
 
   const [autoPush, setAutoPush] = useState<{ state: 'idle' | 'saving' | 'saved' | 'error'; at: number | null; error: string | null }>({ state: 'idle', at: null, error: null });
