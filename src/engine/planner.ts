@@ -313,8 +313,20 @@ export function lastLiftVariant(input: PlanInput): 0 | 1 | null {
   const planned = events.filter((e) => e.date >= asOf && e.date < startDate && isLift(e.name)).map((e) => e.date);
   const last = [...(done && done < startDate ? [done] : []), ...planned].sort().pop();
   if (!last) return null;
-  const m = events.find((e) => e.date === last && isLift(e.name) && / [AB]$/.test(e.name))?.name.match(/ ([AB])$/);
-  return m ? (m[1] === 'A' ? 0 : 1) : null;
+  const ab = (name: string) => (name.match(/ ([AB])$/)?.[1] === 'A' ? 0 : 1);
+  const hasAB = (e: { name: string }) => isLift(e.name) && / [AB]$/.test(e.name);
+  const own = events.find((e) => e.date === last && hasAB(e));
+  if (own) return ab(own.name);
+  // The day's session isn't on the calendar any more (e.g. it was cleared once the lift was logged):
+  // count on from the last lift we can still name — every lift since then alternates A/B
+  const doneDates = trends.strengthDates ?? [];
+  const ref = events
+    .filter((e) => e.date < last && hasAB(e) && (doneDates.includes(e.date) || e.date >= asOf))
+    .sort((a, b) => (a.date < b.date ? -1 : 1))
+    .pop();
+  if (!ref) return null;
+  const since = new Set([...doneDates, ...planned].filter((x) => x > ref.date && x <= last)).size;
+  return ((ab(ref.name) + since) % 2) as 0 | 1;
 }
 
 export function planWeek(input: PlanInput): WeekPlan {
@@ -782,7 +794,6 @@ export function planWeek(input: PlanInput): WeekPlan {
 
   bestCombo.sort();
   const usedTemplates = new Set<string>();
-  const keyTotal = bestCombo.length + fixedHard + (longIsHard ? 1 : 0);
   const focus = input.loadFocus?.shortage ?? null;
   /** How close a session can get to your target level in the day's time (workout level − target; null = no history). */
   const reachGap = (id: string, d: ISODate): number | null => {
@@ -862,10 +873,16 @@ export function planWeek(input: PlanInput): WeekPlan {
     }
     const lvl = levelFor(t, ctx, target);
     const why = [
-      `Quality session ${i + 1 + fixedHard + (longIsHard ? 1 : 0)} of ${keyTotal} this week (${PHASE_LABELS[mw.phase].toLowerCase()} phase).`,
+      // numbered within its own calendar week, counting hard sessions already done or set there
+      `Quality session ${gi + 1} of ${setHard + bestCombo.filter((x) => groupOf(x) === g0).length} this week (${PHASE_LABELS[g0.mw.phase].toLowerCase()} phase).`,
     ];
     if (i === 0 && carry) why.push(`Rescheduled from ${dowLong(carry.date)}, when it was missed.`);
-    else if (prefer(id) > 0 && focus) why.push(`Chosen partly to fill your ${focus === 'low' ? 'low aerobic' : focus === 'high' ? 'high aerobic' : 'anaerobic'} load shortage.`);
+    else {
+      const z = TEMPLATE_ZONE[id];
+      if ((focus === 'anaerobic' && z === 'anaerobic') || (focus === 'high' && (z === 'threshold' || z === 'vo2max' || z === 'sweetspot')))
+        why.push(`Chosen partly to fill your ${focus === 'high' ? 'high aerobic' : 'anaerobic'} load shortage.`);
+      if (input.limiter && z === input.limiter) why.push(`Chosen partly to work on your limiter (${PROG_LABEL[z as keyof typeof PROG_LABEL] ?? z}).`);
+    }
     const prev = addDays(d, -1);
     if (!isHard(ctx.rides[prev]) && !bestCombo.includes(prev)) why.push('Placed after an easy/rest day so you start it fresh.');
     if (cap < t.minMin) ctx.warnings.push(`${dowLong(d)} has less time (${cap} min) than ${t.name} needs (${t.minMin} min).`);
