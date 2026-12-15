@@ -205,12 +205,15 @@ const enduranceZ2: WorkoutTemplate = {
   science: 'The large majority of elite endurance training time is spent below LT1 regardless of intensity-distribution model.',
   build(d) {
     const name = d >= 150 ? 'Long Endurance' : 'Endurance';
+    // Zone 2 needs no cool-down (heart rate settles within a minute or two of stopping), so shorter rides put
+    // that time into Zone 2 and just end; long rides keep an easy finish to spin out tired legs
+    const cool = d >= 90;
     return {
       name,
       blocks: [
         block('Warmup', 1, [ramp(m(5), 50, 65)]),
-        endurance(Math.max(10, d - 10)),
-        block('Cooldown', 1, [steady(m(5), 50, 55)]),
+        endurance(Math.max(10, d - (cool ? 10 : 5))),
+        ...(cool ? [block('Cooldown', 1, [steady(m(5), 50, 55)])] : []),
       ],
     };
   },
