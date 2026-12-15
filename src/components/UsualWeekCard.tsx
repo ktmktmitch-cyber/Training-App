@@ -17,6 +17,16 @@ const DAYS: [number, string][] = [
 ];
 const CAPS = [null, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360];
 type Kind = 'available' | 'off' | 'group';
+const times = (c: DayConfig) => ({ ...(c.startTime ? { startTime: c.startTime } : {}), ...(c.strengthTime ? { strengthTime: c.strengthTime } : {}) });
+
+function TimeField({ label, value, onChange, aria }: { label: string; value?: string; onChange: (t: string | undefined) => void; aria: string }) {
+  return (
+    <label className="field inline">
+      <span>{label}</span>
+      <input className="input" type="time" step={300} style={{ maxWidth: 120 }} value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)} aria-label={aria} />
+    </label>
+  );
+}
 
 /** Settings → your usual week: hours, days you can't train, regular group rides, time caps. New weeks start from this. */
 export function UsualWeekCard({ onToast }: { onToast: (m: string) => void }) {
@@ -26,7 +36,7 @@ export function UsualWeekCard({ onToast }: { onToast: (m: string) => void }) {
   const set = (dow: number, c: DayConfig | null) =>
     app.updateSettings((s) => {
       const u = { ...s.usualDays };
-      if (c && !(c.status === 'available' && c.maxMinutes == null && !c.noLift && !c.second)) u[dow] = c;
+      if (c && !(c.status === 'available' && c.maxMinutes == null && !c.noLift && !c.second && !c.startTime && !c.strengthTime)) u[dow] = c;
       else delete u[dow];
       return { ...s, usualDays: u };
     });
@@ -66,6 +76,9 @@ export function UsualWeekCard({ onToast }: { onToast: (m: string) => void }) {
           </select>
         </label>
       </div>
+      <span className="tiny muted">
+        Set a usual start time and each new week’s workouts land at that time on intervals.icu, Garmin and your phone calendar. You can still change or clear the time for any single day on the Week page.
+      </span>
       <div className="usual-days">
         {DAYS.map(([dow, name]) => {
           const c: DayConfig = days[dow] ?? { status: 'available', maxMinutes: null };
@@ -76,7 +89,14 @@ export function UsualWeekCard({ onToast }: { onToast: (m: string) => void }) {
               <Seg<Kind>
                 value={kind}
                 onChange={(v) =>
-                  set(dow, v === 'group' ? { status: 'group', maxMinutes: null, group: c.group ?? { durationMin: 120, intensity: 'hard' } } : v === 'off' ? { status: 'off', maxMinutes: null } : { status: 'available', maxMinutes: c.maxMinutes ?? null, noLift: c.noLift })
+                  set(
+                    dow,
+                    v === 'group'
+                      ? { status: 'group', maxMinutes: null, group: c.group ?? { durationMin: 120, intensity: 'hard' }, ...times(c) }
+                      : v === 'off'
+                        ? { status: 'off', maxMinutes: null }
+                        : { status: 'available', maxMinutes: c.maxMinutes ?? null, noLift: c.noLift, ...times(c) },
+                  )
                 }
                 ariaLabel={`${name} usually`}
                 options={[
@@ -121,6 +141,12 @@ export function UsualWeekCard({ onToast }: { onToast: (m: string) => void }) {
                       { value: 'race', label: 'Race' },
                     ]}
                   />
+                </div>
+              )}
+              {kind !== 'off' && (
+                <div className="row" style={{ gap: 8 }}>
+                  <TimeField label={kind === 'group' ? 'Start' : 'Ride at'} value={c.startTime} onChange={(t) => set(dow, { ...c, startTime: t })} aria={`${name} usual ride start time`} />
+                  {kind === 'available' && !c.noLift && <TimeField label="Lift at" value={c.strengthTime} onChange={(t) => set(dow, { ...c, strengthTime: t })} aria={`${name} usual lift start time`} />}
                 </div>
               )}
             </div>

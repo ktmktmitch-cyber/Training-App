@@ -16,7 +16,7 @@ import { useToast } from '../components/ui';
 import { WeekSetup } from '../components/WeekSetup';
 import { DataGapNotes } from '../components/EmptyStates';
 import { toggleIgnoreDetectedRest, toggleRestWeek, toggleSkipRest } from '../lib/restWeeks';
-import { fmtTime } from '../engine/teamEvents';
+import { fmtTime, teamEventsOn } from '../engine/teamEvents';
 import { dayWithoutOverrides, useApp } from '../lib/store';
 import { weekTotals, type WeekTotals } from '../engine/weekTotals';
 import { FormBadge } from '../components/FormBadge';
@@ -111,7 +111,12 @@ export function WeekPage() {
       isToday={d.date === app.asOf}
       customized={(!!week.days[d.date] && week.days[d.date].status !== 'available') || !!app.scheduled[d.date]}
       groupCfg={week.days[d.date]?.group ?? null}
-      startTime={week.days[d.date]?.startTime ?? null}
+      startTime={
+        // (a team ride's start beats your usual start time; a time set on the day itself beats both)
+        teamEventsOn(app.events, d.date).some((t) => t.kind === 'ride' && t.time) && week.days[d.date]?.startTime === settings.usualDays[dow(d.date)]?.startTime
+          ? null
+          : (week.days[d.date]?.startTime ?? null)
+      }
       onStartTime={(t) => setDay(d.date, { ...(week.days[d.date] ?? { status: 'available', maxMinutes: null }), startTime: t ?? undefined })}
       strengthTime={week.days[d.date]?.strengthTime ?? null}
       onStrengthTime={(t) => setDay(d.date, { ...(week.days[d.date] ?? { status: 'available', maxMinutes: null }), strengthTime: t ?? undefined })}
