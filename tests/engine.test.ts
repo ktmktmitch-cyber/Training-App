@@ -763,3 +763,12 @@ describe('mixing steady Zone 2 and Zone 2 Intervals', () => {
     }
   });
 });
+
+describe('workout reasons', () => {
+  it('no reason line appears twice, even after rides are extended or trimmed', () => {
+    for (const hours of [6, 11, 16]) {
+      const p = planWeek(baseInput({}, { hours }));
+      for (const d of p.days) if (d.ride) expect(new Set(d.ride.why).size).toBe(d.ride.why.length);
+    }
+  });
+});

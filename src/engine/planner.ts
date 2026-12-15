@@ -219,7 +219,8 @@ export function instantiate(
     ifactor: load.ifactor,
     blocks: built.blocks,
     purpose: t.purpose,
-    why: [...why, ...progWhy, ...(t.science ? [t.science] : [])],
+    // rebuilt workouts (extended, trimmed) pass their old reasons back in: keep each line once
+    why: [...new Set([...why, ...progWhy, ...(t.science ? [t.science] : [])])],
     fueling: '',
     key: t.key,
     level: lvl,
