@@ -127,6 +127,12 @@ export function dayWithoutOverrides(cur: DayConfig | undefined, usualDay: DayCon
   return base;
 }
 
+/** When you'll ride: a time set on the day itself, else a team ride's start, else your usual start time. */
+export function rideTimeOn(c: DayConfig | undefined, usualDay: DayConfig | undefined, teamTime: string | null): string | null {
+  const own = c?.startTime && c.startTime !== usualDay?.startTime ? c.startTime : null;
+  return own ?? teamTime ?? c?.startTime ?? null;
+}
+
 export function dayAt(weeks: Record<ISODate, WeekConfig>, d: ISODate, usual: UsualWeek): DayConfig | undefined {
   const cal = weeks[mondayOf(d)]?.days[d];
   if (cal) return cal;
@@ -752,17 +758,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
   const saveAsUsual = useCallback(
     (w: WeekConfig) => {
-      const usual: Partial<Record<number, DayConfig>> = {};
-      for (const d of range(w.startDate, 7)) {
-        const c = w.days[d];
-        // Keep recurring things (blocked days, group rides, time caps); not one-off pins/races
-        if (c && (c.status === 'off' || c.status === 'group' || c.maxMinutes != null || c.noLift || c.second)) {
-          // (one-off things — a picked workout, a lift time, a ride time on a normal day — stay with that week)
-          const { pinned: _p, skipCalendar: _s, restNote: _r, strengthTime: _st, startTime, ...rest } = c;
-          usual[dow(d)] = c.status === 'pinned' || c.status === 'race' ? { status: 'available', maxMinutes: c.maxMinutes } : { ...rest, ...(c.status === 'group' && startTime ? { startTime } : {}) };
+      setSettings((s) => {
+        const usual: Partial<Record<number, DayConfig>> = {};
+        for (const d of range(w.startDate, 7)) {
+          const c = w.days[d];
+          const was = s.usualDays[dow(d)];
+          // your usual start times stay (a one-off time set on a single day stays with that week)
+          const keep = {
+            ...(c?.status !== 'off' && was?.startTime && (c?.startTime === was.startTime || c?.status === 'group') ? { startTime: was.startTime } : {}),
+            ...(c?.status !== 'off' && was?.strengthTime && c?.strengthTime === was.strengthTime ? { strengthTime: was.strengthTime } : {}),
+          };
+          // Keep recurring things (blocked days, group rides, time caps); not one-off pins/races
+          if (c && (c.status === 'off' || c.status === 'group' || c.maxMinutes != null || c.noLift || c.second)) {
+            // (one-off things — a picked workout, a lift time, a ride time on a normal day — stay with that week)
+            const { pinned: _p, skipCalendar: _s, restNote: _r, strengthTime: _st, startTime, ...rest } = c;
+            usual[dow(d)] =
+              c.status === 'pinned' || c.status === 'race'
+                ? { status: 'available', maxMinutes: c.maxMinutes, ...keep }
+                : { ...rest, ...keep, ...(c.status === 'group' && startTime ? { startTime } : {}) };
+          } else if (Object.keys(keep).length) usual[dow(d)] = { status: 'available', maxMinutes: null, ...keep };
         }
-      }
-      setSettings((s) => ({ ...s, usualHours: w.hours, usualDays: usual, ...(w.maxRideMin !== undefined ? { usualMaxRideMin: w.maxRideMin } : {}) }));
+        return { ...s, usualHours: w.hours, usualDays: usual, ...(w.maxRideMin !== undefined ? { usualMaxRideMin: w.maxRideMin } : {}) };
+      });
     },
     [],
   );
@@ -1096,13 +1113,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const teamTime = (date: ISODate) => teamEventsOn(events, date).find((t) => t.kind === 'ride' && t.time)?.time ?? null;
       const outgoing = days.flatMap((d) => {
         const c = dayAt(weeks, d.date, usual);
-        return dayToIcuEvents(d, prof, settings.prefs.targetMode, c?.startTime ?? teamTime(d.date), c?.strengthTime);
+        return dayToIcuEvents(d, prof, settings.prefs.targetMode, rideTimeOn(c, usual.days[dow(d.date)], teamTime(d.date)), c?.strengthTime);
       });
       // your coach's workout that day moves to your start time too (coaches send workouts as all-day;
       // clearing your time puts it back to all-day)
       for (const d of days) {
         if (d.ride?.fixed !== 'calendar') continue;
-        const t = dayAt(weeks, d.date, usual)?.startTime ?? teamTime(d.date);
+        const t = rideTimeOn(dayAt(weeks, d.date, usual), usual.days[dow(d.date)], teamTime(d.date));
         for (const e of events.filter((x) => x.date === d.date && x.category === 'WORKOUT' && (x.externalId ?? '').startsWith('tacoach-'))) {
           if ((e.time ?? null) === t) continue;
           outgoing.push({
@@ -1124,7 +1141,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // …and back to a real workout when it's the day's workout again (after "Coach's plan")
       for (const d of days) {
         if (d.ride?.fixed !== 'calendar') continue;
-        const at = dayAt(weeks, d.date, usual)?.startTime ?? teamTime(d.date);
+        const at = rideTimeOn(dayAt(weeks, d.date, usual), usual.days[dow(d.date)], teamTime(d.date));
         for (const e of events.filter((x) => x.date === d.date && isReplacedCoachNote(x)))
           outgoing.push({
             category: 'WORKOUT',
