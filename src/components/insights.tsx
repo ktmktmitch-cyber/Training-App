@@ -14,7 +14,7 @@ import type { TrainingStatus } from '../engine/status';
 import type { AthleteProfile, Block, CurvePoint, PlannedDay, PowerCurve, Readiness, Trends } from '../engine/types';
 import { Skyline } from './charts';
 import { ExportBar } from './ExportBar';
-import { CATEGORY_LABEL, IntensityChip, Seg, STATUS, StatusIcon } from './ui';
+import { CATEGORY_LABEL, FuelChip, IntensityChip, Seg, STATUS, StatusIcon } from './ui';
 
 const TONE_STATUS = { good: 'green', neutral: 'unknown', warn: 'amber', bad: 'red' } as const;
 
@@ -72,6 +72,7 @@ export function NextWorkoutCard(props: {
             {r && <IntensityChip intensity={r.intensity} category={r.category} />}
             {r && <DifficultyChip difficulty={r.progression?.difficulty} level={r.progression?.workoutLevel} />}
             {day.strength && <span className="chip">🏋 {day.strength.title}</span>}
+            {r && <FuelChip ride={r} />}
             {r?.why[0]?.startsWith('From your coach') && (
               <span className="chip coach-chip">
                 <span className="coach-dot" />
