@@ -1,5 +1,6 @@
 import React, { useEffect, useState, type ReactNode } from 'react';
-import type { AthleteProfile, Intensity, ReadinessStatus, WorkoutCategory } from '../engine/types';
+import type { AthleteProfile, Intensity, PlannedWorkout, ReadinessStatus, WorkoutCategory } from '../engine/types';
+import { fuelTargets } from '../engine/fueling';
 
 export function zoneOf(pct: number, zones = [55, 75, 90, 105, 120, 150, 999]): number {
   for (let i = 0; i < zones.length; i++) if (pct <= zones[i]) return i + 1;
@@ -271,5 +272,17 @@ export function NumberInput({
         rest.onKeyDown?.(e);
       }}
     />
+  );
+}
+
+/** 🍌 carbs + bottles chip for rides long/hard enough to need fuelling. */
+export function FuelChip({ ride }: { ride: PlannedWorkout }) {
+  if ((ride.sport ?? 'ride') !== 'ride') return null;
+  const f = fuelTargets(ride);
+  if (!(f.carbsPerHour[0] > 0 && f.carbsPerHour[1] > 0)) return null;
+  return (
+    <span className="chip" title={ride.fueling}>
+      🍌 {f.totalCarbs[0]}–{f.totalCarbs[1]} g carbs · {f.bottles} bottle{f.bottles > 1 ? 's' : ''}
+    </span>
   );
 }
