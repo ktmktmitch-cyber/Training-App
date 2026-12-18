@@ -14,7 +14,7 @@ import { useApp } from '../lib/store';
 import { Skyline } from './charts';
 import { ExportBar } from './ExportBar';
 import { MobilityBlock } from './MobilityCard';
-import { fuelTargets } from '../engine/fueling';
+import { FuelChip } from './FuelChip';
 import { RaceDayPlan } from './RaceDay';
 import { DifficultyChip } from './insights';
 import { CATEGORY_LABEL, hrFor, IntensityChip, Seg, watts, NumberInput } from './ui';
@@ -256,11 +256,7 @@ export function DayCard(props: {
             )}
             {r?.fixed === 'calendar' && !fromCoach && <span className="chip">On your calendar</span>}
             {day.mobility && <span className="chip">Mobility {day.mobility.minutes}′</span>}
-            {r && (r.sport ?? 'ride') === 'ride' && fuelTargets(r).carbsPerHour[1] > 0 && fuelTargets(r).carbsPerHour[0] > 0 && (
-              <span className="chip" title={r.fueling}>
-                🍌 {fuelTargets(r).totalCarbs[0]}–{fuelTargets(r).totalCarbs[1]} g carbs · {fuelTargets(r).bottles} bottle{fuelTargets(r).bottles > 1 ? 's' : ''}
-              </span>
-            )}
+            <FuelChip ride={r} />
             {r && (r.sport ?? 'ride') !== 'ride' && <span className="chip">{SPORT_NAME[r.sport!]}</span>}
             {extras.map((x, i) => (
               <span key={i} className="chip">
