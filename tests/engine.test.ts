@@ -633,6 +633,23 @@ describe('time off', () => {
     expect(isHard(pre[0].ride) && isHard(pre[1].ride)).toBe(false);
     expect(p.days.some((d) => d.strength?.phase === 'DL')).toBe(false);
   });
+  it('the last day before a week off is a big aerobic day, even right after a hard one', () => {
+    const monday = mondayOf(addDays(START, 7));
+    const d = (i: number) => addDays(monday, i);
+    const g = goal({ eventType: 'road_race', eventDate: '2027-05-15', eventDurationHours: 3, offRanges: [{ id: 'x', start: d(3), end: d(10) }] });
+    const days: WeekConfig['days'] = {
+      [d(0)]: { status: 'pinned', maxMinutes: null, pinned: { workoutId: 'endurance', durationMin: 45 } },
+      [d(1)]: { status: 'pinned', maxMinutes: null, pinned: { workoutId: 'sweetspot', durationMin: 150 } },
+    };
+    const b = baseInput({ goal: g, macro: buildMacroPlan(g, [], AS_OF), startDate: monday }, { startDate: monday, hours: 12, days });
+    const pp = planWeek({ ...b, readiness: { ...green(b), status: 'amber' } });
+    const wed = pp.days[2].ride!;
+    expect(wed.templateId).toBe('long_tempo_finish');
+    expect(wed.durationMin).toBeGreaterThanOrEqual(150);
+    // without the break it stays an easy day after the hard one
+    const b2 = baseInput({ startDate: monday }, { startDate: monday, hours: 12, days });
+    expect(planWeek({ ...b2, readiness: { ...green(b2), status: 'amber' } }).days[2].ride?.templateId).not.toBe('long_tempo_finish');
+  });
   it('no quality session on the first two days back from time off', () => {
     const g = goal({ eventType: 'road_race', eventDate: '2027-05-15', eventDurationHours: 3, offRanges: [{ id: 'x', start: addDays(START, -7), end: addDays(START, -1) }] });
     const b = baseInput({ goal: g, macro: buildMacroPlan(g, [], AS_OF) }, { hours: 10 });

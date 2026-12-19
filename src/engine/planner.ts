@@ -407,6 +407,16 @@ export function planWeek(input: PlanInput): WeekPlan {
     for (let x = addDays(d, -2); off < 10 && offRangeDay(x); x = addDays(x, -1)) off++;
     return off >= 4;
   };
+  // The last day you ride before 5+ days off: the break is the recovery, so it can be a big day even
+  // right after a hard one (the usual "easy day after a hard day" is for the next session's sake)
+  const lastBeforeBreak = (d: ISODate) => {
+    if (offRangeDay(d)) return false;
+    let off = 0;
+    for (let x = addDays(d, 1); off < 10 && offRangeDay(x); x = addDays(x, 1)) off++;
+    return off >= 5;
+  };
+  const breakEve = new Set<ISODate>();
+  let breakBonus = 0;
   const groupOf = (d: ISODate) => groups.find((g) => g.monday === weekOf(d))!;
   const budget = Math.round(groups.reduce((a, g) => a + g.minutes, 0));
   // hard sessions just before the window: done ones count toward this week's quality sessions and
@@ -942,6 +952,8 @@ export function planWeek(input: PlanInput): WeekPlan {
     if (needsRecovery) s += Math.max(0, 2 - days.indexOf(d)) * (deepFatigue ? 1 : 0.5);
     // spread rest days out
     if (ctx.rest.has(addDays(d, -1)) || ctx.rest.has(addDays(d, 1))) s -= 2;
+    // the day before 5+ days off: the break is the rest
+    if (lastBeforeBreak(d)) s -= 10;
     return s;
   };
   const pickRest = (n: number, reason: string | null) => {
@@ -964,8 +976,10 @@ export function planWeek(input: PlanInput): WeekPlan {
   // Fewer, longer easy rides beat many short ones: each easy day needs ~60 min (40 if time is very short)
   const minRide = week.hours < 5 ? 40 : 60;
   const maxDays = Math.max(0, Math.floor(remaining / minRide));
-  if (fillDays.length > maxDays) {
-    pickRest(fillDays.length - maxDays, 'Rest day — your time budget is better used on fewer, longer rides this week.');
+  // (the last day before a break isn't counted: it's a big day on its own time)
+  const eveDays = fillDays.filter(lastBeforeBreak).length;
+  if (fillDays.length - eveDays > maxDays) {
+    pickRest(fillDays.length - eveDays - maxDays, 'Rest day — your time budget is better used on fewer, longer rides this week.');
     fillDays = open();
   }
   // Water-fill minutes up to each day's cap
@@ -1014,7 +1028,18 @@ export function planWeek(input: PlanInput): WeekPlan {
     }
     let t: WorkoutTemplate;
     const why: string[] = [];
-    if (mins < 45 || (afterHard && (readiness.status === 'red' || (sandwiched && mins <= 75)))) {
+    const bigDay = lastBeforeBreak(d) && readiness.status !== 'red' && mw.weekType !== 'race' && mw.weekType !== 'taper' && Math.min(ctx.cap[d], 180) >= 120;
+    if (bigDay) {
+      // a long Zone 2 ride with tempo late on, using the time you have that day (up to 3 h)
+      const target = Math.max(mins, Math.min(ctx.cap[d], 180));
+      breakBonus += target - mins;
+      mins = target;
+      t = getTemplate('long_tempo_finish');
+      breakEve.add(d);
+      why.push(
+        'Last ride before your time off: a big aerobic day with tempo in the last hour. The break is the recovery, so the extra fatigue clears while you’re off. Long Zone 2 still works well on legs tired from yesterday; hard intervals wouldn’t.',
+      );
+    } else if (mins < 45 || (afterHard && (readiness.status === 'red' || (sandwiched && mins <= 75)))) {
       t = getTemplate('recovery');
       mins = Math.min(mins, 60);
       why.push(
@@ -1055,7 +1080,7 @@ export function planWeek(input: PlanInput): WeekPlan {
   }
 
   // Leftover time: extend key sessions with Z2, then the long ride
-  remaining = budget - used();
+  remaining = budget + breakBonus - used();
   if (remaining > 20) {
     const extendable = [...bestCombo, ...(longDay ? [longDay] : [])];
     for (const d of extendable) {
@@ -1073,7 +1098,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       ctx.rides[d] = nw;
     }
   }
-  remaining = budget - used();
+  remaining = budget + breakBonus - used();
   if (remaining > 45 && mw.weekType === 'load')
     ctx.summary.push(`About ${fmtMinutes(remaining)} of your available time is left unused — more volume isn’t needed for this week’s goals.`);
 
@@ -1081,7 +1106,7 @@ export function planWeek(input: PlanInput): WeekPlan {
   if (remaining < -15) {
     for (const d of days) {
       const w = ctx.rides[d];
-      if (!w || w.fixed || w.key || remaining >= -15) continue;
+      if (!w || w.fixed || w.key || breakEve.has(d) || remaining >= -15) continue;
       const t = getTemplate(w.templateId);
       const cut = Math.min(w.durationMin - t.minMin, -remaining);
       if (cut >= 10) {
@@ -1109,7 +1134,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       let changed = false;
       for (const d of days) {
         const w = ctx.rides[d];
-        if (!w || w.fixed || w.key || d < loadBasis.from) continue;
+        if (!w || w.fixed || w.key || breakEve.has(d) || d < loadBasis.from) continue;
         const t = getTemplate(w.templateId);
         if (w.durationMin - 15 >= t.minMin) {
           ctx.rides[d] = makeWorkout(t, w.durationMin - 15, w.level ?? levelFor(t, ctx, w.durationMin - 15), ctx, w.why);
@@ -1128,7 +1153,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     let formGuard = 0;
     while (proj.minTsb < FORM_FLOOR && proj.minTsb < startTsb && formGuard++ < 40) {
       const easy = days
-        .filter((d) => d >= loadBasis.from && ctx.rides[d] && !ctx.rides[d]!.fixed && !ctx.rides[d]!.key && !isHard(ctx.rides[d]))
+        .filter((d) => d >= loadBasis.from && ctx.rides[d] && !ctx.rides[d]!.fixed && !ctx.rides[d]!.key && !isHard(ctx.rides[d]) && !breakEve.has(d))
         .filter((d) => ctx.rides[d]!.durationMin - 15 >= Math.max(getTemplate(ctx.rides[d]!.templateId).minMin, d === longDay ? 120 : 45))
         .sort((a, b) => (a === longDay ? 1 : 0) - (b === longDay ? 1 : 0) || ctx.rides[b]!.durationMin - ctx.rides[a]!.durationMin);
       const d = easy[0];
