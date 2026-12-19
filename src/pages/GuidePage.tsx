@@ -107,6 +107,7 @@ export function GuidePage() {
         <ul>
           <li>You set your hours, the days you can’t train, group rides, races, or a workout you want on a given day.</li>
           <li>The phase of your season decides the session menu and how much of your available time to use (recovery weeks ~60%, taper ~65%, race week ~45%).</li>
+          <li><b>Time off:</b> the days before a break of 5+ days are full loading days, and the last ride before it is a big aerobic day (long Zone 2 with tempo late on), because the break is the recovery. The first two days back are easy riding only.</li>
           <li>Group rides and races count as quality sessions, so fewer intervals get added around them.</li>
           <li>Quality sessions are placed to avoid back-to-back hard days (except in a deliberate HIT-block week), the long ride goes on your day with the most time and grows ~25% at most beyond your recent longest ride, and you get at least one full rest day.</li>
           <li>Easy days are genuinely easy. Leftover time extends key sessions with Zone 2, and a ramp-rate guard trims easy volume if fitness (CTL) would rise faster than your limit.</li>

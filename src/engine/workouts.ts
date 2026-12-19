@@ -1351,6 +1351,24 @@ const longLateSurges = longWith({
   ],
 });
 
+const longTempoFinish = longWith({
+  id: 'long_tempo_finish',
+  name: 'Long Endurance + Tempo Finish',
+  category: 'tempo',
+  intensity: 'moderate',
+  key: false,
+  minMin: 120,
+  where: 'end',
+  purpose: 'A long Zone 2 ride with tempo blocks in the last hour: a big aerobic day that still works when your legs are tired, e.g. the last ride before time off.',
+  science: 'Long aerobic work stays effective on tired legs, unlike high-intensity intervals; tempo late in the ride adds durability (holding power after hours of work; Maunder et al. 2021).',
+  tags: ['outdoor', 'classic'],
+  levels: [
+    { label: '3×10', main: () => sets(3, 1, steady(m(10), 76, 85), null, 5, 'Tempo') },
+    { label: '4×10', main: () => sets(4, 1, steady(m(10), 76, 85), null, 5, 'Tempo') },
+    { label: '3×15', main: () => sets(3, 1, steady(m(15), 78, 88), null, 5, 'Tempo') },
+  ],
+});
+
 const tempoSsMixer = custom({
   id: 'tempo_ss_mix',
   name: 'Tempo / Sweet Spot Mixer',
@@ -1481,6 +1499,7 @@ export const WORKOUTS: WorkoutTemplate[] = [
   vo2IntoSs,
   critCorners,
   longLateSurges,
+  longTempoFinish,
   tempoSsMixer,
 ];
 

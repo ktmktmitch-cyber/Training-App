@@ -132,6 +132,7 @@ export const TEMPLATE_ZONE: Record<string, ProgZone | null> = {
   vo2_into_ss: 'vo2max',
   crit_corners: 'anaerobic',
   long_late_surges: 'endurance',
+  long_tempo_finish: 'endurance',
   tempo_ss_mix: 'sweetspot',
 };
 
