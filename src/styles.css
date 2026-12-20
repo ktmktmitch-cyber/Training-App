@@ -1616,3 +1616,6 @@ button.tl-week:focus-visible { outline: 2px solid var(--accent); outline-offset:
   gap: 8px;
 }
 .guide ol ul { margin-top: 4px; }
+
+.demo-bar { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; background: var(--accent, #2563eb); color: #fff; font-size: 13px; text-align: center; }
+.demo-bar .btn { background: rgba(255, 255, 255, 0.18); color: #fff; border-color: rgba(255, 255, 255, 0.45); }

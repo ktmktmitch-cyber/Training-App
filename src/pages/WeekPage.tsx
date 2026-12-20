@@ -411,7 +411,7 @@ export function WeekPage() {
             ))}
           </div>
         )}
-        {!app.canPush && (
+        {!app.canPush && !app.settings.demo && (
           <p className="tiny muted" style={{ marginTop: 8 }}>
             Connect intervals.icu in Settings to send these as structured workouts to your calendar — they then sync to your Garmin.
           </p>

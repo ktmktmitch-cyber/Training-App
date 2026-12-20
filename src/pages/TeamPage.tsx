@@ -165,7 +165,7 @@ export function TeamPage() {
     return a ? doneLabel(a, a.ftp ?? ftpEst[r.id]?.watts ?? null) : null;
   };
 
-  if (app.data.source !== 'intervals')
+  if (app.data.source !== 'intervals' && app.data.source !== 'demo')
     return (
       <>
         <h1>Team</h1>
@@ -220,7 +220,7 @@ export function TeamPage() {
             )}
           </span>
           <span className="tiny muted">
-            {t.source === 'demo' ? 'Demo team — turn off demo data in Settings to load your real team.' : `Updated ${team.updated} · from team-dashboard`}
+            {t.source === 'demo' ? 'Demo team: example riders, not real people.' : `Updated ${team.updated} · from team-dashboard`}
           </span>
         </div>
         <span className="spacer" />

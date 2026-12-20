@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from './components/ui';
 import { AuthProvider, useAuth } from './lib/auth';
 import { AppProvider, useApp } from './lib/store';
+import { isDemoMode, setDemoMode } from './lib/demoMode';
 import { LoginPage } from './pages/LoginPage';
 import { CalendarPage } from './pages/CalendarPage';
 import { RequireData } from './components/EmptyStates';
@@ -70,6 +71,16 @@ function Shell() {
   const moreActive = ['season', 'strength', 'settings', 'guide', 'library', 'more'].includes(current.id);
   return (
     <div className="app">
+      {app.settings.demo && (
+        <div className="demo-bar" role="status">
+          <span>
+            <b>Demo mode</b> · an example rider and team. None of this is your data, and nothing is sent to intervals.icu.
+          </span>
+          <button className="btn sm" onClick={() => setDemoMode(false)}>
+            Exit demo
+          </button>
+        </div>
+      )}
       <header className="topbar">
         <div className="topbar-inner">
           <a className="brand" href="#/week" style={{ color: 'inherit', textDecoration: 'none' }}>
@@ -93,7 +104,9 @@ function Shell() {
               </a>
             )}
             {app.guest && <GuestLogin />}
-            {app.data.source !== 'intervals' && !app.syncing ? (
+            {app.settings.demo ? (
+              <span className="chip">Demo</span>
+            ) : app.data.source !== 'intervals' && !app.syncing ? (
               <a className="chip" href="#/settings" style={{ textDecoration: 'none' }}>
                 Connect intervals.icu
               </a>
@@ -130,7 +143,14 @@ function GuestLogin() {
 
 function Gate() {
   const auth = useAuth();
+  const [demoMode] = useState(isDemoMode);
   if (auth.status === 'checking') return <div className="splash">Loading…</div>;
+  if (demoMode)
+    return (
+      <AppProvider key="demo" demoMode>
+        <Shell />
+      </AppProvider>
+    );
   if (auth.server?.accounts && !auth.user && !auth.guest) return <LoginPage />;
   // One isolated state container per person: switching user remounts everything
   const ns = auth.user ? `u:${auth.user.id}` : auth.guest ? 'guest' : 'local';

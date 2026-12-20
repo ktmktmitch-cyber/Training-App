@@ -10,6 +10,7 @@ import { useApp } from '../lib/store';
 import { stravaDisconnect } from '../lib/strava';
 import { remove } from '../lib/storage';
 import { DEFAULT_TEAM_URL } from '../lib/team';
+import { demoLink, setDemoMode } from '../lib/demoMode';
 
 export function SettingsPage() {
   const app = useApp();
@@ -123,6 +124,11 @@ export function SettingsPage() {
               Delete my account
             </button>
           </div>
+        </div>
+      )}
+      {app.settings.demo && (
+        <div className="callout">
+          Demo mode: these settings belong to the example rider and are reset each time a demo starts. Your own settings and data aren’t loaded here. <button className="link-btn" onClick={() => setDemoMode(false)}>Exit demo</button>
         </div>
       )}
       {app.guest && (
@@ -335,6 +341,37 @@ export function SettingsPage() {
       </div>
 
       <div className="card stack">
+        <h2>Demo mode</h2>
+        <p className="small ink2">
+          Show the app to people without showing your data: an example rider and team, with every page working. Your own data isn’t loaded, nothing is sent to intervals.icu, and your settings aren’t touched. Demo mode lasts for the browser tab; <b>Exit demo</b> brings you back.
+        </p>
+        <div className="row">
+          {app.settings.demo ? (
+            <button className="btn sm" onClick={() => setDemoMode(false)}>
+              Exit demo
+            </button>
+          ) : (
+            <button className="btn sm" onClick={() => setDemoMode(true)}>
+              Start demo mode
+            </button>
+          )}
+          <button
+            className="btn sm ghost"
+            onClick={() => {
+              navigator.clipboard?.writeText(demoLink()).then(
+                () => showToast('Demo link copied.'),
+                () => showToast(demoLink()),
+              );
+            }}
+          >
+            Copy demo link
+          </button>
+        </div>
+        <p className="tiny muted">The demo link opens straight into demo mode, e.g. on a projector or someone else’s phone. Anyone who opens it only sees the example rider.</p>
+      </div>
+
+      {!app.settings.demo && (
+      <div className="card stack">
         <h2>Data</h2>
         <div className="row">
           <button className="btn sm" onClick={exportSettings}>
@@ -357,6 +394,7 @@ export function SettingsPage() {
         </div>
         <p className="tiny muted">Everything is stored in this browser only. Exported settings never include your API key.</p>
       </div>
+      )}
       {toast}
     </>
   );
