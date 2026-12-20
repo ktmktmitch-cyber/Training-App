@@ -1,32 +1,44 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { addDays, diffDays } from '../engine/dates';
-import { parseTeamData, riderFromData, riderMetrics, rollTeamData, withLiveActivities, type DeepRider, type RiderMetrics, type TeamData, type TeamFeedItem } from '../engine/team';
+import { addDays } from '../engine/dates';
+import { riderFromData, riderMetrics, rollTeamData, withLiveActivities, type DeepRider, type RiderMetrics, type TeamData, type TeamFeedItem } from '../engine/team';
 import { demoData, type DemoOpts } from './demo';
-import { fetchAthleteData, fetchEvents } from './intervals';
+import { fetchAthleteData, fetchCoachedAthletes, fetchEvents } from './intervals';
+import { buildTeam, pickTeamNote, publishTeam, readTeamNotes, teamFeed, type TeamNote } from './teamNote';
 import { readDoc } from './cloudSync';
 import { load, save } from './storage';
 import { useApp } from './store';
 
-/** team.json published by the team-dashboard repository's GitHub Action. Every user of
- * the app reads this same file, so the Team tab shows the same standings for everyone. */
+/** The original team-dashboard file. The app no longer reads it (teams come privately from each
+ * rider's intervals.icu calendar, see teamNote.ts); kept for the calendar-feed link fallback. */
 export const DEFAULT_TEAM_URL = 'https://raw.githubusercontent.com/ktmktmitch-cyber/team-dashboard/main/data/team.json';
 
 const K_TEAM = 'ta.team.v1';
 const K_DEEP = 'ta.teamdeep.v1';
+/** Which team is shown (coach, where it came from, calendar-feed base) — read by Settings too. */
+export const K_TEAM_META = 'ta.team.meta.v1';
+/** The coach's own publishing: when the app last checked/published, so it runs at most every few hours. */
+const K_PUBLISH = 'ta.team.publish.v1';
+const HOUR = 3600_000;
+
+export interface TeamMeta {
+  coachId: string;
+  coachName: string;
+  source: 'action' | 'app';
+  feed: string | null;
+  /** other teams you're on (coach id → name), for the team picker */
+  teams: { coachId: string; coachName: string }[];
+}
+const K_TEAM_PICK = 'ta.team.pick.v1';
+// Several components use the team at once; share one read and one publish between them
+let reading: { at: number; p: Promise<TeamNote[]> } | null = null;
+let publishing: Promise<TeamNote | null> | null = null;
+function readShared(conn: Parameters<typeof readTeamNotes>[0]): Promise<TeamNote[]> {
+  if (!reading || Date.now() - reading.at > 10_000) reading = { at: Date.now(), p: readTeamNotes(conn) };
+  return reading.p;
+}
 
 /** intervals.icu refused because the rider hasn't added this key's athlete as a coach. */
 export const isNotShared = (e: Error) => /\b(401|403)\b|forbidden|unauthori[sz]ed|permission|access denied/i.test(e.message);
-
-export async function fetchTeam(url: string): Promise<TeamData> {
-  let res: Response;
-  try {
-    res = await fetch(url, { cache: 'no-store' });
-  } catch (e) {
-    throw new Error(`Couldn’t reach the team data URL (${(e as Error).message}).`);
-  }
-  if (!res.ok) throw new Error(`Team data URL returned ${res.status}. Check Settings → Team.`);
-  return parseTeamData(await res.json());
-}
 
 const DEMO_RIDERS: [string, string, DemoOpts][] = [
   ['demo-1', 'Alex', { seed: 11, scale: 1.2, ftp: 300, weightKg: 72 }],
@@ -52,10 +64,7 @@ export function demoTeam(asOf: string): { team: TeamData; deep: Record<string, D
     }
     return r;
   });
-  const feed: TeamFeedItem[] = riders
-    .flatMap((r) => r.recent_rides.filter((a) => diffDays(asOf, a.date) < 14).map((a) => ({ rider: r.rider, start: a.start, date: a.date, name: a.name, type: a.type, hours: a.hours, miles: a.miles, load: a.load })))
-    .sort((a, b) => b.start.localeCompare(a.start))
-    .slice(0, 30);
+  const feed: TeamFeedItem[] = teamFeed(riders, asOf);
   return { team: { updated: 'demo data', today: asOf, riders: riders.concat([{ ...riders[0], id: 'demo-6', rider: 'Taylor', state: 'blocked' }]), feed }, deep };
 }
 
@@ -70,12 +79,14 @@ export interface TeamState {
   refresh: () => Promise<void>;
   loadDeep: () => Promise<void>;
   source: 'demo' | 'url';
+  /** the coach whose team this is, and other teams you could switch to */
+  meta: TeamMeta | null;
+  pickTeam: (coachId: string) => void;
 }
 
 export function useTeam(): TeamState {
   const app = useApp();
   const demo = app.settings.demo;
-  const url = DEFAULT_TEAM_URL;
   const [team, setTeam] = useState<TeamData | null>(() => (demo ? null : load<TeamData | null>(K_TEAM, null)));
   const [deep, setDeep] = useState<Record<string, DeepRider>>(() => (demo ? {} : load<Record<string, DeepRider>>(K_DEEP, {})));
   const [loading, setLoading] = useState(false);
@@ -83,32 +94,108 @@ export function useTeam(): TeamState {
   const [deepProgress, setDeepProgress] = useState<{ done: number; total: number } | null>(null);
   const demoSet = useMemo(() => (demo ? demoTeam(app.asOf) : null), [demo, app.asOf]);
 
+  const [meta, setMeta] = useState<TeamMeta | null>(() => (demo ? null : load<TeamMeta | null>(K_TEAM_META, null)));
+  const meId = app.data.profile?.id ?? null;
+  const connected = app.canPush;
+
+  const show = useCallback((note: TeamNote | null, all: TeamNote[]) => {
+    if (!note) {
+      setTeam(null);
+      setMeta(null);
+      save(K_TEAM, null);
+      save(K_TEAM_META, null);
+      return;
+    }
+    const m: TeamMeta = {
+      coachId: note.coachId,
+      coachName: note.coachName,
+      source: note.source,
+      feed: note.feed,
+      teams: all.map((n) => ({ coachId: n.coachId, coachName: n.coachName })),
+    };
+    setTeam(note.team);
+    setMeta(m);
+    save(K_TEAM, note.team);
+    save(K_TEAM_META, m);
+  }, []);
+
+  /**
+   * Coaches without a team-dashboard GitHub Action: build the team from intervals.icu and share it
+   * through each rider's calendar. At most every 6 hours, and never while an Action keeps it fresh.
+   */
+  const publishIfCoach = useCallback(
+    (notes: TeamNote[]): Promise<TeamNote | null> => {
+      if (!publishing) publishing = publishNow(notes).finally(() => setTimeout(() => (publishing = null), 10_000));
+      return publishing;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [app, meId],
+  );
+  const publishNow = async (notes: TeamNote[]): Promise<TeamNote | null> => {
+      if (!meId) return null;
+      const mine = notes.find((n) => n.coachId === meId);
+      const age = mine ? Date.now() - mine.savedAt : Infinity;
+      if (mine && (mine.source === 'action' ? age < 26 * HOUR : age < 6 * HOUR)) return null;
+      const last = load<{ at: number; athletes: number } | null>(K_PUBLISH, null);
+      // Riders (no athletes) are checked once a day; coaches every 6 hours
+      if (last && Date.now() - last.at < (last.athletes ? 6 : 24) * HOUR) return null;
+      save(K_PUBLISH, { at: Date.now(), athletes: last?.athletes ?? 0 });
+      const conn = app.getConnection();
+      const athletes = (await fetchCoachedAthletes(conn).catch(() => [])).filter((a) => a.id !== meId);
+      save(K_PUBLISH, { at: Date.now(), athletes: athletes.length });
+      if (!athletes.length) return null;
+      const name = app.data.profile?.name || meId;
+      const built = await buildTeam(conn, { id: meId, name }, athletes, app.asOf);
+      if (!built.riders.some((r) => r.id !== meId && r.state === 'ok')) return null;
+      const res = await publishTeam(conn, { id: meId, name }, built);
+      if (!res.ok) return null;
+      return { coachId: meId, coachName: name, source: 'app', savedAt: Date.now(), feed: null, team: built };
+  };
+
   const refresh = useCallback(async () => {
-    if (demo) return;
+    if (demo || !connected) return;
     setLoading(true);
     setError(null);
     try {
-      const t = await fetchTeam(url);
-      setTeam(t);
-      save(K_TEAM, t);
+      const notes = await readShared(app.getConnection());
+      const preferred = load<string | null>(K_TEAM_PICK, null);
+      const pickFrom = (list: TeamNote[]) => pickTeamNote(list, meId, preferred);
+      show(pickFrom(notes), notes.filter((n) => pickTeamNote([n], meId)));
+      // Coaches publish in the background and then show their own team
+      publishIfCoach(notes)
+        .then((own) => {
+          if (!own) return;
+          const all = [own, ...notes.filter((n) => n.coachId !== own.coachId)];
+          show(pickFrom(all), all.filter((n) => pickTeamNote([n], meId)));
+        })
+        .catch(() => {});
     } catch (e) {
-      setError((e as Error).message);
+      setError(`Couldn’t read your team from intervals.icu (${(e as Error).message}).`);
     } finally {
       setLoading(false);
     }
-  }, [demo, url]);
+  }, [demo, connected, app, meId, show, publishIfCoach]);
+
+  const pickTeam = useCallback(
+    (coachId: string) => {
+      save(K_TEAM_PICK, coachId);
+      save(`${K_TEAM}.at`, 0);
+      refresh();
+    },
+    [refresh],
+  );
 
   useEffect(() => {
-    if (!demo && (!team || Date.now() - (load<number>(`${K_TEAM}.at`, 0) || 0) > 30 * 60_000)) {
+    if (!demo && connected && (!team || Date.now() - (load<number>(`${K_TEAM}.at`, 0) || 0) > 30 * 60_000)) {
       save(`${K_TEAM}.at`, Date.now());
       refresh();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demo, url]);
+  }, [demo, connected, meId]);
 
   const currentDeep = demoSet?.deep ?? deep;
   // Add rides synced since the last team update: yours from your live data, coached riders' from their loaded details
-  const myId = app.data.profile?.id ?? null;
+  const myId = meId;
   const myActs = app.data.activities;
   const current = useMemo(() => {
     const base = demoSet?.team ?? team;
@@ -185,5 +272,5 @@ export function useTeam(): TeamState {
     return m;
   }, [current, currentDeep, app.asOf]);
 
-  return { team: current, metrics, deep: currentDeep, loading, error, deepProgress, deepAvailable, refresh, loadDeep, source: demo ? 'demo' : 'url' };
+  return { team: current, metrics, deep: currentDeep, loading, error, deepProgress, deepAvailable, refresh, loadDeep, source: demo ? 'demo' : 'url', meta: demo ? null : meta, pickTeam };
 }

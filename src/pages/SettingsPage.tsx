@@ -9,7 +9,8 @@ import { useAuth } from '../lib/auth';
 import { useApp } from '../lib/store';
 import { stravaDisconnect } from '../lib/strava';
 import { remove } from '../lib/storage';
-import { DEFAULT_TEAM_URL } from '../lib/team';
+import { DEFAULT_TEAM_URL, K_TEAM_META, type TeamMeta } from '../lib/team';
+import { load } from '../lib/storage';
 import { demoLink, setDemoMode } from '../lib/demoMode';
 
 export function SettingsPage() {
@@ -19,7 +20,16 @@ export function SettingsPage() {
   const [newKey, setNewKey] = useState('');
   const c = settings.connection;
   const [toast, showToast] = useToast();
-  const feedUrl = app.data.profile?.id ? calendarFeedUrl(app.settings.teamUrl || DEFAULT_TEAM_URL, app.data.profile.id) : null;
+  // Calendar feeds are published by the coach's team-dashboard Action; the team note says where
+  const teamMeta = load<TeamMeta | null>(K_TEAM_META, null);
+  const meIdForFeed = app.data.profile?.id;
+  const feedUrl = !meIdForFeed
+    ? null
+    : teamMeta
+      ? teamMeta.feed
+        ? `${teamMeta.feed}i${meIdForFeed.replace(/^i/, '')}.ics`
+        : null
+      : calendarFeedUrl(app.settings.teamUrl || DEFAULT_TEAM_URL, meIdForFeed);
   const [testing, setTesting] = useState(false);
   const setConn = (patch: Partial<typeof c>) => app.updateSettings((s) => ({ ...s, connection: { ...s.connection, ...patch } }));
   const setPrefs = (patch: Partial<PlannerPrefs>) => app.updateSettings((s) => ({ ...s, prefs: { ...s.prefs, ...patch } }));
@@ -223,12 +233,12 @@ export function SettingsPage() {
       )}
 
       <div className="card stack">
-        <h2>Team (coach view)</h2>
+        <h2>Team</h2>
         <p className="small ink2">
-          The Team tab reads <code>data/team.json</code> from your team-dashboard repository, which its GitHub Action rebuilds every few hours from your coach account. With your intervals.icu (coach) key added above, the Team tab can also pull each rider’s wellness and activities for load buckets, readiness and Garmin VO2max.
+          Your team comes privately from your own intervals.icu calendar: your coach’s app (or their team-dashboard GitHub Action) keeps a hidden “Training App team” note there, so only your coach and your teammates can see the standings. To join a team, add your coach in intervals.icu → Settings → Coaches.
         </p>
         <p className="small ink2">
-          Everyone who uses this app sees the same team standings, read from the team dashboard (<code>{DEFAULT_TEAM_URL.replace('https://raw.githubusercontent.com/', '')}</code>).
+          <b>Coaches:</b> once your riders have added you as their coach, open the app and it builds your team and shares it with them, refreshing every few hours when you open it. A team-dashboard GitHub Action can keep it updated around the clock instead. With your coach key, the Team tab can also pull each rider’s wellness and activities for load buckets, readiness and Garmin VO2max.
         </p>
       </div>
 

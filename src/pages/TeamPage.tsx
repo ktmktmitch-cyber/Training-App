@@ -180,7 +180,7 @@ export function TeamPage() {
         <div className="card stack">
           <h2 style={{ margin: 0 }}>Join a team to see others’ data</h2>
           <p className="small ink2">
-            You’re connected, but you’re not on this team’s roster yet, so teammates’ standings, form and training states aren’t shown. To join, ask the coach to add you to the team (they add your intervals.icu athlete ID{app.data.profile?.id ? ` — ${app.data.profile.id}` : ''} to the team dashboard). If they’re also coaching you, add them as your coach in intervals.icu → Settings → Coaches.
+            You’re connected, but you’re not on this team’s roster yet, so teammates’ standings, form and training states aren’t shown. To join, add your coach in intervals.icu → Settings → Coaches (your athlete ID is {app.data.profile?.id ?? 'on your intervals.icu profile'}); your team appears here once your coach next opens the app.
           </p>
           <p className="tiny muted">Your own plan, calendar and progress work without a team.</p>
         </div>
@@ -191,10 +191,15 @@ export function TeamPage() {
       <>
         <h1>Team</h1>
         <div className="card stack">
-          <p className="ink2">{t.loading ? 'Loading team data…' : t.error ?? 'No team data yet.'}</p>
-          <p className="small muted">
-            Data comes from your team-dashboard repository’s <code>data/team.json</code>, which its GitHub Action rebuilds every few hours from your coach account on intervals.icu. 
+          <h2 style={{ margin: 0 }}>{t.loading ? 'Loading your team…' : 'No team yet'}</h2>
+          {t.error && <p className="small ink2">{t.error}</p>}
+          <p className="small ink2">
+            Your team shows up here once you’re on one: add your coach in intervals.icu → Settings → Coaches (your athlete ID is {app.data.profile?.id ?? 'on your intervals.icu profile'}). When your coach uses this app, their team is shared privately with each rider through intervals.icu.
           </p>
+          <p className="small ink2">
+            Coaching riders yourself? Once they’ve added you as their coach, the app builds your team and shares it with them when you open it (refreshing every few hours).
+          </p>
+          <p className="tiny muted">Your own plan, calendar and progress work without a team.</p>
           <div className="row">
             <button className="btn" onClick={t.refresh} disabled={t.loading}>
               Retry
@@ -220,8 +225,20 @@ export function TeamPage() {
             )}
           </span>
           <span className="tiny muted">
-            {t.source === 'demo' ? 'Demo team: example riders, not real people.' : `Updated ${team.updated} · from team-dashboard`}
+            {t.source === 'demo' ? 'Demo team: example riders, not real people.' : `Updated ${team.updated}${t.meta ? ` · ${t.meta.coachId === meId ? 'your team, shared with your riders' : `${t.meta.coachName}’s team`}` : ''}`}
           </span>
+          {t.meta && t.meta.teams.length > 1 && (
+            <label className="tiny muted row" style={{ gap: 6 }}>
+              Team
+              <select className="input sm" value={t.meta.coachId} onChange={(e) => t.pickTeam(e.target.value)} aria-label="Which team">
+                {t.meta.teams.map((x) => (
+                  <option key={x.coachId} value={x.coachId}>
+                    {x.coachId === meId ? 'My team' : `${x.coachName}’s team`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         <span className="spacer" />
         {t.source === 'url' && (
