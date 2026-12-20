@@ -348,13 +348,17 @@ export function useApp(): Ctx {
   return c;
 }
 
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({ children, demoMode = false }: { children: ReactNode; demoMode?: boolean }) {
   const auth = useAuth();
-  const account = auth.user;
-  const guest = !account && auth.guest;
-  const [K] = useState<Keys>(() => keysFor(account ? `u.${account.id}` : guest ? 'guest' : 'local'));
+  // Demo mode: an example rider in its own storage — no account, no keys, nothing of yours loaded
+  const account = demoMode ? null : auth.user;
+  const guest = !demoMode && !account && auth.guest;
+  const [K] = useState<Keys>(() => keysFor(demoMode ? 'demo' : account ? `u.${account.id}` : guest ? 'guest' : 'local'));
   const [remote] = useState<RemoteState | null>(() => (account ? (auth.remoteState as RemoteState | null) : null));
-  const [settings, setSettings] = useState<AppSettings>(() => initialSettings(K, remote, Boolean(account), guest));
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const s = initialSettings(K, remote, Boolean(account), guest);
+    return demoMode ? { ...s, demo: true, cloudSync: false, connection: { ...s.connection, apiKey: '', athleteId: '', appPassword: '', useStrava: false } } : s;
+  });
   const [weeks, setWeeks] = useState<Record<ISODate, WeekConfig>>(() => remote?.weeks ?? load(K.weeks, {}));
   const [checkins, setCheckins] = useState<Record<ISODate, CheckIn>>(() => remote?.checkins ?? load(K.checkins, {}));
   const [stored, setStored] = useState<DataState>(() => load(K.data, EMPTY_DATA));
@@ -457,11 +461,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const demo = useMemo(() => demoData(asOf), [asOf]);
   // Hevy: your logged lifts join your activities (attached to the watch-recorded session when there is one)
-  const [hevyStore, setHevyStore] = useState<HevyStore>(() => loadHevyStore());
-  const [hevyKey, setHevyKeyState] = useState(() => getHevyKey());
+  const [hevyStore, setHevyStore] = useState<HevyStore>(() => (demoMode ? { workouts: [], lastSync: null } : loadHevyStore()));
+  const [hevyKey, setHevyKeyState] = useState(() => (demoMode ? '' : getHevyKey()));
   const [hevyState, setHevyState] = useState<{ syncing: boolean; error: string | null }>({ syncing: false, error: null });
   const baseData: DataState = settings.demo
-    ? { ...demo, source: 'demo', lastSync: null, info: 'Demo data — connect intervals.icu in Settings to use your own.' }
+    ? { ...demo, source: 'demo', lastSync: null, info: demoMode ? null : 'Demo data — connect intervals.icu in Settings to use your own.' }
     : stored;
   // Garmin strength sessions: sets read from the activity's FIT file (cached per activity; false = no sets)
   const [fitLifts, setFitLifts] = useState<Record<string, LiftSummary | false>>(() => load(K_FITLIFTS, {}));
@@ -518,6 +522,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [settings.connection, server, account]);
 
   const sync = useCallback(async () => {
+    if (settings.demo) throw new Error('Demo mode: exit the demo to use your own intervals.icu data.');
     setSyncing(true);
     setSyncError(null);
     try {
@@ -548,7 +553,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setSyncing(false);
     }
-  }, [connection, server, account, asOf, settings.connection.useStrava, settings.connection.appPassword, strava]);
+  }, [connection, server, account, asOf, settings.connection.useStrava, settings.connection.appPassword, strava, settings.demo]);
 
   const test = useCallback(async () => testConnection(connection()), [connection]);
 

@@ -79,7 +79,7 @@ export function DataGapNotes({ only }: { only?: (keyof Omit<DataGaps, 'any'>)[] 
 /** Renders the page once intervals.icu data is there; otherwise the connect prompt. */
 export function RequireData({ children, title, what }: { children: React.ReactNode; title: string; what: string }) {
   const app = useApp();
-  if (app.data.source === 'intervals') return <>{children}</>;
+  if (app.data.source === 'intervals' || app.data.source === 'demo') return <>{children}</>;
   return (
     <>
       <h1>{title}</h1>
