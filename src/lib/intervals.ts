@@ -517,3 +517,24 @@ export async function createManualActivity(conn: Connection, a: ManualActivity):
   const r = await slot(() => callOnce<{ id?: string | number }>(conn, `/athlete/${aid(conn)}/activities/manual`, { method: 'POST', body: JSON.stringify(a) }));
   return { id: String(r?.id ?? '') };
 }
+
+/** The athletes this key's account coaches or follows (empty for a rider without athletes). */
+export async function fetchCoachedAthletes(conn: Connection): Promise<{ id: string; name: string }[]> {
+  const pick = (answer: unknown) => {
+    const list = Array.isArray(answer) ? answer : ((answer as { athletes?: unknown[]; list?: unknown[] } | null)?.athletes ?? (answer as { list?: unknown[] } | null)?.list ?? []);
+    const out: { id: string; name: string }[] = [];
+    for (const a of list as Record<string, unknown>[]) {
+      if (!a || typeof a !== 'object') continue;
+      const raw = String(a.id ?? a.athlete_id ?? '');
+      if (!raw) continue;
+      const id = raw.startsWith('i') ? raw : `i${raw}`;
+      const name = String(a.name ?? a.athlete_name ?? [a.firstname, a.lastname].filter(Boolean).join(' ')) || id;
+      out.push({ id, name });
+    }
+    return out;
+  };
+  const c = { ...conn, athleteId: '0' };
+  let found = pick(await call<unknown>(c, '/athletes').catch(() => null));
+  if (!found.length) found = pick(await call<unknown>(c, '/athlete/0/athlete-summary.json').catch(() => null));
+  return found;
+}

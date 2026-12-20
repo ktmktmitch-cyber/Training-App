@@ -68,7 +68,10 @@ export function GuidePage() {
             </ul>
           </li>
           <li>
-            <b>Join the team:</b> send your coach your athlete ID so they add you to the team leaderboard. Then add them in intervals.icu → Settings → Coaches, with permission to edit your calendar, so their workouts and team rides reach you.
+            <b>Join the team:</b> add your coach in intervals.icu → Settings → Coaches, with permission to edit your calendar. Their workouts and team rides then reach you, and your team’s leaderboard appears on the <a href="#/team">Team</a> tab once your coach next opens the app. Only your coach and your teammates see your team’s standings.
+          </li>
+          <li>
+            <b>Coaches, set up your team:</b> connect this app with your own intervals.icu key (steps above). Once your riders have added you as their coach, open the app: it builds your team from intervals.icu and shares the leaderboard privately with each rider through a hidden note in their calendar (30 Dec 2099; please don’t delete it). It refreshes every few hours whenever you open the app, and your riders’ own rides always show up live. To keep it updated even when you don’t open the app, set up a team-dashboard GitHub Action with your coach API key (optional).
           </li>
           <li>
             <b>Other devices:</b> your settings, races, week edits and journal are saved to a hidden note on your intervals.icu calendar (31 Dec 2099; please don’t delete it), so logging in on another phone or computer picks them up. <a href="#/settings">Settings → Sync across devices</a> also has the option to let your coach see your journal.
@@ -154,14 +157,14 @@ export function GuidePage() {
 
         <h2>Team (coach view)</h2>
         <ul>
-          <li>The Team tab reads <code>data/team.json</code> from your team-dashboard repository (rebuilt every few hours by its GitHub Action from your coach account), so it works without any server. It has everything the dashboard has: team tiles, a sortable leaderboard (volume, fitness, form, eFTP, best power with ★ PRs), rider drill-downs (weekly hours, fitness/fatigue/form, latest rides), hours by rider, recent PRs and the activity feed.</li>
+          <li>Each rider’s Team tab reads the team from a hidden note in their own intervals.icu calendar, written by the coach’s app (every few hours when the coach opens it) or by a team-dashboard GitHub Action (around the clock), so it works without any server and only the coach’s riders can see it. It has everything the dashboard has: team tiles, a sortable leaderboard (volume, fitness, form, eFTP, best power with ★ PRs), rider drill-downs (weekly hours, fitness/fatigue/form, latest rides), hours by rider, recent PRs and the activity feed.</li>
           <li><b>Added:</b> a VO2max estimate per rider (5-min power from their 3- and 12-min bests via a critical-power model → ACSM cycling equation), staleness risk, and form zones. With your coach API key, “Load detailed metrics” also pulls each rider’s wellness and activities for training-load buckets (low aerobic / high aerobic / anaerobic), HRV-based readiness, training status and their Garmin VO2max.</li>
           <li><b>Staleness</b> is the classic term for the flat, overreached state that precedes overtraining. Foster showed that monotonous loading (high mean ÷ SD of daily load) multiplied by load (“strain”) precedes illness and staleness. The score adds chronically deep fatigue, no top-end stimulus for 3+ weeks, inactivity, stalled power despite rising load, and suppressed HRV / elevated resting HR. From team.json alone, daily load is back-calculated exactly from the fatigue (ATL) series.</li>
         </ul>
 
         <h2>Accounts & privacy</h2>
         <ul>
-          <li>On a shared server, everyone logs in with their own intervals.icu account (API key, or “Log in with intervals.icu”). Your plan, numbers, journal and settings belong to your account and follow you between devices. Everyone sees the team standings.</li>
+          <li>On a shared server, everyone logs in with their own intervals.icu account (API key, or “Log in with intervals.icu”). Your plan, numbers, journal and settings belong to your account and follow you between devices. Only your coach and teammates see your team’s standings.</li>
           <li>Your intervals.icu credential is stored encrypted on the server and never returned to the browser. Only coaches can load other riders’ detailed health data (HRV, readiness). You can log out everywhere or delete your account in Settings.</li>
         </ul>
 
