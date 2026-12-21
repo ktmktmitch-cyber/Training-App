@@ -50,6 +50,26 @@ export function WeekSetup({ week, onChange, onSaveUsual, onResetUsual }: { week:
           </select>
         </label>
         <p className="tiny muted">No planned ride this week goes longer than this (group rides and races you set stay as they are). Hours you can’t fit into shorter rides are left out.</p>
+        <div className="field inline">
+          <span>Riding</span>
+          <Seg<'either' | 'indoor' | 'outdoor'>
+            value={week.indoor == null ? 'either' : week.indoor ? 'indoor' : 'outdoor'}
+            onChange={(v) => onChange({ ...week, indoor: v === 'either' ? null : v === 'indoor' })}
+            ariaLabel="Indoor or outdoor this week"
+            options={[
+              { value: 'either', label: 'Either' },
+              { value: 'indoor', label: 'Indoor' },
+              { value: 'outdoor', label: 'Outdoor' },
+            ]}
+          />
+        </div>
+        <p className="tiny muted">
+          {week.indoor == null
+            ? 'Outdoor puts longer, steady Zone 2 rides in the week; indoor uses Zone 2 Intervals so trainer rides don’t drag and keeps rides shorter. Change single days below or on the day itself.'
+            : week.indoor
+              ? 'Indoors: easy rides become Zone 2 Intervals, rides stay a bit shorter and the long ride tops out at 3 h. Mark a day Outdoor below (or on the day) if you get outside.'
+              : 'Outdoors: easy rides stay steady Zone 2 and get a bigger share of your hours, with the long ride outside. Mark a day Indoor below (or on the day) for a trainer day.'}
+        </p>
       </div>
 
       <div className="setup-days">
@@ -91,6 +111,21 @@ export function WeekSetup({ week, onChange, onSaveUsual, onResetUsual }: { week:
                 />
                 {c.status !== 'off' && (
                   <div className="setup-extra">
+                    {(c.status === 'available' || c.status === 'pinned') && (
+                      <label className="field" style={{ flex: '0 1 130px' }}>
+                        <span>Where</span>
+                        <select
+                          className="select"
+                          value={c.indoor == null ? '' : c.indoor ? 'in' : 'out'}
+                          onChange={(e) => set(d, { indoor: e.target.value === '' ? undefined : e.target.value === 'in' })}
+                          aria-label={`Indoor or outdoor on ${dowShort(d)}`}
+                        >
+                          <option value="">{week.indoor == null ? 'Either' : week.indoor ? 'Week: indoor' : 'Week: outdoor'}</option>
+                          <option value="in">Indoor</option>
+                          <option value="out">Outdoor</option>
+                        </select>
+                      </label>
+                    )}
                     {c.status === 'available' && (
                       <label className="field">
                         <span>Max time</span>

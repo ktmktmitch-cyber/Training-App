@@ -159,6 +159,11 @@ export function weekMaxRideAt(weeks: Record<ISODate, WeekConfig>, monday: ISODat
   return usual.maxRideMin ?? null;
 }
 
+/** Indoor (true) / outdoor (false) for the calendar week starting `monday`; null = either. */
+export function weekIndoorAt(weeks: Record<ISODate, WeekConfig>, monday: ISODate): boolean | null {
+  return weeks[monday]?.indoor ?? null;
+}
+
 /** A window of `span` days from `start`, with hours as the day-weighted average of the calendar weeks it covers. */
 export function buildWindow(weeks: Record<ISODate, WeekConfig>, start: ISODate, span: number, usual: UsualWeek): WeekConfig {
   const days: Record<ISODate, DayConfig> = {};
@@ -172,11 +177,14 @@ export function buildWindow(weeks: Record<ISODate, WeekConfig>, start: ISODate, 
   const rideCaps: Record<ISODate, number> = {};
   const hoursByWeek: Record<ISODate, number> = {};
   for (const d of first7) hoursByWeek[mondayOf(d)] = weekHoursAt(weeks, mondayOf(d), usual);
+  const indoorDays: Record<ISODate, boolean> = {};
   for (const d of dates) {
     const m = weekMaxRideAt(weeks, mondayOf(d), usual);
     if (m != null) rideCaps[d] = m;
+    const io = weekIndoorAt(weeks, mondayOf(d));
+    if (io != null) indoorDays[d] = io;
   }
-  return { startDate: start, hours, days, span, hoursByWeek, ...(Object.keys(rideCaps).length ? { rideCaps } : {}) };
+  return { startDate: start, hours, days, span, hoursByWeek, ...(Object.keys(rideCaps).length ? { rideCaps } : {}), ...(Object.keys(indoorDays).length ? { indoorDays } : {}) };
 }
 
 /** Save a window/calendar week back as calendar weeks. Days missing from `w.days` go back to your usual week. */
@@ -193,6 +201,7 @@ export function writeWindow(weeks: Record<ISODate, WeekConfig>, w: WeekConfig, u
     touch(mondayOf(w.startDate));
     out[mondayOf(w.startDate)].hours = w.hours;
     if (w.maxRideMin !== undefined) out[mondayOf(w.startDate)].maxRideMin = w.maxRideMin;
+    if (w.indoor !== undefined) out[mondayOf(w.startDate)].indoor = w.indoor;
   }
   return out;
 }
@@ -705,7 +714,7 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
   useMemo(() => registerCustomWorkouts(settings.customWorkouts ?? []), [settings.customWorkouts]);
   const usual = useMemo<UsualWeek>(() => ({ hours: settings.usualHours, days: settings.usualDays, maxRideMin: settings.usualMaxRideMin ?? null }), [settings.usualHours, settings.usualDays, settings.usualMaxRideMin]);
   /** A calendar week (Mon–Sun) as you'd edit it. */
-  const calWeek = useCallback((monday: ISODate) => ({ ...buildWindow(weeks, monday, 7, usual), hours: weekHoursAt(weeks, monday, usual), maxRideMin: weekMaxRideAt(weeks, monday, usual) }), [weeks, usual]);
+  const calWeek = useCallback((monday: ISODate) => ({ ...buildWindow(weeks, monday, 7, usual), hours: weekHoursAt(weeks, monday, usual), maxRideMin: weekMaxRideAt(weeks, monday, usual), indoor: weekIndoorAt(weeks, monday) }), [weeks, usual]);
   // The planning window: today through the end of next week (planned as two 7-day windows)
   const horizon = 7 + diffDays(addDays(mondayOf(startDate), 13), addDays(startDate, 6));
   const baseWeek = useMemo(() => buildWindow(weeks, startDate, Math.max(7, horizon), usual), [weeks, startDate, horizon, usual]);
@@ -903,7 +912,8 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
   }, [data.activities, snapshots, startDate]);
   // Today's workout once it has settled (see todaySettled): planned as a kept pin, unless you or your coach set the day
   // what you've set for today; changing it re-plans today even once it has settled
-  const todayCfg = `${week.days[asOf]?.status ?? 'available'}|${week.days[asOf]?.maxMinutes ?? ''}|${week.rideCaps?.[asOf] ?? week.maxRideMin ?? ''}|${week.hours}`;
+  const todayIndoor = week.days[asOf]?.indoor ?? week.indoorDays?.[asOf] ?? week.indoor ?? null;
+  const todayCfg = `${week.days[asOf]?.status ?? 'available'}|${week.days[asOf]?.maxMinutes ?? ''}|${week.rideCaps?.[asOf] ?? week.maxRideMin ?? ''}|${week.hours}${todayIndoor == null ? '' : todayIndoor ? '|in' : '|out'}`;
   const todayLimit = Math.min(week.days[asOf]?.maxMinutes ?? Infinity, week.rideCaps?.[asOf] ?? week.maxRideMin ?? Infinity);
   /** the kept workout no longer matches what you've set for today (or no longer fits in it) */
   const todayStale = (s: PlanSnapshot | undefined) => !!s && ((s.cfg != null && s.cfg !== todayCfg) || s.durationMin > todayLimit + 5);
