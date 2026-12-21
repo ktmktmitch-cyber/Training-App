@@ -165,6 +165,10 @@ export function DayCard(props: {
   /** when you'll lift ("HH:MM"), and setting it */
   strengthTime?: string | null;
   onStrengthTime?: (t: string | null) => void;
+  /** indoor/outdoor set on this day (null = the week's setting), the week's setting, and changing the day's */
+  indoor?: boolean | null;
+  weekIndoor?: boolean | null;
+  onIndoor?: (v: boolean | null) => void;
 }) {
   const { day, ftp, profile, mode, isToday, customized } = props;
   const [open, setOpen] = useState(false);
@@ -356,6 +360,36 @@ export function DayCard(props: {
                   : teamTime && r
                     ? `Your ride is at the team ride’s start (${fmtTime(teamTime)}) on your calendars — pick another time if you’re riding separately.`
                     : 'Pick when you’ll ride or lift and it lands at that time on your calendars.'}
+              </span>
+            </div>
+          )}
+          {props.onIndoor && (
+            <div className="stack" style={{ gap: 6 }}>
+              <div className="row" style={{ alignItems: 'center', gap: 8 }}>
+                <span className="small" style={{ fontWeight: 600 }}>
+                  Riding
+                </span>
+                <Seg<'either' | 'indoor' | 'outdoor'>
+                  value={(props.indoor ?? props.weekIndoor) == null ? 'either' : (props.indoor ?? props.weekIndoor) ? 'indoor' : 'outdoor'}
+                  onChange={(v) => {
+                    const want = v === 'either' ? null : v === 'indoor';
+                    props.onIndoor!(want === (props.weekIndoor ?? null) ? null : want);
+                  }}
+                  ariaLabel={`Indoor or outdoor on ${dowLong(day.date)}`}
+                  options={[
+                    { value: 'either', label: 'Either' },
+                    { value: 'indoor', label: 'Indoor' },
+                    { value: 'outdoor', label: 'Outdoor' },
+                  ]}
+                />
+              </div>
+              <span className="tiny muted">
+                {(props.indoor ?? props.weekIndoor) == null
+                  ? 'Indoor turns easy rides into Zone 2 Intervals and keeps them shorter; outdoor keeps them steady and gives the day more of the week’s time.'
+                  : (props.indoor ?? props.weekIndoor)
+                    ? 'Indoors: easy riding as Zone 2 Intervals; long rides go to outdoor days. The plan re-balances the week.'
+                    : 'Outdoors: steady Zone 2 and a bigger share of the week’s hours. The plan re-balances the week.'}
+                {props.indoor != null && props.weekIndoor !== props.indoor ? ' (just this day)' : ''}
               </span>
             </div>
           )}

@@ -329,10 +329,15 @@ export function lastLiftVariant(input: PlanInput): 0 | 1 | null {
   return ((ab(ref.name) + since) % 2) as 0 | 1;
 }
 
+/** The longest long ride planned on a day you've marked indoor (minutes): longer goes outdoors. */
+const INDOOR_LONG_MAX = 180;
+
 export function planWeek(input: PlanInput): WeekPlan {
   const { startDate, week, goal, macro, prefs, readiness, trends } = input;
   const days = range(startDate, 7);
   const weekOf = (d: ISODate) => mondayOf(d);
+  /** riding indoors (true) or outdoors (false) that day, from the day or its week; null = not set */
+  const indoorOf = (d: ISODate): boolean | null => week.days[d]?.indoor ?? week.indoorDays?.[d] ?? week.indoor ?? null;
   // Time off you've set (date ranges and away weeks): those days get no share of the week's hours.
   const offRangeDay = (d: ISODate) =>
     (goal.offRanges ?? []).some((r) => d >= r.start && d <= r.end) || (goal.awayWeeks ?? []).some((m) => mondayOf(m) === weekOf(d));
@@ -674,6 +679,10 @@ export function planWeek(input: PlanInput): WeekPlan {
       const pa = pref != null && dow(a) === pref ? 1 : 0;
       const pb = pref != null && dow(b) === pref ? 1 : 0;
       if (pa !== pb) return pb - pa;
+      // long Zone 2 belongs outdoors; an indoor day only gets it when no outdoor day has the time
+      const oa = indoorOf(a) === true ? 0 : 1;
+      const ob = indoorOf(b) === true ? 0 : 1;
+      if (oa !== ob && Math.min(ctx.cap[a], ctx.cap[b]) >= 120) return ob - oa;
       if (ctx.cap[a] !== ctx.cap[b]) return ctx.cap[b] - ctx.cap[a];
       const wa = dow(a) === 0 || dow(a) === 6 ? 1 : 0;
       const wb = dow(b) === 0 || dow(b) === 6 ? 1 : 0;
@@ -682,7 +691,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     const share = profile.longRideShare + (input.loadFocus?.shortage === 'low' ? 0.05 : 0) + (trends.aerobic?.verdict === 'needs_work' && ['base', 'prep', 'accumulation', 'volume'].includes(mw.phase) ? 0.03 : 0);
     const target = Math.max(90, budget * share);
     const pick = (d: ISODate) => {
-      const duration = Math.min(ctx.cap[d], eventCap, progressionCap, target);
+      const duration = Math.min(ctx.cap[d], eventCap, progressionCap, target, indoorOf(d) === true ? INDOOR_LONG_MAX : Infinity);
       const options = profile.longRide!.filter((id) => WORKOUT_BY_ID[id] && WORKOUT_BY_ID[id].minMin <= duration);
       return { duration, id: options.length ? options[mw.index % options.length] : 'endurance' };
     };
@@ -772,6 +781,9 @@ export function planWeek(input: PlanInput): WeekPlan {
       if (d === days[0] && prevHard) s -= 8;
       s += Math.min(ctx.cap[d], 120) / 60;
       if (dow(d) !== 0 && dow(d) !== 6) s += 0.5;
+      // structured intervals are easiest to hit on the trainer; outdoor days are better spent long and steady
+      if (indoorOf(d) === true) s += 0.75;
+      else if (indoorOf(d) === false) s -= 0.25;
     }
     const sorted = [...combo].sort();
     for (let i = 1; i < sorted.length; i++) if (diffDays(sorted[i], sorted[i - 1]) >= 2) s += 2;
@@ -954,6 +966,9 @@ export function planWeek(input: PlanInput): WeekPlan {
     if (ctx.rest.has(addDays(d, -1)) || ctx.rest.has(addDays(d, 1))) s -= 2;
     // the day before 5+ days off: the break is the rest
     if (lastBeforeBreak(d)) s -= 10;
+    // you'd rather ride the days you can get outside; a trainer day is the one to drop
+    if (indoorOf(d) === false) s -= 4;
+    else if (indoorOf(d) === true) s += 0.5;
     return s;
   };
   const pickRest = (n: number, reason: string | null) => {
@@ -989,8 +1004,12 @@ export function planWeek(input: PlanInput): WeekPlan {
   for (let iter = 0; iter < 10 && pool > 1; iter++) {
     const openDays = fillDays.filter((d) => alloc[d] < ctx.cap[d]);
     if (!openDays.length) break;
-    const share = pool / openDays.length;
+    // outdoor days take a bigger share (longer steady Zone 2), indoor days a smaller one
+    const weight = (d: ISODate) => (indoorOf(d) === false ? 1.4 : indoorOf(d) === true ? 0.75 : 1);
+    const totalW = openDays.reduce((a, d) => a + weight(d), 0);
+    const poolNow = pool;
     for (const d of openDays) {
+      const share = (poolNow * weight(d)) / totalW;
       const add = Math.min(share, ctx.cap[d] - alloc[d]);
       alloc[d] += add;
       pool -= add;
@@ -1009,9 +1028,16 @@ export function planWeek(input: PlanInput): WeekPlan {
   let lastLongEasy: 'steady' | 'intervals' | null = steadyLong ? 'steady' : null;
   // One easy ride a week gets some variety: sprints when anaerobic work is short; Zone 2 intervals when
   // low-aerobic work is short or you train indoors (they're pure Zone 2); otherwise the week's rotation.
-  const varietyFor = (focus: string | null | undefined): string | null => {
+  // Days you've marked indoor or outdoor override the "easy rides indoors" preference: indoors, Zone 2
+  // Intervals keep a trainer ride interesting; outdoors, easy rides stay steady Zone 2.
+  const varietyFor = (focus: string | null | undefined, d: ISODate): string | null => {
+    const io = indoorOf(d);
     if (focus === 'anaerobic') return 'end_sprints';
-    if (focus === 'low' || prefs.indoorFriendly) return profile.variety.includes('end_intervals') ? 'end_intervals' : null;
+    if (io === false) {
+      const pick = focus === 'low' ? null : profile.variety.length ? profile.variety[mw.index % profile.variety.length] : null;
+      return pick === 'end_intervals' ? null : pick;
+    }
+    if (focus === 'low' || io === true || (io == null && prefs.indoorFriendly)) return profile.variety.includes('end_intervals') ? 'end_intervals' : null;
     return profile.variety.length ? profile.variety[mw.index % profile.variety.length] : null;
   };
   for (const d of fillDays) {
@@ -1049,8 +1075,8 @@ export function planWeek(input: PlanInput): WeekPlan {
             ? 'Easy day after a hard one — recovery is lagging, so keep it very light.'
             : 'Easy spin between two hard days — fresh legs for tomorrow.',
       );
-    } else if (!varietyUsed && !afterHard && !hardOn(addDays(d, 1)) && mins >= 60 && varietyFor(focus) && !(varietyFor(focus) === 'end_intervals' && lastLongEasy === 'intervals')) {
-      t = getTemplate(varietyFor(focus)!);
+    } else if (!varietyUsed && !afterHard && !hardOn(addDays(d, 1)) && mins >= 60 && varietyFor(focus, d) && !(varietyFor(focus, d) === 'end_intervals' && lastLongEasy === 'intervals' && indoorOf(d) !== true)) {
+      t = getTemplate(varietyFor(focus, d)!);
       varietyUsed = true;
       if (mins >= mixMin) lastLongEasy = t.id === 'end_intervals' ? 'intervals' : 'steady';
       why.push(
@@ -1058,7 +1084,11 @@ export function planWeek(input: PlanInput): WeekPlan {
           ? 'Zone 2 split into changing blocks (upper and lower Zone 2, cadence changes) so an indoor ride doesn’t drag. Same easy aerobic work as steady Zone 2.'
           : 'Easy aerobic ride with a little neuromuscular work for variety.',
       );
-    } else if (mixOk && mins >= mixMin && (!afterHard || readiness.status === 'green') && lastLongEasy === 'steady') {
+    } else if (mixOk && indoorOf(d) === true && mins >= 60 && (!afterHard || readiness.status === 'green')) {
+      t = getTemplate('end_intervals');
+      lastLongEasy = 'intervals';
+      why.push('Indoors: Zone 2 split into changing blocks of upper and lower Zone 2 and cadence, so the trainer doesn’t drag. The same easy aerobic work as steady Zone 2.');
+    } else if (mixOk && indoorOf(d) !== false && mins >= mixMin && (!afterHard || readiness.status === 'green') && lastLongEasy === 'steady') {
       t = getTemplate('end_intervals');
       lastLongEasy = 'intervals';
       why.push('Zone 2 Intervals to mix up the week’s easy rides: changing blocks of upper and lower Zone 2 and cadence, the same easy aerobic work as steady Zone 2.');
@@ -1072,7 +1102,9 @@ export function planWeek(input: PlanInput): WeekPlan {
             : 'Easy endurance after a hard day — keep it truly Zone 2.'
           : afterLong
             ? 'Zone 2 after the long ride — steady and easy; no need for a recovery spin after aerobic work.'
-            : 'Aerobic volume — stay below LT1 (you can talk in full sentences).',
+            : indoorOf(d) === false
+              ? 'Outdoors: steady Zone 2 — stay below LT1 (you can talk in full sentences) and keep it smooth on the climbs.'
+              : 'Aerobic volume — stay below LT1 (you can talk in full sentences).',
       );
     }
     ctx.rides[d] = makeWorkout(t, Math.max(t.minMin, mins), levelFor(t, ctx, mins), ctx, why);
@@ -1090,7 +1122,7 @@ export function planWeek(input: PlanInput): WeekPlan {
       const room = Math.min(ctx.cap[d], t.maxMin) - w.durationMin;
       if (room < 15) continue;
       const add = Math.min(room, remaining);
-      const longCap = d === longDay ? Math.min(eventCap, progressionCap) : Infinity;
+      const longCap = d === longDay ? Math.min(eventCap, progressionCap, indoorOf(d) === true ? INDOOR_LONG_MAX : Infinity) : Infinity;
       const newDur = Math.min(w.durationMin + add, longCap);
       if (newDur - w.durationMin < 15) continue;
       const nw = makeWorkout(t, newDur, w.level ?? levelFor(t, ctx, newDur), ctx, w.why);

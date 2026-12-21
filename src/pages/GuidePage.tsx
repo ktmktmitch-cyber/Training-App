@@ -90,6 +90,7 @@ export function GuidePage() {
         <h3 style={{ margin: '4px 0 0' }}>Also worth knowing</h3>
         <ul>
           <li><b>Race days:</b> open a race on the Week tab and set its start time for a warm-up, fuelling and start timeline. Afterwards, log your place and how it went; the <a href="#/season">Season</a> page keeps your race results with your fitness and form on the day.</li>
+          <li><b>Indoor or outdoor:</b> in Edit this week, set Riding to Indoor or Outdoor (or leave it on Either), and change any single day on its card in the Week tab. Outdoor days get the long ride and longer steady Zone 2; indoor days get slightly shorter rides, Zone 2 Intervals to break up the trainer, and long rides capped at 3 hours. The plan also prefers to rest on an indoor day so your outdoor days get ridden.</li>
           <li><b>Fuelling:</b> rides that need it show a 🍌 chip with carbs and bottles; the numbers are also at the top of the workout’s fuelling note.</li>
           <li><b>FTP test reminder:</b> when your FTP looks out of date, a card on the Week tab offers to schedule a test on a fresh day.</li>
           <li><b>Rest weeks:</b> <a href="#/progress">Progress</a> → Training load shows when your last rest week was, and flags it if one is overdue.</li>

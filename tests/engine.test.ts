@@ -8,7 +8,7 @@ import { assessReadiness } from '../src/engine/readiness';
 import { buildStrengthSession } from '../src/engine/strength';
 import { computeTrends } from '../src/engine/trends';
 import { ewma } from '../src/engine/stats';
-import type { GoalSettings, PlannedDay, Wellness, WeekConfig } from '../src/engine/types';
+import type { DayConfig, GoalSettings, PlannedDay, Wellness, WeekConfig } from '../src/engine/types';
 import { blocksLoad, getTemplate, WORKOUTS } from '../src/engine/workouts';
 import { DEFAULT_PREFS, DEFAULT_STRENGTH, defaultGoal } from '../src/lib/defaults';
 import { demoData } from '../src/lib/demo';
@@ -812,5 +812,55 @@ describe('quality session numbering', () => {
     const p = planWeek({ ...b, readiness: { ...b.readiness, status: 'green', volumeModifier: 1, maxKeySessionsDelta: 0, easyDays: 0 } });
     const first = p.days.find((d) => d.date < addDays(START, 7) && isHard(d.ride))!;
     expect(first.ride!.why[0]).toMatch(/^Quality session 2 of 2 this week/);
+  });
+});
+
+describe('indoor and outdoor riding', () => {
+  const green = (b: PlanInput) => ({ ...b.readiness, status: 'green' as const, volumeModifier: 1, maxKeySessionsDelta: 0, easyDays: 0 });
+  const easyIds = ['endurance', 'end_intervals', 'end_cadence', 'end_sprints', 'recovery'];
+  const plan = (weekOver: Partial<WeekConfig>) => {
+    const b = baseInput({}, { hours: 12, ...weekOver });
+    return planWeek({ ...b, readiness: green(b) });
+  };
+
+  it('an outdoor week keeps easy rides steady Zone 2 (no Zone 2 Intervals)', () => {
+    const p = plan({ indoor: false });
+    expect(p.days.some((d) => d.ride?.templateId === 'end_intervals')).toBe(false);
+    expect(p.days.some((d) => d.ride?.templateId === 'endurance' && d.ride.durationMin >= 60)).toBe(true);
+  });
+
+  it('an indoor week turns hour-plus easy rides into Zone 2 Intervals and keeps the long ride to 3 h', () => {
+    const p = plan({ indoor: true, hours: 14 });
+    const easy = p.days.filter((d) => d.ride && easyIds.includes(d.ride.templateId) && d.ride.durationMin >= 60 && !d.ride.why.some((w) => /after a hard day/.test(w)));
+    expect(easy.length).toBeGreaterThan(0);
+    expect(easy.filter((d) => d.ride!.templateId === 'end_intervals').length).toBeGreaterThanOrEqual(Math.ceil(easy.length / 2));
+    for (const d of p.days) if (d.ride && !d.ride.fixed) expect(d.ride.durationMin).toBeLessThanOrEqual(185);
+  });
+
+  it('outdoor days get the long ride and more of the hours; indoor days get the intervals', () => {
+    const days: Record<string, DayConfig> = {};
+    for (let i = 0; i < 7; i++) days[addDays(START, i)] = { status: 'available', maxMinutes: null, indoor: i < 5 };
+    // weekdays indoor, weekend outdoor
+    const p = plan({ days });
+    const outdoor = p.days.filter((d) => d.date >= addDays(START, 5));
+    const indoor = p.days.filter((d) => d.date < addDays(START, 5));
+    const mins = (ds: typeof p.days) => ds.reduce((a, d) => a + (d.ride?.durationMin ?? 0), 0) / Math.max(1, ds.filter((d) => d.ride).length);
+    expect(mins(outdoor)).toBeGreaterThan(mins(indoor));
+    const longest = [...p.days].sort((a, b) => (b.ride?.durationMin ?? 0) - (a.ride?.durationMin ?? 0))[0];
+    expect(longest.date >= addDays(START, 5)).toBe(true);
+    expect(outdoor.some((d) => d.ride?.templateId === 'end_intervals')).toBe(false);
+  });
+
+  it('one day marked indoor in an outdoor week', () => {
+    const tue = addDays(START, 1);
+    const p = plan({ indoor: false, days: { [tue]: { status: 'available', maxMinutes: 75, indoor: true } } });
+    const r = p.days.find((d) => d.date === tue)!.ride;
+    expect(r && (isHard(r) || r.templateId === 'end_intervals' || r.templateId === 'recovery')).toBeTruthy();
+  });
+
+  it('nothing set plans exactly as before', () => {
+    const a = plan({});
+    const b = plan({ indoor: null, indoorDays: {} });
+    expect(a.days.map((d) => `${d.ride?.templateId}:${d.ride?.durationMin}`)).toEqual(b.days.map((d) => `${d.ride?.templateId}:${d.ride?.durationMin}`));
   });
 });

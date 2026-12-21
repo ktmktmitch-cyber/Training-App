@@ -278,6 +278,8 @@ export interface DayConfig {
   liftHere?: boolean;
   /** an extra session on this day (e.g. a morning swim); 'none' also means no lifting */
   second?: SecondSession | null;
+  /** riding indoors (trainer/rollers) or outdoors this day; missing = the week's setting */
+  indoor?: boolean;
 }
 
 export type SecondSession = 'am_swim' | 'pm_swim' | 'am_run' | 'pm_run' | 'spin';
@@ -294,6 +296,10 @@ export interface WeekConfig {
   rideCaps?: Record<ISODate, number>;
   /** (a planning window) the hours set for each calendar week it covers, by Monday */
   hoursByWeek?: Record<ISODate, number>;
+  /** riding indoors (true) or outdoors (false) this calendar week; null/missing = either (your preferences decide) */
+  indoor?: boolean | null;
+  /** (a planning window) the indoor/outdoor setting of the calendar week each day is in */
+  indoorDays?: Record<ISODate, boolean>;
 }
 
 export type TargetMode = 'power' | 'hr';

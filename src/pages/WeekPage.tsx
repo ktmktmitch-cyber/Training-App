@@ -118,6 +118,19 @@ export function WeekPage() {
           : (week.days[d.date]?.startTime ?? null)
       }
       onStartTime={(t) => setDay(d.date, { ...(week.days[d.date] ?? { status: 'available', maxMinutes: null }), startTime: t ?? undefined })}
+      indoor={week.days[d.date]?.indoor ?? null}
+      weekIndoor={app.calWeek(mondayOf(d.date)).indoor ?? null}
+      onIndoor={
+        d.date >= app.asOf && d.status !== 'race' && d.status !== 'off'
+          ? (v) => {
+              const c = { ...(week.days[d.date] ?? { status: 'available' as const, maxMinutes: null }) };
+              if (v == null) delete c.indoor;
+              else c.indoor = v;
+              setDay(d.date, c);
+              showToast(v == null ? 'Back to the week’s setting — the week re-planned.' : `${dowLong(d.date)} set to ${v ? 'indoor' : 'outdoor'} — the week re-planned.`);
+            }
+          : undefined
+      }
       strengthTime={week.days[d.date]?.strengthTime ?? null}
       onStrengthTime={(t) => setDay(d.date, { ...(week.days[d.date] ?? { status: 'available', maxMinutes: null }), strengthTime: t ?? undefined })}
       progression={app.progression}
