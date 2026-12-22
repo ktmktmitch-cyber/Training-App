@@ -5,6 +5,7 @@
 import { addDays, diffDays, mondayOf } from '../engine/dates';
 import { parseTeamData, riderFromData, type TeamData, type TeamFeedItem, type TeamRider } from '../engine/team';
 import { countsForHours, isHardSession } from '../engine/trends';
+import { dailyLoads, REST_LOOKBACK_DAYS } from '../engine/periodization';
 import type { Activity, AthleteProfile, CalendarEvent, ISODate, Wellness } from '../engine/types';
 import type { IcuEvent } from '../engine/icuExport';
 import { fetchAthleteData, fetchEvents, pushEvents, type Connection } from './intervals';
@@ -137,6 +138,9 @@ export function riderFromLive(id: string, name: string, activities: Activity[], 
     const wk = activities.filter((a) => diffDays(a.date, ws) >= 0 && diffDays(addDays(ws, 7), a.date) > 0);
     return { week: ws, load: Math.round(wk.reduce((s, a) => s + (a.tss ?? 0), 0)), hard: wk.filter(isHardSession).length };
   });
+  // daily loads for the rest-week rule on any 7 days in a row (the same days their own app looks at)
+  const days = dailyLoads(activities, addDays(asOf, -REST_LOOKBACK_DAYS), addDays(asOf, -1));
+  r.daily_load = { from: days[0].date, load: days.map((d) => Math.round(d.load)), hard: days.map((d) => d.hard) };
   return r;
 }
 

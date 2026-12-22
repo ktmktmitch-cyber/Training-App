@@ -330,19 +330,138 @@ function lastGoalRace(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate
 }
 
 export interface DetectedRest {
+  /** Monday of the plan week it counts as */
   start: ISODate;
+  tss: number;
+  usual: number;
+  hard: number;
+  /** the 7 days in a row that were the rest (any days — they can span two calendar weeks) */
+  from?: ISODate;
+  to?: ISODate;
+}
+
+/**
+ * Past rest weeks in practice, from any 7 days in a row (they don't have to be a Monday–Sunday week):
+ * load under 60 % of the three weeks before, or under 75 % with no hard sessions (an easy week at
+ * near-normal volume still lets you absorb a block — intensity drives most of the fatigue).
+ * Each counts as the plan week holding most of those 7 days — or, when that's the week you're in,
+ * the week before, so the rest of this week builds again. Only recent weeks (default 6).
+ */
+export function detectRestWeeks(activities: Activity[], asOf: ISODate, lookback = 6): DetectedRest[] {
+  const days = dailyLoads(activities, addDays(asOf, -7 * (lookback + 4)), addDays(asOf, -1));
+  const thisMonday = mondayOf(asOf);
+  const out: DetectedRest[] = [];
+  for (const r of restStretchesFrom(days)) {
+    // the Monday holding 4+ of the best 7 days
+    let week = mondayOf(addDays(r.bestFrom, 3));
+    if (week >= thisMonday) week = addDays(thisMonday, -7);
+    if (out.some((o) => o.start === week)) continue;
+    out.push({ start: week, tss: r.tss, usual: r.usual, hard: r.hard, from: r.bestFrom, to: addDays(r.bestFrom, 6) });
+  }
+  return out;
+}
+
+/** "Dec 10 – Dec 16": a detected rest's 7 days (its plan week when the days aren't known). */
+export function restDates(d: { start: ISODate; from?: ISODate; to?: ISODate }): string {
+  const from = d.from ?? d.start;
+  const to = d.to ?? addDays(d.start, 6);
+  return `${fmtShort(from)} – ${fmtShort(to)}`;
+}
+
+/** One day's training load and hard sessions. */
+export interface DayLoad {
+  date: ISODate;
+  load: number;
+  hard: number;
+}
+
+/** Every day from `from` to `to` (inclusive): summed activity TSS and hard sessions. */
+export function dailyLoads(activities: Activity[], from: ISODate, to: ISODate): DayLoad[] {
+  const by = new Map<ISODate, DayLoad>();
+  const out: DayLoad[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const x = { date: d, load: 0, hard: 0 };
+    by.set(d, x);
+    out.push(x);
+  }
+  for (const a of activities) {
+    const x = by.get(a.date);
+    if (!x) continue;
+    x.load += a.tss ?? 0;
+    if (isHardSession(a)) x.hard++;
+  }
+  return out;
+}
+
+/** A run of rest: overlapping 7-day windows that each pass the rest rule, with the clearest one's numbers. */
+export interface RestStretch {
+  from: ISODate;
+  to: ISODate;
+  /** first day of the clearest 7-day window (lowest load vs usual) */
+  bestFrom: ISODate;
   tss: number;
   usual: number;
   hard: number;
 }
 
 /**
- * Past weeks that were rest weeks in practice: total load under 60 % of the previous three weeks'
- * average, or under 75 % with no hard sessions (an easy week at near-normal volume still lets you
- * absorb a block — intensity is what drives most of the fatigue). Only recent weeks (default 6).
+ * The rest rule on rolling 7-day windows (days oldest first, no gaps): a window is rest when its load is
+ * under 60 % of the 21 days before it (as a weekly average), or under 75 % with no hard sessions. Windows
+ * that overlap or touch merge into one stretch.
  */
-export function detectRestWeeks(activities: Activity[], asOf: ISODate, lookback = 6): DetectedRest[] {
-  return restWeeksFrom(activityWeeks(activities, addDays(mondayOf(asOf), -7 * (lookback + 3)), asOf));
+export function restStretchesFrom(days: DayLoad[]): RestStretch[] {
+  const out: RestStretch[] = [];
+  const sum = (i: number, n: number, k: 'load' | 'hard') => days.slice(i, i + n).reduce((s, d) => s + d[k], 0);
+  for (let i = 21; i + 7 <= days.length; i++) {
+    const usual = sum(i - 21, 21, 'load') / 3;
+    if (usual < REST_MIN_LOAD) continue;
+    const load = sum(i, 7, 'load');
+    const hard = sum(i, 7, 'hard');
+    if (!(load <= 0.6 * usual || (load <= 0.75 * usual && hard === 0))) continue;
+    const from = days[i].date;
+    const to = days[i + 6].date;
+    const last = out.at(-1);
+    const w = { bestFrom: from, tss: Math.round(load), usual: Math.round(usual), hard };
+    if (last && from <= addDays(last.to, 1)) {
+      last.to = to;
+      if (load / usual < last.tss / Math.max(1, last.usual)) Object.assign(last, w);
+    } else out.push({ from, to, ...w });
+  }
+  return out;
+}
+
+/**
+ * The last real recovery from daily loads: a rest stretch by the rule above, or 7 days in a row of time
+ * off (under REST_MIN_LOAD) — whichever ended more recently. "Not training lately" only when the last
+ * 14 days were both under that floor, so a rest week after normal training isn't mistaken for it.
+ */
+export function lastRestFromDays(days: DayLoad[], asOf: ISODate): LastRest {
+  const rest = restStretchesFrom(days).at(-1);
+  const sum7 = (i: number) => days.slice(i, i + 7).reduce((s, d) => s + d.load, 0);
+  let brk: { from: ISODate; to: ISODate; load: number } | null = null;
+  for (let i = days.length - 7; i >= 0; i--) {
+    const l = sum7(i);
+    if (l < REST_MIN_LOAD) {
+      brk = { from: days[i].date, to: days[i + 6].date, load: l };
+      break;
+    }
+  }
+  const useBreak = !!brk && (!rest || brk.to > rest.to);
+  const from = useBreak ? brk!.from : (rest?.bestFrom ?? null);
+  const to = useBreak ? brk!.to : rest ? addDays(rest.bestFrom, 6) : null;
+  const n = days.length;
+  const after = to ? days.filter((d) => d.date > to) : days;
+  return {
+    week: from,
+    end: to,
+    kind: useBreak ? 'break' : rest ? 'rest' : null,
+    pct: !useBreak && rest ? Math.round((rest.tss / Math.max(1, rest.usual)) * 100) : null,
+    tss: useBreak ? Math.round(brk!.load) : rest ? rest.tss : null,
+    weeksAgo: from ? Math.round(diffDays(asOf, from) / 7) : null,
+    span: Math.max(0, Math.floor((n - 21) / 7)),
+    inactive: n >= 14 && sum7(n - 7) < REST_MIN_LOAD && sum7(n - 14) < REST_MIN_LOAD,
+    avgSince: after.length >= 7 ? Math.round((after.reduce((s, d) => s + d.load, 0) / after.length) * 7) : 0,
+  };
 }
 
 /** Completed Monday weeks from `from` (a Monday) to the week before asOf: summed activity TSS + hard sessions. */
@@ -381,9 +500,9 @@ export function restWeeksFrom(weeks: WeekLoad[]): DetectedRest[] {
 /** How far back "last rest week" looks: the same 120 days of history the app loads. */
 export const REST_LOOKBACK_DAYS = 120;
 
-/** The last rest week, by the planner's own rule on the same weekly totals (detectRestWeeks). */
+/** The last rest week, by the planner's own rule (any 7 days in a row) on the last REST_LOOKBACK_DAYS. */
 export function lastRestFromActivities(activities: Activity[], asOf: ISODate): LastRest {
-  return lastRestWeek(activityWeeks(activities, mondayOf(addDays(asOf, 6 - REST_LOOKBACK_DAYS)), asOf), asOf);
+  return lastRestFromDays(dailyLoads(activities, addDays(asOf, -REST_LOOKBACK_DAYS), addDays(asOf, -1)), asOf);
 }
 
 /** Below this weekly load there's too little training to call anything a rest week (the planner's own floor). */
@@ -392,8 +511,10 @@ export const REST_MIN_LOAD = 150;
 export const REST_DUE_LOAD = 300;
 
 export interface LastRest {
-  /** Monday of the last rest week or break (null = none found in the history) */
+  /** first day of the last rest week or break (null = none found in the history) */
   week: ISODate | null;
+  /** its last day (weekly data: the Sunday) */
+  end?: ISODate | null;
   /** 'rest' = a rest week by the planner's rule; 'break' = barely trained that week (time off) */
   kind: 'rest' | 'break' | null;
   /** a rest week's load as a share of the three weeks before */
@@ -424,8 +545,10 @@ export function lastRestWeek(weeks: WeekLoad[], asOf: ISODate): LastRest {
     pct: !useBreak && rest ? Math.round((rest.tss / Math.max(1, rest.usual)) * 100) : null,
     tss: useBreak ? Math.round(brk.load) : rest ? rest.tss : null,
     weeksAgo: week ? Math.round(diffDays(mondayOf(asOf), week) / 7) : null,
+    end: week ? addDays(week, 6) : null,
     span: Math.max(0, weeks.length - 3),
-    inactive: !!weeks.length && weeks[weeks.length - 1].load < REST_MIN_LOAD,
+    // two light weeks in a row; one light week after normal training is a rest week, not inactivity
+    inactive: weeks.length >= 2 && weeks[weeks.length - 1].load < REST_MIN_LOAD && weeks[weeks.length - 2].load < REST_MIN_LOAD,
     avgSince: (() => {
       const since = week ? weeks.filter((w) => w.week > week) : weeks;
       return since.length ? Math.round(since.reduce((s, w) => s + w.load, 0) / since.length) : 0;
@@ -578,7 +701,7 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
   for (const d of detected) {
     const i = weeks.findIndex((w) => w.start === d.start);
     if (i >= 0)
-      weeks[i] = { ...weeks[i], userRest: undefined, detectedRest: { tss: d.tss, usual: d.usual, hard: d.hard }, focus: `Was a rest week in practice (${d.tss} TSS vs ~${d.usual} usual${d.hard ? '' : ', no hard sessions'}) — counted as one, so the loading cycle restarted from it` };
+      weeks[i] = { ...weeks[i], userRest: undefined, detectedRest: { tss: d.tss, usual: d.usual, hard: d.hard, from: d.from, to: d.to }, focus: `${restDates(d)} was a rest week in practice (${d.tss} TSS vs ~${d.usual} usual${d.hard ? '' : ', no hard sessions'}) — counted as one, so the loading cycle restarted from it` };
   }
   applySkipRest(weeks, new Set(goal.skipRestWeeks ?? []), cycleLen, segs[0]?.phase ?? null);
   applyCamps(weeks, goal.camps ?? [], goal.typicalWeeklyHours || 8, cycleLen, segs[0]?.phase ?? null);

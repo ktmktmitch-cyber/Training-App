@@ -93,7 +93,7 @@ export function GuidePage() {
           <li><b>Indoor or outdoor:</b> in Edit this week, set Riding to Indoor or Outdoor (or leave it on Either), and change any single day on its card in the Week tab. Outdoor days get the long ride and longer steady Zone 2; indoor days get slightly shorter rides, Zone 2 Intervals to break up the trainer, and long rides capped at 3 hours. The plan also prefers to rest on an indoor day so your outdoor days get ridden.</li>
           <li><b>Fuelling:</b> rides that need it show a 🍌 chip with carbs and bottles; the numbers are also at the top of the workout’s fuelling note.</li>
           <li><b>FTP test reminder:</b> when your FTP looks out of date, a card on the Week tab offers to schedule a test on a fresh day.</li>
-          <li><b>Rest weeks:</b> <a href="#/progress">Progress</a> → Training load shows when your last rest week was, and flags it if one is overdue.</li>
+          <li><b>Rest weeks:</b> <a href="#/progress">Progress</a> → Training load shows when your last rest week was, and flags it if one is overdue. Any 7 easy days in a row count (say Thursday to Wednesday), not just a Monday–Sunday week, and the plan restarts its loading cycle from them.</li>
           <li><b>Showing the app to someone:</b> <a href="#/settings">Settings</a> → Demo mode opens an example rider and team in this tab, or copy the demo link to share. Your own data and keys aren’t loaded and nothing is sent to intervals.icu; press Exit demo to go back.</li>
           <li><b>Questions about your plan:</b> every workout on intervals.icu ends with a “Why:” line explaining the plan’s choice, so Claude (with the intervals.icu connector) can answer questions about it.</li>
         </ul>
