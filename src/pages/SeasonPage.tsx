@@ -1,6 +1,6 @@
 import { RaceResultsCard } from '../components/RaceDay';
 import { addDays, diffDays, fmtMinutes, fmtShort, mondayOf } from '../engine/dates';
-import { canChooseRest, canSkipRest, EVENT_LABELS, PHASE_LABELS, raceLengthOptions, taperDaysFor } from '../engine/periodization';
+import { canChooseRest, canSkipRest, restDates, EVENT_LABELS, PHASE_LABELS, raceLengthOptions, taperDaysFor } from '../engine/periodization';
 import { projectSeason } from '../engine/projection';
 import type { EventType, GoalSettings, IntensityModel, LoadPattern, Phase, PeriodizationModel } from '../engine/types';
 import { LineChart } from '../components/charts';
@@ -209,7 +209,7 @@ export function SeasonPage() {
           .filter((w) => w.detectedRest && diffDays(asOf, w.start) < 35)
           .map((w) => (
             <p key={w.start} className="small ink2" role="status">
-              The week of <b>{fmtShort(w.start)}</b> counted as a rest week (detected: {w.detectedRest!.tss} TSS vs ~{w.detectedRest!.usual} usual) — the loading cycle restarted from it.{' '}
+              <b>{restDates({ start: w.start, ...w.detectedRest! })}</b> counted as a rest week (detected: {w.detectedRest!.tss} TSS vs ~{w.detectedRest!.usual} usual) — the loading cycle restarted from it.{' '}
               <button className="btn sm ghost" onClick={() => toggleIgnoreDetectedRest(app, w.start)}>
                 Don’t count it
               </button>

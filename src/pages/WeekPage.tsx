@@ -2,7 +2,7 @@ import { isCoachRestEvent, isHard, isReplacedCoachNote } from '../engine/planner
 import { useMemo, useState } from 'react';
 import { addDays, diffDays, dow, dowLong, dowShort, fmtMinutes, fmtShort, mondayOf, range } from '../engine/dates';
 import { workoutDescription } from '../engine/icuExport';
-import { canChooseRest, canSkipRest, PHASE_LABELS } from '../engine/periodization';
+import { canChooseRest, canSkipRest, PHASE_LABELS, restDates } from '../engine/periodization';
 import type { DayConfig } from '../engine/types';
 import { DayCard } from '../components/DayCard';
 import { PastDay } from '../components/PastDay';
@@ -282,7 +282,7 @@ export function WeekPage() {
         if (det?.detectedRest)
           return (
             <div className="callout detected-rest" role="status">
-              <b>{det.start === addDays(monday, -7) ? 'Last week' : `The week of ${fmtShort(det.start)}`} was a rest week in practice</b> — {det.detectedRest.tss} TSS vs ~{det.detectedRest.usual} in a usual week{det.detectedRest.hard ? '' : ', no hard sessions'}. It counts as a recovery week, so you keep building now and your next planned recovery week moves later.{' '}
+              <b>{det.detectedRest.from ? restDates({ start: det.start, ...det.detectedRest }) : det.start === addDays(monday, -7) ? 'Last week' : `The week of ${fmtShort(det.start)}`} was a rest week in practice</b> — {det.detectedRest.tss} TSS over those 7 days vs ~{det.detectedRest.usual} in a usual week{det.detectedRest.hard ? '' : ', no hard sessions'}. Any 7 days in a row count, not just a Monday–Sunday week. It counts as a recovery week, so you keep building now and your next planned recovery week moves later.{' '}
               <button className="btn sm ghost" onClick={() => toggleIgnoreDetectedRest(app, det.start)}>
                 Don’t count it
               </button>

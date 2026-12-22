@@ -457,7 +457,8 @@ export interface MacroWeek {
   estTssPerHour: number;
   userRest?: boolean; // a rest week you chose (vs one the plan scheduled)
   /** a past loading week your training made a rest week (counted as one, so the loading cycle restarted) */
-  detectedRest?: { tss: number; usual: number; hard: number };
+  /** a past load week that was a rest in practice; from/to are the actual 7 days (can span two weeks) */
+  detectedRest?: { tss: number; usual: number; hard: number; from?: ISODate; to?: ISODate };
   /** a planned recovery week you chose to train through */
   skippedRest?: boolean;
   userAway?: boolean; // a week you can't train at all

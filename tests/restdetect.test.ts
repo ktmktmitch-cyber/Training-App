@@ -252,10 +252,14 @@ describe('last rest week: one calculation everywhere', () => {
   it('is the latest week the planner itself detects as a rest week', () => {
     const l = lastRestFromActivities(acts, asOf);
     const planner = detectRestWeeks(acts, asOf);
-    expect(l.week).toBe(planner[planner.length - 1].start);
-    expect(l.week).toBe(addDays(mondayOf(asOf), -21));
+    const last = planner[planner.length - 1];
+    // the clearest 7 days in a row (Wed–Tue here), counted as the plan week holding most of them
+    expect(l.week).toBe(last.from);
+    expect(l.end).toBe(last.to);
+    expect(last.start).toBe(addDays(mondayOf(asOf), -21));
+    expect(l.week).toBe(addDays(mondayOf(asOf), -19));
     expect(l.weeksAgo).toBe(3);
-    expect(l.pct).toBe(40);
+    expect(l.pct).toBe(last.tss && Math.round((last.tss / last.usual) * 100));
   });
   it('team weekly totals give the same answer as the rider’s own activities', () => {
     const cur = mondayOf(asOf);
@@ -264,9 +268,15 @@ describe('last rest week: one calculation everywhere', () => {
       const wk = acts.filter((a) => a.date >= m && a.date <= addDays(m, 6));
       weekly.push({ week: m, load: wk.reduce((s, a) => s + (a.tss ?? 0), 0), hard: wk.filter((a) => (a.intensity ?? 0) >= 0.85).length });
     }
-    const r = { id: 'x', rider: 'X', weekly_load: weekly } as unknown as TeamRider;
+    // team data with daily loads (the Action and coaches' apps write them) matches the rider's own app exactly
+    const from = addDays(asOf, -REST_LOOKBACK_DAYS);
+    const days = Array.from({ length: REST_LOOKBACK_DAYS }, (_, i) => acts.filter((a) => a.date === addDays(from, i)));
+    const daily = { from, load: days.map((d) => d.reduce((s, a) => s + (a.tss ?? 0), 0)), hard: days.map((d) => d.filter((a) => (a.intensity ?? 0) >= 0.85).length) };
+    const r = { id: 'x', rider: 'X', weekly_load: weekly, daily_load: daily } as unknown as TeamRider;
     expect(riderLastRest(r, asOf)).toEqual(lastRestFromActivities(acts, asOf));
-    expect(riderLastRest({ ...r, weekly_load: undefined }, asOf)).toBeNull();
+    // older team data with only weekly totals still finds the same rest, by its Monday week
+    expect(riderLastRest({ ...r, daily_load: undefined }, asOf)).toMatchObject({ kind: 'rest', week: addDays(mondayOf(asOf), -21), weeksAgo: 3 });
+    expect(riderLastRest({ ...r, weekly_load: undefined, daily_load: undefined }, asOf)).toBeNull();
   });
   const steady = (n: number, last: number[] = []) => [...Array.from({ length: n }, () => 450), ...last].map((load, i, a) => ({ week: addDays(mondayOf(asOf), -7 * (a.length - i)), load, hard: 2 }));
   it('training steadily with no rest week is overdue', () => {
@@ -289,5 +299,53 @@ describe('last rest week: one calculation everywhere', () => {
     const idle = lastRestWeek(steady(8, [0, 0, 0]), asOf);
     expect(idle.inactive).toBe(true);
     expect(restOverdue(idle)).toBe(false);
+  });
+  it('one very light week after normal training is a rest week, not "not training lately"', () => {
+    const rest = lastRestWeek(steady(8, [100]), asOf);
+    expect(rest).toMatchObject({ kind: 'rest', weeksAgo: 1, inactive: false });
+    const daily = lastRestFromActivities(history(asOf, [[ride('1', 60), ride('4', 41)]]), asOf);
+    expect(daily).toMatchObject({ kind: 'rest', inactive: false });
+    // two light weeks in a row is
+    expect(lastRestWeek(steady(8, [100, 60]), asOf).inactive).toBe(true);
+    expect(lastRestFromActivities(history(asOf, [[ride('1', 60)], [ride('4', 41)]]), asOf).inactive).toBe(true);
+  });
+});
+
+describe('a rest week doesn’t have to be a calendar week', () => {
+  const asOf = '2026-12-01';
+  // easy from Thursday to the next Wednesday: neither Monday–Sunday week is light enough on its own
+  const normal = (m: string) => [ride(addDays(m, 1), 100, 0.9), ride(addDays(m, 3), 90, 0.88), ride(addDays(m, 5), 150), ride(addDays(m, 6), 110)];
+  const cur = mondayOf(asOf);
+  const acts: Activity[] = [];
+  for (let k = 9; k >= 4; k--) acts.push(...normal(addDays(cur, -7 * k)));
+  const w3 = addDays(cur, -21);
+  const w2 = addDays(cur, -14);
+  acts.push(ride(addDays(w3, 0), 110, 0.9), ride(addDays(w3, 1), 120, 0.88), ride(addDays(w3, 2), 100), ride(addDays(w3, 4), 40), ride(addDays(w3, 6), 40));
+  acts.push(ride(addDays(w2, 1), 40), ride(addDays(w2, 3), 150, 0.9), ride(addDays(w2, 5), 150), ride(addDays(w2, 6), 110));
+  acts.push(...normal(addDays(cur, -7)));
+  it('finds the rest across the two weeks', () => {
+    const calendar = lastRestWeek(
+      [9, 8, 7, 6, 5, 4, 3, 2, 1].map((k) => {
+        const m = addDays(cur, -7 * k);
+        const wk = acts.filter((a) => a.date >= m && a.date <= addDays(m, 6));
+        return { week: m, load: wk.reduce((s, a) => s + (a.tss ?? 0), 0), hard: wk.filter((a) => (a.intensity ?? 0) >= 0.85).length };
+      }),
+      asOf,
+    );
+    expect(calendar.kind).toBeNull(); // Monday–Sunday weeks miss it
+    const l = lastRestFromActivities(acts, asOf);
+    expect(l.kind).toBe('rest');
+    expect(l.week! > w3 && l.week! < w2).toBe(true);
+    expect(l.end! > w2).toBe(true);
+    expect(restOverdue(l)).toBe(false);
+  });
+  it('the plan counts it, so the loading cycle restarts from it', () => {
+    const d = detectRestWeeks(acts, asOf);
+    expect(d).toHaveLength(1);
+    expect(d[0].from! > w3 && d[0].to! > w2).toBe(true);
+    const macro = buildMacroPlan({ ...defaultGoal(asOf), planStart: addDays(cur, -63), eventDate: '2027-06-01' } as never, [], asOf, acts);
+    const w = macro.weeks.find((x) => x.start === d[0].start);
+    expect(w?.detectedRest).toBeTruthy();
+    expect(w?.weekType).toBe('recovery');
   });
 });
