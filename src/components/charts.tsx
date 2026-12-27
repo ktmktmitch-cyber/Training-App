@@ -324,7 +324,7 @@ export function Skyline({ blocks, large, ftp }: { blocks: Block[]; large?: boole
       <path
         key={i}
         d={d}
-        fill={`var(--z${z})`}
+        fill={`var(--zc${z})`}
         opacity={hover != null && hover !== i ? 0.6 : 1}
         onPointerEnter={() => setHover(i)}
       />

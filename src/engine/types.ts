@@ -176,6 +176,8 @@ export interface GoalSettings {
   typicalWeeklyHours: number; // for season projection
   planStart: ISODate | null; // null = from this week
   useCalendarRaces: boolean; // read RACE_A/B/C from intervals.icu
+  /** an FTP you're aiming for (shown on Progress) */
+  targetFtp?: number | null;
   restWeeks?: ISODate[]; // Mondays of weeks you chose to make rest weeks
   /** Mondays of planned recovery weeks you chose to train through (the recovery moves a week later) */
   skipRestWeeks?: ISODate[];

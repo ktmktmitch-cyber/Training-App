@@ -13,6 +13,8 @@ import { TAG_BY_KEY } from '../engine/journal';
 import { HeatCard } from '../components/HeatCard';
 import { LastRestCard } from '../components/RestWeek';
 import { DataGapNotes } from '../components/EmptyStates';
+import { ConsistencyDots, DurabilityCard, FtpHistoryCard, GoalCard, ZoneTimeCard } from '../components/ProgressCards';
+import { ftpTestAdvice } from '../engine/ftpTest';
 import { useApp } from '../lib/store';
 import { useTeam } from '../lib/team';
 import { analyzeAthlete, type ProgressAnalysis } from '../lib/analysis';
@@ -175,6 +177,8 @@ export function TrendsPage() {
   const tsbAll = proj ? [...tsb, ...proj.tsb.map((v) => round(v, 1))] : tsb;
 
   const dist = trends.distribution28;
+  const ftpAdv = self ? ftpTestAdvice(app.performance.ftp, app.data.activities, app.plan.days, app.asOf) : null;
+  const nextTest = ftpAdv ? `${ftpAdv.reason}${ftpAdv.date ? ` Suggested: ${fmtShort(ftpAdv.date)}.` : ''}` : null;
   const hasHrv = hrv.some((v) => v != null);
   const hasRhr = rhr.some((v) => v != null);
 
@@ -238,6 +242,26 @@ export function TrendsPage() {
       />
       {tab === 'performance' && (
         <>
+          {self && (
+            <GoalCard
+              asOf={asOf}
+              ftp={app.ftp}
+              weightKg={app.profile?.weightKg ?? null}
+              targetFtp={app.settings.goal.targetFtp ?? null}
+              onTarget={(w) => app.updateSettings((s) => ({ ...s, goal: { ...s.goal, targetFtp: w } }))}
+              activities={data.activities}
+              ctl={lastCtl}
+              atl={lastAtl}
+              macro={app.macro}
+              eventName={app.settings.goal.eventName}
+              typicalWeeklyHours={app.settings.goal.typicalWeeklyHours}
+              planned={[...app.plan.days, ...(app.nextPlan?.days ?? [])].filter((d) => d.date > asOf)}
+            />
+          )}
+          <div className="grid-2">
+            <FtpHistoryCard asOf={asOf} activities={data.activities} eftp={v.performance.ftp.history} ftp={self ? app.ftp : (v.performance.ftp.current ?? v.performance.ftp.estimate ?? 0)} nextTest={nextTest} />
+            <ConsistencyDots asOf={asOf} activities={data.activities} snapshots={self ? app.snapshots : undefined} />
+          </div>
           <div className="grid-2">
             <FtpCard
               perf={v.performance}
@@ -258,7 +282,10 @@ export function TrendsPage() {
             <BestEffortsCard perf={v.performance} />
           </div>
           <PowerProfileCard profile={v.profile} curves={v.powerCurves} />
-          <AerobicCard trends={trends} />
+          <div className="grid-2">
+            <DurabilityCard asOf={asOf} activities={data.activities} />
+            <AerobicCard trends={trends} />
+          </div>
         </>
       )}
       {tab === 'load' && (
@@ -404,6 +431,9 @@ export function TrendsPage() {
             }}
           />
         </div>
+        {dist.source === 'power' ? (
+          <ZoneTimeCard asOf={asOf} activities={data.activities} model={self ? app.settings.goal.intensity : 'auto'} macro={self ? app.macro : null} hours={self ? app.week.hours : trends.avgWeeklyHours4} />
+        ) : (
         <div className="card">
           <div className="card-head">
             <h2>Intensity distribution</h2>
@@ -457,6 +487,7 @@ export function TrendsPage() {
             <p className="muted">No zone data yet.</p>
           )}
         </div>
+        )}
       </div>
       )}
       <HeatCard heat={v.heat} />

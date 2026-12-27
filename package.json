@@ -18,6 +18,9 @@
     "node": ">=20.19"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/newsreader": "^6.0.1",
+    "@fontsource/doto": "^6.0.0",
     "@garmin/fitsdk": "^21.222.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
