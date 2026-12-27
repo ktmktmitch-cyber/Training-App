@@ -6,12 +6,14 @@ import { canChooseRest, canSkipRest, PHASE_LABELS, restDates } from '../engine/p
 import type { DayConfig } from '../engine/types';
 import { DayCard } from '../components/DayCard';
 import { PastDay } from '../components/PastDay';
-import { ComplianceStrip, NextWorkoutCard } from '../components/insights';
+import { ComplianceStrip } from '../components/insights';
+import { TodayHero } from '../components/TodayHero';
 import { TagPicker } from '../components/JournalCard';
 import { ReadinessCard } from '../components/ReadinessCard';
 import { FtpTestCard } from '../components/FtpTestCard';
 import { RecentRaceNudge } from '../components/RaceDay';
 import { ftpTestAdvice } from '../engine/ftpTest';
+import { assessReadiness } from '../engine/readiness';
 import { useToast } from '../components/ui';
 import { WeekSetup } from '../components/WeekSetup';
 import { DataGapNotes } from '../components/EmptyStates';
@@ -26,6 +28,14 @@ export function WeekPage() {
   const { plan, week, settings } = app;
   const [editing, setEditing] = useState<'this' | 'next' | null>(null);
   const [toast, showToast] = useToast();
+  // readiness for the last 7 mornings (today's is the live one, with your check-in)
+  const readinessWeek = useMemo(
+    () =>
+      range(addDays(app.asOf, -6), 7).map((d) =>
+        d === app.asOf ? { date: d, score: app.readiness.score } : { date: d, score: assessReadiness(app.data.wellness, d, { model: settings.goal.model, effects: app.effects, activities: app.data.activities }).score },
+      ),
+    [app.asOf, app.readiness.score, app.data.wellness, app.data.activities, app.effects, settings.goal.model],
+  );
   const ftpAdvice = useMemo(() => ftpTestAdvice(app.performance.ftp, app.data.activities, plan.days, app.asOf), [app.performance.ftp, app.data.activities, plan.days, app.asOf]);
 
   /** the day handed back to the plan / your coach, keeping what you set for the day itself (times, caps…) */
@@ -302,15 +312,20 @@ export function WeekPage() {
       {app.data.info && <div className="callout">{app.data.info}</div>}
       <DataGapNotes only={['hrv', 'rhr', 'sleep', 'stravaHidden']} />
 
-      <NextWorkoutCard
-        day={plan.days[0]}
+      <TodayHero
+        today={plan.days.find((d) => d.date === app.asOf) ?? null}
+        tomorrow={plan.days.find((d) => d.date === addDays(app.asOf, 1)) ?? app.nextPlan?.days.find((d) => d.date === addDays(app.asOf, 1)) ?? null}
         readiness={app.readiness}
         status={app.status}
         ftp={app.ftp}
-        isToday={plan.days[0].date === app.asOf}
         progression={app.progression}
         weightKg={app.profile?.weightKg ?? null}
-        onPick={(id, dur, level) => setDay(plan.days[0].date, { ...(week.days[plan.days[0].date] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: id, durationMin: dur, level } })}
+        onPick={(id, dur, level) => setDay(app.asOf, { ...(week.days[app.asOf] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: id, durationMin: dur, level } })}
+        onLessTime={(m) => {
+          const cur = week.days[app.asOf] ?? { status: 'available' as const, maxMinutes: null };
+          setDay(app.asOf, cur.status === 'pinned' && cur.pinned ? { ...cur, maxMinutes: m, pinned: { ...cur.pinned, durationMin: Math.min(cur.pinned.durationMin, m) } } : { ...cur, maxMinutes: m });
+          showToast(`Today is now ${fmtMinutes(m)} at most — the workout and the rest of the week re-planned.`);
+        }}
         onToast={showToast}
       />
 
@@ -325,6 +340,7 @@ export function WeekPage() {
       />
       <ReadinessCard
         r={app.readiness}
+        history={readinessWeek}
         asOf={app.asOf}
         checkIn={app.checkIn}
         onCheckIn={app.setCheckIn}

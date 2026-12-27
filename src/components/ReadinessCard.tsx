@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { formZone } from '../engine/status';
 import type { CheckIn, Readiness, ReadinessStatus } from '../engine/types';
-import { ScoreRing } from './charts';
+import { dowShort } from '../engine/dates';
 import { Seg, STATUS, StatusIcon } from './ui';
 
 const FLAG_STATUS = { good: 'green', info: 'unknown', warn: 'amber', bad: 'red' } as const;
@@ -63,7 +63,33 @@ export function LastNightNote({ r }: { r: Pick<Readiness, 'hrv' | 'rhr'> }) {
   );
 }
 
-export function ReadinessCard({ r, asOf, checkIn, onCheckIn, extra }: { r: Readiness; asOf: string; checkIn: CheckIn | null; onCheckIn: (c: CheckIn | null) => void; extra?: ReactNode }) {
+/** The readiness score as one big number, with the last 7 days as bars (today highlighted). */
+export function ReadyHero({ r, history }: { r: Readiness; history?: { date: string; score: number | null }[] }) {
+  const word = r.score == null ? 'No data yet' : r.score >= 80 ? 'Good to train' : r.score >= 65 ? 'Moderate' : r.score >= 50 ? 'Take it easier' : 'Recover';
+  const h = history?.length ? history : [{ date: '', score: r.score }];
+  return (
+    <div className="ready-hero" role="group" aria-label={`Readiness ${r.score ?? 'unknown'}`}>
+      <div className="eyebrow">Readiness score</div>
+      <div>
+        <div className="ready-num">
+          {r.score ?? '—'}
+          {r.score != null && <small>/100</small>}
+        </div>
+        <div className="ready-word">{word}</div>
+      </div>
+      <div className="ready-bars" aria-label="Last 7 days">
+        {h.map((x, i) => (
+          <div key={x.date || i} title={x.date ? `${x.date}: ${x.score ?? 'no data'}` : undefined}>
+            <i className={i === h.length - 1 ? 'today' : ''} style={{ height: `${Math.max(6, x.score ?? 6)}%` }} />
+            <span>{x.date ? dowShort(x.date).slice(0, 1) : ''}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ReadinessCard({ r, asOf, checkIn, onCheckIn, extra, history }: { r: Readiness; asOf: string; checkIn: CheckIn | null; onCheckIn: (c: CheckIn | null) => void; extra?: ReactNode; history?: { date: string; score: number | null }[] }) {
   const s = STATUS[r.status];
   const sign = (v: number) => (v > 0 ? `+${Math.round(v)}` : `${Math.round(v)}`);
   const hrvF = r.hrv.status
@@ -81,7 +107,7 @@ export function ReadinessCard({ r, asOf, checkIn, onCheckIn, extra }: { r: Readi
   return (
     <div className="card">
       <div className="readiness">
-        <ScoreRing score={r.score} color={s.color} label="readiness" />
+        <ReadyHero r={r} history={history} />
         <div className="stack">
           <div className="row">
             <span className="status-pill">

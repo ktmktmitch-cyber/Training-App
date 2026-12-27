@@ -15,6 +15,7 @@ import { Skyline } from './charts';
 import { ExportBar } from './ExportBar';
 import { MobilityBlock } from './MobilityCard';
 import { FuelChip } from './FuelChip';
+import { toneOf } from './tone';
 import { RaceDayPlan } from './RaceDay';
 import { DifficultyChip } from './insights';
 import { CATEGORY_LABEL, hrFor, IntensityChip, Seg, watts, NumberInput } from './ui';
@@ -237,7 +238,7 @@ export function DayCard(props: {
   const d = fromISO(day.date);
 
   return (
-    <div className={`day ${r ? '' : 'rest'}`}>
+    <div className={`day ${r ? '' : 'rest'} tone-${toneOf(r, !!day.strength)}`}>
       <div className="day-head" onClick={() => setOpen((o) => !o)} role="button" aria-expanded={open} tabIndex={0} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setOpen((o) => !o)}>
         <div className={`day-date ${isToday ? 'today' : ''}`}>
           <div className="dow">{dowShort(day.date)}</div>

@@ -46,16 +46,17 @@ export function FtpCard({ perf, onUse }: { perf: PerformanceAnalysis; onUse?: (w
                   <th>Source</th>
                   <th className="num">FTP</th>
                   <th className="num">Weight</th>
-                  <th>Based on</th>
                 </tr>
               </thead>
               <tbody>
                 {f.sources.map((s) => (
                   <tr key={s.key}>
-                    <td style={{ whiteSpace: 'nowrap' }}>{s.label}</td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{s.label}</div>
+                      <div className="tiny ink2 ftp-src-detail">{s.detail}</div>
+                    </td>
                     <td className="num">{s.value} W</td>
                     <td className="num">{Math.round(s.weight * 100)}%</td>
-                    <td className="ink2">{s.detail}</td>
                   </tr>
                 ))}
               </tbody>
