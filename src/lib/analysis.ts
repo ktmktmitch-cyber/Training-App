@@ -114,8 +114,8 @@ export function analyzeAthlete(inp: AthleteInput): ProgressAnalysis {
   const ftp = inp.ftpOverride ?? profile?.ftp ?? profile?.eftp ?? 250;
   const effProfile = profile ? { ...profile, ftp } : null;
   const events = withAwayWeeks(withAppRaces(inp.events, goal.races), goal.awayWeeks, goal.offRanges);
-  const macro = buildMacroPlan(goal, events, asOf, activities);
-  const readiness = assessReadiness(wellness, asOf, { checkIn: effectiveCheckIn, model: goal.model, effects, activities });
+  const macro = buildMacroPlan(goal, events, asOf, activities, { birthYear: profile?.birthYear, wellness });
+  const readiness = assessReadiness(wellness, asOf, { checkIn: effectiveCheckIn, model: macro.structure?.hrvFlex ? 'hrv_flex' : goal.model, effects, activities });
   const rideCtx = withJournalContext(activities, inp.rideContext ?? {}, journal, wellness);
   const tagged = applyRideContext(activities, rideCtx);
   const trends = computeTrends(tagged, wellness, asOf);

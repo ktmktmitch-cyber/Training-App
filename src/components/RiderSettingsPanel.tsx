@@ -15,6 +15,7 @@ type Prefs = { sport?: SportMode };
 type Strength = { frequency?: number };
 
 const MODELS: { id: PeriodizationModel; label: string }[] = [
+  { id: 'auto', label: 'Auto' },
   { id: 'linear', label: 'Traditional (linear)' },
   { id: 'block', label: 'Block' },
   { id: 'reverse', label: 'Reverse' },
@@ -120,7 +121,7 @@ export function RiderSettingsPanel({ r, deep }: { r: TeamRider; deep?: DeepRider
             </label>
             <label className="field" style={{ flex: '1 1 170px' }}>
               <span>Periodization</span>
-              <select className="select" value={goal.model ?? 'linear'} onChange={(e) => setGoal({ ...goal, model: e.target.value as PeriodizationModel })} aria-label="Rider periodization">
+              <select className="select" value={goal.model ?? 'auto'} onChange={(e) => setGoal({ ...goal, model: e.target.value as PeriodizationModel })} aria-label="Rider periodization">
                 {MODELS.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.label}
@@ -130,9 +131,9 @@ export function RiderSettingsPanel({ r, deep }: { r: TeamRider; deep?: DeepRider
             </label>
             <label className="field" style={{ flex: '0 1 110px' }}>
               <span>Loading</span>
-              <select className="select" value={goal.loadPattern ?? '3:1'} onChange={(e) => setGoal({ ...goal, loadPattern: e.target.value as LoadPattern })} aria-label="Rider loading pattern">
-                {(['2:1', '3:1', '4:1'] as LoadPattern[]).map((p) => (
-                  <option key={p}>{p}</option>
+              <select className="select" value={goal.loadPattern ?? 'auto'} onChange={(e) => setGoal({ ...goal, loadPattern: e.target.value as LoadPattern })} aria-label="Rider loading pattern">
+                {(['auto', '2:1', '3:1', '4:1'] as LoadPattern[]).map((p) => (
+                  <option key={p} value={p}>{p === 'auto' ? 'Auto' : p}</option>
                 ))}
               </select>
             </label>

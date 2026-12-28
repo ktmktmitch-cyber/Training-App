@@ -48,7 +48,7 @@ export function GuidePage() {
             <b>Choose your sport</b> in <a href="#/settings">Settings → Your sport</a>. Everyone starts on <b>Cycling</b> (a bike plan with lifting and mobility), so most riders can leave it. Running, Run + bike and Triathlon split your weekly hours across sports and need your threshold run pace (and swim CSS for triathlon); the app uses intervals.icu’s values if you’ve set them there. Picking a running or triathlon goal event on the Season page switches this for you.
           </li>
           <li>
-            <b>Set your goal and races</b> on the <a href="#/season">Season</a> page: your goal event (name, date, type), other races with A/B/C priority, and any time off. The whole season is planned backwards from these.
+            <b>Set your goal and races</b> on the <a href="#/season">Season</a> page: your goal event (name, date, type), other races with A/B/C priority, and any time off. The whole season is planned backwards from these. Leave periodization, intensity distribution and loading on <b>Auto</b> and the app picks them for you (it shows what it picked and why), or choose your own.
           </li>
           <li>
             <b>Set your usual week</b> in <a href="#/settings">Settings → Your usual week</a>: hours you can train, days you can’t, regular group rides and your longest ride. Add a usual <b>Ride at</b> / <b>Lift at</b> time to each day and every new week’s workouts land at that time on intervals.icu, Garmin and your phone calendar (a team ride’s own start time wins on its day). Every new week starts from this; change a single week with <b>Edit this week</b> / <b>Edit next week</b> on the Week tab.
@@ -174,6 +174,7 @@ export function GuidePage() {
 
         <h2>Macro periodization options</h2>
         <ul>
+          <li><b>Auto (default):</b> you don’t have to choose. Auto uses Block at 10+ h a week, Reverse for a long event (gran fondo, gravel, ultra, long triathlon) on under 7 h a week, and Traditional otherwise. It adds HRV guidance if you record HRV most nights. Loading is 2:1 from about age 45 (at 6+ h a week), 4:1 under 6 h a week, and 3:1 otherwise. It only looks at things that change slowly, so the structure doesn’t flip as the race gets closer; <a href="#/season">Season</a> shows what it picked and why. Pick a model yourself any time to override it.</li>
           <li><b>Traditional (linear):</b> prep → base (Zone 2 + tempo/sweet spot) → build (threshold + VO2max) → peak (race-specific) → taper. 3:1 load:recovery by default.</li>
           <li><b>Block:</b> 4-week accumulation blocks (volume + threshold) alternating with transmutation blocks that open with a HIT week of 4-5 VO2max sessions followed by weeks with one HIT session — the structure Rønnestad and colleagues found superior to evenly distributed intensity in trained cyclists.</li>
           <li><b>Reverse:</b> intensity first while volume is limited, then longer rides, sweet spot and durability work closer to the event.</li>

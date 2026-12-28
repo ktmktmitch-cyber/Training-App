@@ -14,11 +14,14 @@ import { eventProfile, RUN_EVENTS, TRI_EVENTS } from '../engine/goals';
 import { SPORT_LABEL } from '../engine/multisport';
 
 const MODELS: { id: PeriodizationModel; name: string; desc: string }[] = [
+  { id: 'auto', name: 'Auto (recommended)', desc: 'Picks the structure for you from your usual hours, your event, your age and whether you record HRV. Shows what it picked and why.' },
   { id: 'linear', name: 'Traditional (linear)', desc: 'Base → Build → Peak → Taper. Volume first, then intensity and specificity. The most common, well-understood structure.' },
   { id: 'block', name: 'Block', desc: 'Concentrated 3-4 week blocks (accumulation ↔ transmutation with a HIT-block week), then realization. Strong evidence in trained cyclists.' },
   { id: 'reverse', name: 'Reverse', desc: 'Intensity first while hours are limited (winter), then volume and long, race-like rides as the event nears. Good for long events.' },
   { id: 'hrv_flex', name: 'HRV-guided', desc: 'Traditional phases, but intensity only happens when your HRV is in range — otherwise easy. Re-plan each morning.' },
 ];
+
+const STRUCTURE_LABEL = { linear: 'Traditional (base → build → peak)', block: 'Block', reverse: 'Reverse' } as const;
 
 const DISTS: { id: IntensityModel; name: string; desc: string }[] = [
   { id: 'auto', name: 'Auto (recommended)', desc: 'Pyramidal in base, polarized in build/peak; sweet-spot heavy if you have <6 h/week.' },
@@ -188,6 +191,7 @@ export function SeasonPage() {
             value={g.loadPattern}
             onChange={(v) => set({ loadPattern: v })}
             options={[
+              { value: 'auto', label: 'Auto' },
               { value: '2:1', label: '2:1' },
               { value: '3:1', label: '3:1' },
               { value: '4:1', label: '4:1' },
@@ -195,6 +199,27 @@ export function SeasonPage() {
           />
           <span className="small muted">Load weeks : recovery week. 3:1 is standard; 2:1 suits masters riders or high life stress.</span>
         </div>
+        {app.macro.structure && (app.macro.structure.autoModel || app.macro.structure.autoLoad) && (
+          <div className="callout">
+            <b>
+              Auto picked:{' '}
+              {[
+                app.macro.structure.autoModel && `${STRUCTURE_LABEL[app.macro.structure.model]}${app.macro.structure.hrvFlex ? ' + HRV-guided' : ''}`,
+                app.macro.structure.autoLoad && `${app.macro.structure.loadPattern} loading`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </b>
+            <ul className="small" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {app.macro.structure.why.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+            <p className="tiny muted" style={{ marginTop: 4 }}>
+              Intensity distribution on Auto also changes by phase: pyramidal in base, polarized closer to racing, more sweet spot under 6 h a week.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="card">

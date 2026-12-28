@@ -829,10 +829,15 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
     () => withAwayWeeks(withAppRaces(withoutDeclined(data.events, settings.teamRsvp), settings.goal.races), settings.goal.awayWeeks, settings.goal.offRanges),
     [data.events, settings.teamRsvp, settings.goal.races, settings.goal.awayWeeks, settings.goal.offRanges],
   );
-  const macro = useMemo(() => buildMacroPlan(settings.goal, events, asOf, data.activities), [settings.goal, events, asOf, data.activities]);
+  const macro = useMemo(
+    () => buildMacroPlan(settings.goal, events, asOf, data.activities, { birthYear: profile?.birthYear, wellness: data.wellness }),
+    [settings.goal, events, asOf, data.activities, profile?.birthYear, data.wellness],
+  );
+  // HRV-guided readiness when you chose it, or when Auto turned it on
+  const readinessModel = macro.structure?.hrvFlex ? 'hrv_flex' : settings.goal.model;
   const readiness = useMemo(
-    () => assessReadiness(data.wellness, asOf, { checkIn: effectiveCheckIn, model: settings.goal.model, effects, activities: data.activities }),
-    [data.wellness, asOf, effectiveCheckIn, settings.goal.model, effects, data.activities],
+    () => assessReadiness(data.wellness, asOf, { checkIn: effectiveCheckIn, model: readinessModel, effects, activities: data.activities }),
+    [data.wellness, asOf, effectiveCheckIn, readinessModel, effects, data.activities],
   );
   // Activities with the context you logged (indoor/no fan, caffeine, stimulant…) for the heart-rate based analyses
   // …plus "drank the night before" from your journal on rides you haven't tagged yourself
