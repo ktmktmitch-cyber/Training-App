@@ -183,7 +183,7 @@ export function WeekSetup({ week, onChange, onSaveUsual, onResetUsual }: { week:
                         </label>
                         <label className="field" style={{ flex: '0 1 110px' }}>
                           <span>Minutes</span>
-                          <NumberInput min={20} max={420} step={5} value={c.pinned.durationMin} onChange={(v) => v != null && set(d, { pinned: { ...c.pinned!, durationMin: v } })} aria-label="Workout minutes" />
+                          <NumberInput min={20} max={420} step={5} value={c.pinned.durationMin} onChange={(v) => v != null && set(d, { pinned: { ...c.pinned!, durationMin: v, exact: true } })} aria-label="Workout minutes" />
                         </label>
                       </>
                     )}

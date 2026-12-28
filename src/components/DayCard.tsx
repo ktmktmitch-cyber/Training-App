@@ -7,6 +7,7 @@ import { parseCoachId, workoutAlternatives } from '../engine/planner';
 import { DIFFICULTY_LABEL, type Difficulty, type Progression } from '../engine/progression';
 import { paceLabel, type Sport } from '../engine/runswim';
 import { ALL_WORKOUTS, WORKOUT_BY_ID, blocksLoad } from '../engine/workouts';
+import { isOwnWorkout, OWN_MAX, OWN_MIN } from '../engine/resize';
 import { backupFromNotes, newCustomId, type CustomWorkout } from '../engine/custom';
 import { describeWorkout, DESCRIBE_VERSION } from '../engine/describe';
 import { parseIcuDescription } from '../engine/workoutDoc';
@@ -132,6 +133,25 @@ function BlockRows({ b, ftp, profile, mode }: { b: Block; ftp: number; profile: 
   );
 }
 
+/** Change how long the day's picked workout is. */
+function LengthField({ minutes, own, max, onSet }: { minutes: number; own: boolean; max: number; onSet: (min: number) => void }) {
+  const [min, setMin] = useState(minutes);
+  return (
+    <div className="row" style={{ alignItems: 'flex-end' }}>
+      <label className="field" style={{ flex: '0 1 130px' }}>
+        <span>Length (min)</span>
+        <NumberInput min={OWN_MIN} max={max} step={5} value={min} onChange={(v) => v != null && setMin(Math.round(v))} aria-label="Workout length in minutes" />
+      </label>
+      <button className="btn sm" disabled={min === minutes} onClick={() => onSet(min)}>
+        Set length
+      </button>
+      <span className="tiny muted" style={{ flex: '1 1 200px' }}>
+        {own ? 'Shorter trims easy riding first, then intervals. Longer adds easy riding.' : 'The workout is re-made to fit; intervals are only cut when it can’t get shorter any other way.'}
+      </span>
+    </div>
+  );
+}
+
 const SPORT_NAME: Record<Sport, string> = { ride: 'Ride', run: 'Run', swim: 'Swim' };
 
 export function DayCard(props: {
@@ -142,7 +162,9 @@ export function DayCard(props: {
   isToday: boolean;
   customized: boolean;
   progression: Progression;
-  onSwap: (templateId: string, durationMin: number, level?: number) => void;
+  onSwap: (templateId: string, durationMin: number, level?: number, exact?: boolean) => void;
+  /** set the length of the workout you picked for this day */
+  onLength?: (minutes: number) => void;
   onRest: () => void;
   onReset: () => void;
   /** restore what your coach scheduled on this day (when you've changed it) */
@@ -221,14 +243,14 @@ export function DayCard(props: {
   const backupW = backupEv && backupEvBlocks?.length ? { name: backup!.name, sport: (r?.sport ?? 'ride') as Sport, blocks: backupEvBlocks } : backup ? describeWorkout(backup.text, ftp) : null;
   const useBackup = () => {
     if (!r || !backup || !backupW?.blocks.length) return;
-    const c: CustomWorkout = { id: newCustomId(), name: backupW.name, sport: backupW.sport, blocks: backupW.blocks, notes: `Backup for “${r.name}” (if you can’t do it).`, updatedAt: Date.now(), oneOff: true, parsedWith: DESCRIBE_VERSION, ...(curCustom?.coachPlan ? { coachPlan: true } : {}), backupOf: { id: r.fixed === 'calendar' ? null : r.templateId, name: r.name, durationMin: r.durationMin, level: r.level } };
+    const c: CustomWorkout = { id: newCustomId(), name: backupW.name, sport: backupW.sport, blocks: backupW.blocks, notes: `Backup for “${r.name}” (if you can’t do it).`, updatedAt: Date.now(), oneOff: true, parsedWith: DESCRIBE_VERSION, ...(curCustom?.coachPlan ? { coachPlan: true } : {}), backupOf: { id: r.fixed === 'calendar' ? null : r.templateId, name: r.name, durationMin: r.durationMin, level: r.level, ...(r.exact ? { exact: true } : {}) } };
     app.updateSettings((s) => ({ ...s, customWorkouts: [...(s.customWorkouts ?? []), c] }));
     props.onSwap(c.id, Math.round(blocksLoad(c.blocks).seconds / 60), 0);
   };
   const mainBack = curCustom?.backupOf;
   const toMain = () => {
     if (!mainBack) return;
-    if (mainBack.id) props.onSwap(mainBack.id, mainBack.durationMin, mainBack.level);
+    if (mainBack.id) props.onSwap(mainBack.id, mainBack.durationMin, mainBack.level, mainBack.exact);
     else if (props.onBackToCoach) props.onBackToCoach();
     else props.onReset?.();
   };
@@ -582,7 +604,7 @@ export function DayCard(props: {
                     </button>
                   )}
                   {alts.map((a) => (
-                    <button key={a.label} className="alt" onClick={() => props.onSwap(a.templateId, a.durationMin, a.level)}>
+                    <button key={a.label} className="alt" onClick={() => props.onSwap(a.templateId, a.durationMin, a.level, a.exact)}>
                       <b>{a.label}</b>
                       <span>
                         {a.workout.name} · {fmtMinutes(a.workout.durationMin)}
@@ -597,6 +619,7 @@ export function DayCard(props: {
               </div>
             ) : null;
           })()}
+          {r && r.fixed === 'pinned' && !r.locked && r.category !== 'test' && r.blocks.length > 0 && props.onLength && <LengthField key={r.durationMin} minutes={r.durationMin} own={isOwnWorkout(r.templateId)} max={isOwnWorkout(r.templateId) ? OWN_MAX : (WORKOUT_BY_ID[r.templateId]?.maxMin ?? OWN_MAX)} onSet={props.onLength} />}
           <details className="more" open={day.status === 'group' || undefined}>
             <summary>{day.status === 'group' ? 'Group ride — edit' : 'Group ride this day…'}</summary>
             <div className="setup-extra" style={{ marginTop: 8 }}>
@@ -658,7 +681,7 @@ export function DayCard(props: {
               <span>Minutes</span>
               <NumberInput min={20} max={420} step={5} value={swapDur} onChange={(v) => v != null && setSwapDur(v)} aria-label="Workout minutes" />
             </label>
-            <button className="btn sm" onClick={() => props.onSwap(swapId, swapDur)}>
+            <button className="btn sm" onClick={() => props.onSwap(swapId, swapDur, undefined, true)}>
               Use this
             </button>
           </div>

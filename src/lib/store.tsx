@@ -10,7 +10,7 @@ import { analyzePerformance, type PerformanceAnalysis } from '../engine/performa
 import { type Staleness } from '../engine/staleness';
 import { isHardSession } from '../engine/trends';
 import { heatAdaptation, type HeatAdaptation } from '../engine/heat';
-import { registerCustomWorkouts, staleOneOffs, type CustomWorkout } from '../engine/custom';
+import { CUSTOM_PREFIX, registerCustomWorkouts, staleOneOffs, type CustomWorkout } from '../engine/custom';
 import { WORKOUT_BY_ID } from '../engine/workouts';
 import { DESCRIBE_VERSION, describeWorkout } from '../engine/describe';
 import { liftsFromFit } from './fitStrength';
@@ -247,6 +247,8 @@ export interface Scheduled {
   workoutId: string;
   durationMin: number;
   level: number;
+  /** you set this length yourself (see DayConfig.pinned.exact) */
+  exact?: boolean;
 }
 
 function initialSettings(K: Keys, remote: RemoteState | null, _signedIn: boolean, _guest: boolean): AppSettings {
@@ -466,9 +468,12 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
   const updateSettings = useCallback((fn: (s: AppSettings) => AppSettings) => setSettings((s) => fn(s)), []);
   // One-off workouts (made from a description) are dropped once nothing in your plan uses them
   useEffect(() => {
-    const stale = staleOneOffs(settings.customWorkouts ?? [], scheduled, asOf);
+    // in use: added from the Library, or picked on a day of the week (swapped, moved or resized there)
+    const inUse: Record<string, { workoutId: string }> = {};
+    for (const w of Object.values(weeks)) for (const [d, c] of Object.entries(w.days)) if (c.status === 'pinned' && c.pinned?.workoutId.startsWith(CUSTOM_PREFIX)) inUse[d] = c.pinned;
+    const stale = staleOneOffs(settings.customWorkouts ?? [], { ...inUse, ...scheduled }, asOf);
     if (stale.length) setSettings((s) => ({ ...s, customWorkouts: (s.customWorkouts ?? []).filter((c) => !stale.includes(c.id)) }));
-  }, [settings.customWorkouts, scheduled, asOf]);
+  }, [settings.customWorkouts, scheduled, weeks, asOf]);
 
   const demo = useMemo(() => demoData(asOf), [asOf]);
   // Hevy: your logged lifts join your activities (attached to the watch-recorded session when there is one)
@@ -753,12 +758,22 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
       // A workout added from the Library (or dropped on the day) replaces the day's earlier pick too — changing
       // the day in the week clears it, so it's always the newer choice
       if (sc && (!days[d] || days[d].status === 'available' || (days[d].status === 'pinned' && !days[d].pinned?.locked)))
-        days[d] = { ...(days[d] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: sc.workoutId, durationMin: sc.durationMin, level: sc.level, ...(coachPlanIds.has(sc.workoutId) ? { coachPlan: true } : {}) } };
+        days[d] = { ...(days[d] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: sc.workoutId, durationMin: sc.durationMin, level: sc.level, ...(sc.exact ? { exact: true } : {}), ...(coachPlanIds.has(sc.workoutId) ? { coachPlan: true } : {}) } };
     }
     return { ...baseWeek, days };
   }, [baseWeek, scheduled, startDate, coachPlanIds]);
   /** Save day changes (from the week or a calendar week). Hours are saved only for a Monday-start calendar week. */
-  const setWeek = useCallback((w: WeekConfig) => setWeeks((all) => writeWindow(all, w, usual, w.startDate === mondayOf(w.startDate))), [usual]);
+  const setWeek = useCallback(
+    (w: WeekConfig) => {
+      // A workout picked (or resized) in the week is newer than one added from the Library, which would otherwise
+      // keep winning on that day. Days saved along with the change keep theirs: their pick is the same as before.
+      const same = (a: DayConfig | undefined, b: DayConfig | undefined) => JSON.stringify(a?.pinned) === JSON.stringify(b?.pinned);
+      const repicked = range(w.startDate, w.span ?? 7).filter((d) => scheduled[d] && w.days[d]?.status === 'pinned' && !same(w.days[d], week.days[d]) && !same(w.days[d], dayAt(weeks, d, usual)));
+      if (repicked.length) setScheduled((all) => Object.fromEntries(Object.entries(all).filter(([d]) => !repicked.includes(d))));
+      setWeeks((all) => writeWindow(all, w, usual, w.startDate === mondayOf(w.startDate)));
+    },
+    [usual, scheduled, week, weeks],
+  );
   /** Back to your usual week for the calendar week starting `monday` (default: this week). */
   const resetWeek = useCallback(
     (monday?: ISODate) =>

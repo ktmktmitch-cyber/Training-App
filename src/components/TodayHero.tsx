@@ -35,7 +35,7 @@ export function TodayHero(props: {
   ftp: number;
   progression: Progression;
   weightKg: number | null;
-  onPick: (templateId: string, durationMin: number, level: number) => void;
+  onPick: (templateId: string, durationMin: number, level: number, exact?: boolean) => void;
   onLessTime: (minutes: number) => void;
   onToast?: (msg: string) => void;
 }) {
@@ -57,7 +57,8 @@ export function TodayHero(props: {
   const range = r ? targetRange(r, props.ftp) : null;
   const alts = r && tab === 'today' ? workoutAlternatives(r, props.progression, props.weightKg).filter((a) => ['Easier', 'Shorter', 'Harder'].includes(a.label)) : [];
   const coach = !!r?.why[0]?.startsWith('From your coach');
-  const lessOptions = r && r.fixed !== 'calendar' ? [30, 45, 60, 75, 90, 120].filter((m) => m < r.durationMin - 5) : [];
+  // (a test keeps its protocol, so it has no shorter version)
+  const lessOptions = r && r.fixed !== 'calendar' && r.category !== 'test' ? [30, 45, 60, 75, 90, 120].filter((m) => m < r.durationMin - 5) : [];
 
   const title = showDone
     ? rides.length
@@ -191,7 +192,7 @@ export function TodayHero(props: {
         <>
           <div className="row" style={{ marginTop: 12, gap: 6 }}>
             {alts.map((a) => (
-              <button key={a.label} className="btn sm" title={`${a.workout.name} · ${fmtMinutes(a.workout.durationMin)} — ${a.hint}`} onClick={() => props.onPick(a.templateId, a.durationMin, a.level)}>
+              <button key={a.label} className="btn sm" title={`${a.workout.name} · ${fmtMinutes(a.workout.durationMin)} — ${a.hint}`} onClick={() => props.onPick(a.templateId, a.durationMin, a.level, a.exact)}>
                 {a.label}
               </button>
             ))}

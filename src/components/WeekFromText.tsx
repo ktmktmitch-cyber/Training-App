@@ -3,6 +3,7 @@ import { customTemplate, newCustomId, type CustomWorkout } from '../engine/custo
 import { addDays, fmtLong, fmtMinutes, mondayOf } from '../engine/dates';
 import { DESCRIBE_VERSION, type Described } from '../engine/describe';
 import { DAY_NAMES, describeWeek, type WeekDay } from '../engine/describeWeek';
+import { atLength, OWN_MAX, OWN_MIN } from '../engine/resize';
 import type { ExportMode } from '../engine/targets';
 import type { TeamRider } from '../engine/team';
 import type { ISODate } from '../engine/types';
@@ -12,7 +13,7 @@ import { useApp } from '../lib/store';
 import { useTeam } from '../lib/team';
 import { Skyline } from './charts';
 import { BlocksDifficulty } from './insights';
-import { Seg } from './ui';
+import { NumberInput, Seg } from './ui';
 
 /** "If you can't: 4×6 min Z4 (4x6 mins z4, 4 mins rest)" — a day's fallback, for the workout's notes. */
 const altNote = (d: WeekDay) => (d.alt ? `If you can’t: ${d.alt.workout ? `${d.alt.workout.name} (${d.alt.text})` : d.alt.text}` : '');
@@ -34,13 +35,30 @@ export function matchRiders(names: string[], riders: TeamRider[]): { ids: string
   return { ids: [...new Set(ids)], unmatched };
 }
 
-function WorkoutLine({ w, onOpen }: { w: Described; onOpen?: () => void }) {
+/** Minutes as written. */
+const minutesOf = (w: Described) => Math.max(1, Math.round(blocksLoad(w.blocks).seconds / 60));
+/** The workout at the length you set (as written when you haven't). */
+function atMinutes(w: Described, minutes: number | undefined): Described {
+  if (!minutes || minutes === minutesOf(w)) return w;
+  return { ...w, ...atLength(customTemplate(toCustom(w, '')), minutes).build(minutes, 0) };
+}
+
+function WorkoutLine({ w: written, minutes, onMinutes, onOpen }: { w: Described; minutes?: number; onMinutes?: (m: number) => void; onOpen?: () => void }) {
+  const w = useMemo(() => atMinutes(written, minutes), [written, minutes]);
+  const natural = minutesOf(written);
   const load = blocksLoad(w.blocks);
   return (
     <div className="stack" style={{ gap: 4 }}>
       <div className="row" style={{ gap: 10, alignItems: 'baseline' }}>
         <b>{w.name}</b>
-        <span className="small">{fmtMinutes(Math.round(load.seconds / 60))}</span>
+        {onMinutes ? (
+          <label className="row small" style={{ gap: 4, alignItems: 'center' }}>
+            <NumberInput style={{ width: 72 }} min={Math.min(OWN_MIN, natural)} max={Math.max(OWN_MAX, natural)} step={5} value={minutes ?? natural} onChange={(v) => v != null && onMinutes(Math.round(v))} aria-label={`Length of ${written.name} in minutes`} />
+            min
+          </label>
+        ) : (
+          <span className="small">{fmtMinutes(Math.round(load.seconds / 60))}</span>
+        )}
         <span className="tiny muted">{load.tss} TSS · IF {load.ifactor.toFixed(2)}</span>
         {onOpen && (
           <button className="btn sm ghost" onClick={onOpen}>
@@ -57,7 +75,7 @@ function WorkoutLine({ w, onOpen }: { w: Described; onOpen?: () => void }) {
 }
 
 /** A whole week written as text: check each day, put it on your plan, or (coach) send each day to riders. */
-export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: (c: CustomWorkout) => void; onClose: () => void }) {
+export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: (c: CustomWorkout, minutes?: number) => void; onClose: () => void }) {
   const app = useApp();
   const team = useTeam();
   const week = useMemo(() => describeWeek(text, app.ftp), [text, app.ftp]);
@@ -82,6 +100,10 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
   const [results, setResults] = useState<{ day: string; name: string; res: SendResult[] }[] | null>(null);
 
   const usable = week.days.filter((d) => !past(d));
+  /** lengths you've set, by day (or a day's version for named riders) */
+  const [lengths, setLengths] = useState<Record<string, number>>({});
+  const mainKey = (d: WeekDay) => `${d.dow}`;
+  const lengthProps = (key: string) => ({ minutes: lengths[key], onMinutes: (m: number) => setLengths((l) => ({ ...l, [key]: m })) });
   const addToPlan = () => {
     const made: CustomWorkout[] = [];
     let n = 0;
@@ -98,7 +120,9 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
         const c = { ...toCustom(d.workout, [d.text, altNote(d)].filter(Boolean).join('\n')), ...(coach ? { coachPlan: true } : {}) };
         made.push(c);
         if (days[date]?.status === 'off') days[date] = { ...days[date], status: 'available', restNote: undefined };
-        app.schedule(date, { workoutId: c.id, durationMin: Math.round(blocksLoad(c.blocks).seconds / 60), level: 0 });
+        const natural = minutesOf(d.workout);
+        const min = lengths[mainKey(d)] ?? natural;
+        app.schedule(date, { workoutId: c.id, durationMin: min, level: 0, ...(min !== natural ? { exact: true } : {}) });
         n++;
       }
     }
@@ -124,8 +148,8 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
       const jobs: { name: string; w: Described; who: TeamRider[]; text: string; alt?: string; backup?: { name: string; text: string; blocks: Described['blocks'] } }[] = [];
       // a backup that reads as a workout goes as its own note with steps; otherwise its text goes in the coach note
       const backup = d.alt?.workout ? { name: d.alt.workout.name, text: d.alt.text, blocks: d.alt.workout.blocks } : undefined;
-      if (d.workout) jobs.push({ name: d.workout.name, w: d.workout, text: d.text, alt: backup ? undefined : altNote(d), backup, who: riders.filter((r) => sel.has(r.id) && !inVariants.has(r.id)) });
-      d.variants.forEach((v, k) => jobs.push({ name: `${v.workout.name} (${v.names.join(', ')})`, w: v.workout, text: v.text, who: riders.filter((r) => variantRiders(d, k).includes(r.id) && sel.has(r.id)) }));
+      if (d.workout) jobs.push({ name: atMinutes(d.workout, lengths[mainKey(d)]).name, w: atMinutes(d.workout, lengths[mainKey(d)]), text: d.text, alt: backup ? undefined : altNote(d), backup, who: riders.filter((r) => sel.has(r.id) && !inVariants.has(r.id)) });
+      d.variants.forEach((v, k) => jobs.push({ name: `${atMinutes(v.workout, lengths[variantKey(d, k)]).name} (${v.names.join(', ')})`, w: atMinutes(v.workout, lengths[variantKey(d, k)]), text: v.text, who: riders.filter((r) => variantRiders(d, k).includes(r.id) && sel.has(r.id)) }));
       for (const j of jobs) {
         if (!j.who.length) continue;
         // a version for named riders says so in its name, so it can't be mistaken for the main workout
@@ -192,7 +216,7 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
                   <span className="small">Rest</span>
                 ) : (
                   <>
-                    {d.workout ? <WorkoutLine w={d.workout} onOpen={() => onOpen(toCustom(d.workout!, d.text))} /> : !d.variants.length && <span className="small warn-text">Couldn’t read a workout: “{d.text}”</span>}
+                    {d.workout ? <WorkoutLine w={d.workout} {...lengthProps(mainKey(d))} onOpen={() => onOpen(toCustom(d.workout!, d.text), lengths[mainKey(d)])} /> : !d.variants.length && <span className="small warn-text">Couldn’t read a workout: “{d.text}”</span>}
                     {d.alt && (
                       <div className="week-variant stack" style={{ gap: 4 }}>
                         <span className="tiny">
@@ -209,7 +233,7 @@ export function WeekFromText({ text, onOpen, onClose }: { text: string; onOpen: 
                             <b>For {v.names.join(', ')}</b>
                             {riders.length > 0 && m.unmatched.length > 0 && <span className="muted"> · no rider called {m.unmatched.join(', ')} on the team — tick them below</span>}
                           </span>
-                          <WorkoutLine w={v.workout} onOpen={() => onOpen(toCustom(v.workout, v.text))} />
+                          <WorkoutLine w={v.workout} {...lengthProps(variantKey(d, k))} onOpen={() => onOpen(toCustom(v.workout, v.text), lengths[variantKey(d, k)])} />
                           {coach && (
                             <div className="rider-checklist" role="group" aria-label={`Riders for ${v.names.join(', ')}`}>
                               {riders.map((r) => {

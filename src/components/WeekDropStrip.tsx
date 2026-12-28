@@ -10,6 +10,8 @@ export interface DragWorkout {
   id: string;
   durationMin: number;
   level: number;
+  /** a length you set for your own workout */
+  exact?: boolean;
 }
 
 export function setDragData(e: React.DragEvent, w: DragWorkout) {
@@ -31,7 +33,7 @@ export function WeekDropStrip({ armed, onPlaced }: { armed: DragWorkout | null; 
   const place = (date: ISODate, w: DragWorkout) => {
     const t = WORKOUT_BY_ID[w.id];
     if (!t) return;
-    app.schedule(date, { workoutId: w.id, durationMin: w.durationMin, level: w.level });
+    app.schedule(date, { workoutId: w.id, durationMin: w.durationMin, level: w.level, ...(w.exact ? { exact: true } : {}) });
     onPlaced(`${t.name} on ${fromISO(date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })} — the rest of that week re-plans around it.`);
   };
 
