@@ -54,7 +54,7 @@ export function NextWorkoutCard(props: {
   isToday: boolean;
   progression: Progression;
   weightKg: number | null;
-  onPick: (templateId: string, durationMin: number, level: number) => void;
+  onPick: (templateId: string, durationMin: number, level: number, exact?: boolean) => void;
   onToast?: (msg: string) => void;
 }) {
   const { day, readiness, status, ftp, isToday, progression } = props;
@@ -122,7 +122,7 @@ export function NextWorkoutCard(props: {
           </p>
           <div className="row" style={{ marginTop: 10 }}>
             {alts.map((a) => (
-              <button key={a.label} className="btn sm" title={`${a.workout.name} · ${fmtMinutes(a.workout.durationMin)} — ${a.hint}`} onClick={() => props.onPick(a.templateId, a.durationMin, a.level)}>
+              <button key={a.label} className="btn sm" title={`${a.workout.name} · ${fmtMinutes(a.workout.durationMin)} — ${a.hint}`} onClick={() => props.onPick(a.templateId, a.durationMin, a.level, a.exact)}>
                 {a.label}
               </button>
             ))}

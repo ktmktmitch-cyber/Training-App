@@ -16,6 +16,7 @@ import { EXTERNAL_PREFIX } from './icuExport';
 import { buildMobility, type MobilitySession } from './mobility';
 import { longRideCap, weekProfile, type WeekProfile } from './profiles';
 import { macroWeekFor, PHASE_LABELS, strengthPhaseFor } from './periodization';
+import { atLength, isOwnWorkout, OWN_MAX } from './resize';
 import { projectWeekLoad, round } from './stats';
 import { planStrength } from './strength';
 import type {
@@ -519,7 +520,8 @@ export function planWeek(input: PlanInput): WeekPlan {
       ctx.rides[d] = w;
       ctx.locked.add(d);
     } else if (c.status === 'pinned' && c.pinned && WORKOUT_BY_ID[c.pinned.workoutId]) {
-      const t = getTemplate(c.pinned.workoutId);
+      const base = getTemplate(c.pinned.workoutId);
+      const t = c.pinned.exact ? atLength(base, c.pinned.durationMin) : base;
       const lvl = c.pinned.level ?? levelFor(t, ctx, c.pinned.durationMin);
       const why = c.pinned.locked
         ? ['Today’s workout stays as it was planned, so it matches what’s on your watch. The rest of the week adapts around it.']
@@ -530,7 +532,9 @@ export function planWeek(input: PlanInput): WeekPlan {
         : c.pinned.movedFrom
           ? [`Moved here from ${dowLong(c.pinned.movedFrom)} — the rest of the week is planned around it.`]
           : ['You picked this workout for this day.'];
-      const w = makeWorkout(t, c.pinned.durationMin, lvl, ctx, why, { fixed: 'pinned', ...(c.pinned.locked ? { locked: true } : {}) });
+      const cut = c.pinned.exact && c.pinned.durationMin < base.minMin && t !== base;
+      if (cut) why.push(`Cut to ${fmtMinutes(c.pinned.durationMin)} to fit the time you set: easy riding goes first, then the intervals.`);
+      const w = makeWorkout(t, c.pinned.durationMin, lvl, ctx, why, { fixed: 'pinned', ...(c.pinned.exact ? { exact: true } : {}), ...(c.pinned.locked ? { locked: true } : {}) });
       ctx.rides[d] = w;
       ctx.locked.add(d);
       if (isHard(w)) fixedHard++;
@@ -660,6 +664,26 @@ export function planWeek(input: PlanInput): WeekPlan {
         ctx.warnings.push(`${dowLong(d)}: ${w.name} is hard and your recovery markers are down — skip it, or sit in and ride easy.`);
     }
   }
+
+  // An easy day forced by readiness (a "Tired" or "Sore" check-in, low HRV…) is never a bigger day than the one
+  // you'd have had fresh: its length is held to that plan's ride, trimmed like the rest of the week. Without this
+  // an easy ride could soak up the time freed by a key session or rest day moving elsewhere.
+  const easyMax: Record<ISODate, number> = {};
+  const easyOpen = [...easyLead].filter((d) => !ctx.locked.has(d));
+  if (easyOpen.length) {
+    const fresh = planWeek({ ...input, readiness: { ...readiness, status: 'green', volumeModifier: 1, maxKeySessionsDelta: 0, firstDayEasy: false, easyDays: 0 } });
+    for (const d of easyOpen) {
+      const min = fresh.days.find((x) => x.date === d)?.ride?.durationMin ?? 0;
+      easyMax[d] = min ? Math.max(Math.min(min, 30), Math.floor((min * readiness.volumeModifier) / 5) * 5) : 0;
+      if (min) continue;
+      // a rest day when fresh stays one
+      ctx.locked.add(d);
+      ctx.rest.add(d);
+      ctx.notes[d].push('Rest day — adaptation happens when you recover.');
+    }
+  }
+  /** the longest easy ride a day can get */
+  const fillCap = (d: ISODate) => Math.min(ctx.cap[d], easyMax[d] ?? Infinity);
 
   // ---------- 4. long ride ----------
   const used = () => days.reduce((a, d) => a + (ctx.rides[d]?.durationMin ?? 0), 0);
@@ -1002,7 +1026,7 @@ export function planWeek(input: PlanInput): WeekPlan {
   for (const d of fillDays) alloc[d] = 0;
   let pool = remaining;
   for (let iter = 0; iter < 10 && pool > 1; iter++) {
-    const openDays = fillDays.filter((d) => alloc[d] < ctx.cap[d]);
+    const openDays = fillDays.filter((d) => alloc[d] < fillCap(d));
     if (!openDays.length) break;
     // outdoor days take a bigger share (longer steady Zone 2), indoor days a smaller one
     const weight = (d: ISODate) => (indoorOf(d) === false ? 1.4 : indoorOf(d) === true ? 0.75 : 1);
@@ -1010,7 +1034,7 @@ export function planWeek(input: PlanInput): WeekPlan {
     const poolNow = pool;
     for (const d of openDays) {
       const share = (poolNow * weight(d)) / totalW;
-      const add = Math.min(share, ctx.cap[d] - alloc[d]);
+      const add = Math.min(share, fillCap(d) - alloc[d]);
       alloc[d] += add;
       pool -= add;
     }
@@ -1054,10 +1078,10 @@ export function planWeek(input: PlanInput): WeekPlan {
     }
     let t: WorkoutTemplate;
     const why: string[] = [];
-    const bigDay = lastBeforeBreak(d) && readiness.status !== 'red' && mw.weekType !== 'race' && mw.weekType !== 'taper' && Math.min(ctx.cap[d], 180) >= 120;
+    const bigDay = lastBeforeBreak(d) && readiness.status !== 'red' && mw.weekType !== 'race' && mw.weekType !== 'taper' && Math.min(fillCap(d), 180) >= 120;
     if (bigDay) {
       // a long Zone 2 ride with tempo late on, using the time you have that day (up to 3 h)
-      const target = Math.max(mins, Math.min(ctx.cap[d], 180));
+      const target = Math.max(mins, Math.min(fillCap(d), 180));
       breakBonus += target - mins;
       mins = target;
       t = getTemplate('long_tempo_finish');
@@ -1271,6 +1295,8 @@ export interface Alternative {
   templateId: string;
   level: number;
   durationMin: number;
+  /** keep to exactly these minutes (the ride it replaces was fitted to a length you set) */
+  exact?: boolean;
   workout: PlannedWorkout;
 }
 
@@ -1286,8 +1312,12 @@ export function workoutAlternatives(w: PlannedWorkout, progression: Progression 
   const cur = w.level ?? 0;
   const out: Alternative[] = [];
   const curLoad = w.progression?.workoutLevel ?? w.tss;
+  // a ride you set the length of stays in that time; your own workouts can be cut or extended freely
+  const own = isOwnWorkout(t.id);
+  const shorter = w.exact || own ? Math.max(20, w.durationMin - (w.durationMin > 60 ? 30 : 15)) : Math.max(t.minMin, w.durationMin - 30);
   const add = (label: string, hint: string, tid: string, level: number, dur: number) => {
-    const tt = getTemplate(tid);
+    const exact = !!w.exact || (own && tid === t.id);
+    const tt = exact ? atLength(getTemplate(tid), dur) : getTemplate(tid);
     const lvl = Math.max(0, Math.min(tt.levels - 1, level));
     const wk = instantiate(tt, dur, lvl, weightKg, progression, ['Swapped in by you.']);
     if (out.some((o) => o.workout.name === wk.name && Math.abs(o.workout.durationMin - wk.durationMin) < 5)) return;
@@ -1295,20 +1325,22 @@ export function workoutAlternatives(w: PlannedWorkout, progression: Progression 
     const load = w.progression ? wk.progression?.workoutLevel ?? wk.tss : wk.tss;
     if (label === 'Easier' && !(load < curLoad)) return;
     if (label === 'Harder' && !(load > curLoad)) return;
-    out.push({ label, hint, templateId: tid, level: lvl, durationMin: dur, workout: wk });
+    if (label === 'Shorter' && !(wk.durationMin < w.durationMin)) return;
+    out.push({ label, hint, templateId: tid, level: lvl, durationMin: dur, ...(exact ? { exact } : {}), workout: wk });
   };
   if (t.key || t.intensity !== 'easy') {
     const easier = pl != null ? levelForTarget(t, w.durationMin, pl - 1) : cur - 2;
     const harder = pl != null ? levelForTarget(t, w.durationMin, pl + 1.8) : cur + 2;
     add('Easier', 'Achievable — for a tired day', t.id, Math.min(easier, cur - 1), w.durationMin);
-    for (const extra of [0, 15, 30]) {
+    // (your own workout has one version: more time only adds easy riding, not a harder session)
+    for (const extra of own ? [] : [0, 15, 30]) {
       const dur = Math.min(t.maxMin, w.durationMin + extra);
       const lvl = pl != null ? Math.max(levelForTarget(t, dur, pl + 1.8), cur + 1) : Math.max(harder, cur + 1);
       const before = out.length;
       add('Harder', extra ? `Stretch — needs ${extra} min more` : 'Stretch — when you feel great', t.id, lvl, dur);
       if (out.length > before) break;
     }
-    add('Shorter', 'Same session, less time', t.id, cur, Math.max(t.minMin, w.durationMin - 30));
+    add('Shorter', 'Same session, less time', t.id, cur, shorter);
     const SIMILAR: Record<string, string[]> = { sweetspot: ['tempo', 'over_under'], tempo: ['sweetspot'], durability: ['gravel_sim'], gravel_sim: ['durability'] };
     const same = [
       ...Object.keys(TEMPLATE_ZONE).filter((id) => id !== t.id && !id.startsWith('custom-') && TEMPLATE_ZONE[id] === zone && WORKOUT_BY_ID[id]?.key),
@@ -1321,10 +1353,10 @@ export function workoutAlternatives(w: PlannedWorkout, progression: Progression 
     }
     add('Endurance instead', 'Keep the time, drop the intensity', 'endurance', 0, w.durationMin);
   } else {
-    add('Shorter', 'Less time, same purpose', t.id, cur, Math.max(t.minMin, w.durationMin - 30));
-    add('Longer', '+30 min of Zone 2', t.id, cur, Math.min(t.maxMin, w.durationMin + 30));
-    if (t.id !== 'end_sprints') add('Add sprints', 'Neuromuscular touch', 'end_sprints', 0, Math.max(60, w.durationMin));
-    if (t.id !== 'recovery') add('Recovery spin', 'Very easy, 45 min', 'recovery', 0, 45);
+    add('Shorter', 'Less time, same purpose', t.id, cur, shorter);
+    add('Longer', '+30 min of Zone 2', t.id, cur, Math.min(own ? OWN_MAX : t.maxMin, w.durationMin + 30));
+    if (t.id !== 'end_sprints') add('Add sprints', 'Neuromuscular touch', 'end_sprints', 0, w.exact ? w.durationMin : Math.max(60, w.durationMin));
+    if (t.id !== 'recovery') add('Recovery spin', `Very easy, ${w.exact ? Math.min(45, w.durationMin) : 45} min`, 'recovery', 0, w.exact ? Math.min(45, w.durationMin) : 45);
   }
   return out;
 }

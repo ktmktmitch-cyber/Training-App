@@ -17,6 +17,7 @@ import { useApp } from '../lib/store';
 import { WorkoutBuilder } from '../components/WorkoutBuilder';
 import { CUSTOM_PREFIX, newCustomId, type CustomWorkout } from '../engine/custom';
 import { DESCRIBE_VERSION, describeWorkout, type Described } from '../engine/describe';
+import { atLength, isOwnWorkout, OWN_MAX, OWN_MIN } from '../engine/resize';
 import { looksLikeWeek } from '../engine/describeWeek';
 import { WeekFromText } from '../components/WeekFromText';
 
@@ -36,6 +37,8 @@ export function LibraryPage() {
   const [tag, setTag] = useState<string>('all');
   const [maxMin, setMaxMin] = useState(0);
   const [sel, setSel] = useState<string | null>(null);
+  /** a length already set for the workout being opened (from a week's text) */
+  const [selMin, setSelMin] = useState<number | null>(null);
   const [armed, setArmed] = useState<DragWorkout | null>(null);
   const [toast, showToast] = useToast();
   const detailRef = useRef<HTMLDivElement>(null);
@@ -89,8 +92,9 @@ export function LibraryPage() {
     [allCustoms],
   );
 
-  const open = (id: string) => {
+  const open = (id: string, minutes: number | null = null) => {
     setSel(id);
+    setSelMin(minutes);
     setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
@@ -143,10 +147,10 @@ export function LibraryPage() {
           key={weekText}
           text={weekText}
           onClose={() => setWeekText(null)}
-          onOpen={(c) => {
+          onOpen={(c, minutes) => {
             app.updateSettings((s) => ({ ...s, customWorkouts: [...(s.customWorkouts ?? []), c] }));
             setSport(c.sport);
-            setTimeout(() => open(c.id), 0);
+            setTimeout(() => open(c.id, minutes), 0);
           }}
         />
       )}
@@ -180,12 +184,16 @@ export function LibraryPage() {
               return (
                 <div className="card stack oneoff-note" role="status" style={{ gap: 4 }}>
                   <span className="small">
-                    <b>Made from your description.</b> Add it to a day or send it to teammates below, just like any library workout — it isn’t added to your library.
+                    <b>Made from your description.</b> Set its length, then add it to a day or send it to teammates below, just like any library workout — it isn’t added to your library.
                   </span>
                   {d && d.assumed.length > 0 && <span className="tiny ink2"><b>Assumed:</b> {d.assumed.join(' · ')}</span>}
                   {d && d.skipped.length > 0 && <span className="tiny warn-text"><b>Didn’t understand:</b> {d.skipped.map((x) => `“${x}”`).join(', ')}</span>}
                   <div className="row" style={{ gap: 6 }}>
-                    <button className="btn sm primary" onClick={() => setBuilding(one)}>Edit it step by step</button>
+                    <button className="btn sm primary" onClick={() => {
+                      // carry over a length you've set, so you edit the workout you see
+                      const fit = armed?.id === one.id && armed.exact ? atLength(WORKOUT_BY_ID[one.id], armed.durationMin).build(armed.durationMin, 0) : null;
+                      setBuilding(fit ? { ...one, ...fit, tree: undefined } : one);
+                    }}>Edit it step by step</button>
                     <button
                       className="btn sm ghost"
                       onClick={() => {
@@ -202,6 +210,7 @@ export function LibraryPage() {
             <WorkoutDetail
               key={sel}
               t={WORKOUT_BY_ID[sel]}
+              minutes={selMin}
               onClose={() => {
                 setSel(null);
                 setArmed(null);
@@ -290,18 +299,22 @@ export function LibraryPage() {
   );
 }
 
-function WorkoutDetail({ t, onClose, onSettings, onEdit }: { t: WorkoutTemplate; onClose: () => void; onSettings: (w: DragWorkout) => void; onEdit?: () => void }) {
+function WorkoutDetail({ t: base, minutes, onClose, onSettings, onEdit }: { t: WorkoutTemplate; minutes?: number | null; onClose: () => void; onSettings: (w: DragWorkout) => void; onEdit?: () => void }) {
   const app = useApp();
   const [toast, showToast] = useToast();
+  // your own workout has the length you wrote; set another one here and it's fitted to it
+  const own = isOwnWorkout(base.id);
+  const [duration, setDuration] = useState(own && minutes ? minutes : previewDuration(base));
+  const exact = own && duration !== base.minMin;
+  const t = useMemo(() => (exact ? atLength(base, duration) : base), [base, exact, duration]);
   const zone = TEMPLATE_ZONE[t.id];
   const pl = zone && zone !== 'endurance' && progressionCapable(t) && app.progression[zone]?.source === 'history' ? app.progression[zone].level : null;
-  const [duration, setDuration] = useState(previewDuration(t));
   const [level, setLevel] = useState(() => (pl != null ? levelForTarget(t, previewDuration(t), pl + 0.5) : Math.floor((t.levels - 1) / 2)));
   const days = Array.from({ length: 21 }, (_, i) => addDays(app.asOf, i));
   const [date, setDate] = useState(addDays(app.asOf, 1));
   const w = useMemo(() => instantiate(t, duration, level, app.profile?.weightKg ?? null, app.progression, []), [t, duration, level, app.profile, app.progression]);
   const scheduledHere = app.scheduled[date];
-  useEffect(() => onSettings({ id: t.id, durationMin: duration, level }), [t.id, duration, level, onSettings]);
+  useEffect(() => onSettings({ id: t.id, durationMin: duration, level, ...(exact ? { exact } : {}) }), [t.id, duration, level, exact, onSettings]);
   // Targets: preview and export the workout against any FTP / threshold HR (default: power, your eFTP)
   const [tMode, setTMode] = useState<ExportMode>('power');
   const [ftpIn, setFtpIn] = useState(String(app.exportDefaults.ftp));
@@ -328,7 +341,7 @@ function WorkoutDetail({ t, onClose, onSettings, onEdit }: { t: WorkoutTemplate;
           </div>
           {w.progression?.difficulty && w.progression.athleteLevel != null && <span className="tiny ink2">{DIFFICULTY_DESC[w.progression.difficulty as Difficulty]}</span>}
         </div>
-        <span className="chip drag-handle" draggable onDragStart={(e) => setDragData(e, { id: t.id, durationMin: duration, level })} title="Drag onto a day in the strip above">
+        <span className="chip drag-handle" draggable onDragStart={(e) => setDragData(e, { id: t.id, durationMin: duration, level, ...(exact ? { exact } : {}) })} title="Drag onto a day in the strip above">
           ⠿ Drag to a day
         </span>
         {onEdit && (
@@ -354,9 +367,19 @@ function WorkoutDetail({ t, onClose, onSettings, onEdit }: { t: WorkoutTemplate;
           </label>
         )}
         <label className="field">
-          <span>Duration (min) · {fmtMinutes(w.durationMin)} as built</span>
-          <NumberInput min={t.minMin} max={t.maxMin} step={5} value={duration} onChange={(v) => v != null && setDuration(v)} aria-label="Workout minutes" />
+          <span>{own ? `Length (min) · ${fmtMinutes(base.minMin)} as written` : `Duration (min) · ${fmtMinutes(w.durationMin)} as built`}</span>
+          <NumberInput min={own ? Math.min(OWN_MIN, base.minMin) : t.minMin} max={own ? Math.max(OWN_MAX, base.minMin) : t.maxMin} step={5} value={duration} onChange={(v) => v != null && setDuration(own ? Math.round(v) : v)} aria-label="Workout minutes" />
         </label>
+        {own && (
+          <div className="stack" style={{ gap: 6, alignItems: 'flex-start' }}>
+            <span className="tiny muted">Shorter trims easy riding first, then intervals. Longer adds easy riding.</span>
+            {exact && (
+              <button className="btn sm ghost" onClick={() => setDuration(base.minMin)}>
+                Back to {fmtMinutes(base.minMin)}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {tSport !== 'ride' ? (
@@ -441,7 +464,7 @@ function WorkoutDetail({ t, onClose, onSettings, onEdit }: { t: WorkoutTemplate;
           className="btn"
           style={{ alignSelf: 'flex-end' }}
           onClick={() => {
-            app.schedule(date, { workoutId: t.id, durationMin: duration, level });
+            app.schedule(date, { workoutId: t.id, durationMin: duration, level, ...(exact ? { exact } : {}) });
             showToast(`Added ${w.name} to your plan on ${fmtLong(date)} — the rest of that week re-plans around it.`);
           }}
         >

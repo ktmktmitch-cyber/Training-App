@@ -24,7 +24,7 @@ export interface CustomWorkout {
   /** built from its description by this parser version (rebuilt when the parser improves) */
   parsedWith?: number;
   /** a backup ("if you can't …") swapped in for the day's main workout: what to swap back to (id null = the workout on your calendar) */
-  backupOf?: { id: string | null; name: string; durationMin: number; level?: number };
+  backupOf?: { id: string | null; name: string; durationMin: number; level?: number; exact?: boolean };
 }
 
 export const CUSTOM_PREFIX = 'custom-';

@@ -259,7 +259,7 @@ export interface DayConfig {
   status: DayStatus;
   maxMinutes: number | null; // null = no explicit cap
   group?: { durationMin: number; intensity: GroupIntensity; name?: string };
-  pinned?: { workoutId: string; durationMin: number; level?: number; movedFrom?: ISODate; fromCoach?: boolean; /** part of a week a coach planned (a coach adding a described week to their own plan) */ coachPlan?: boolean; /** today's plan kept as it was this morning (once you've ridden or the morning has passed) */ locked?: boolean };
+  pinned?: { workoutId: string; durationMin: number; level?: number; /** you set this length yourself: the workout is fitted to it (see resize.ts) */ exact?: boolean; movedFrom?: ISODate; fromCoach?: boolean; /** part of a week a coach planned (a coach adding a described week to their own plan) */ coachPlan?: boolean; /** today's plan kept as it was this morning (once you've ridden or the morning has passed) */ locked?: boolean };
   /** ignore the workout on your intervals.icu calendar for this day (you moved it to another day) */
   skipCalendar?: boolean;
   race?: { name: string; durationMin: number; priority: 'A' | 'B' | 'C' };
@@ -379,6 +379,8 @@ export interface PlannedWorkout {
   indoorAlt?: string;
   progression?: { zone: string; workoutLevel: number; athleteLevel: number | null; difficulty: string | null };
   level?: number;
+  /** fitted to a length you set (shorter or longer than the workout normally goes) */
+  exact?: boolean;
   sport?: 'ride' | 'run' | 'swim'; // default ride
 }
 

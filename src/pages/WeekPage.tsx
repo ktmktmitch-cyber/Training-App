@@ -145,7 +145,16 @@ export function WeekPage() {
       onStrengthTime={(t) => setDay(d.date, { ...(week.days[d.date] ?? { status: 'available', maxMinutes: null }), strengthTime: t ?? undefined })}
       progression={app.progression}
       onToast={showToast}
-      onSwap={(id, dur, level) => setDay(d.date, { ...(week.days[d.date] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: id, durationMin: dur, level } })}
+      onSwap={(id, dur, level, exact) => setDay(d.date, { ...(week.days[d.date] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: id, durationMin: dur, level, ...(exact ? { exact } : {}) } })}
+      onLength={
+        week.days[d.date]?.status === 'pinned' && week.days[d.date].pinned
+          ? (min) => {
+              const cur = week.days[d.date];
+              setDay(d.date, { ...cur, pinned: { ...cur.pinned!, durationMin: min, exact: true } });
+              showToast(`${dowLong(d.date)}’s workout is now ${fmtMinutes(min)} — the rest of the week re-planned.`);
+            }
+          : undefined
+      }
       onRest={() => setDay(d.date, { ...(week.days[d.date] ?? { maxMinutes: null }), status: 'off' })}
       moveTargets={plan.days
         .filter((x) => x.date !== d.date && x.status !== 'off' && x.status !== 'race')
@@ -182,9 +191,10 @@ export function WeekPage() {
           // back where the coach put it
           days[to] = untouched(to, days[to]);
         } else {
-          days[to] = { ...(days[to] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: r.templateId, durationMin: r.durationMin, level: r.level, movedFrom: origin, fromCoach: coach } };
+          days[to] = { ...(days[to] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: r.templateId, durationMin: r.durationMin, level: r.level, ...(r.exact ? { exact: true } : {}), movedFrom: origin, fromCoach: coach } };
         }
         app.schedule(to, null);
+        app.schedule(d.date, null);
         app.setWeek({ ...week, days });
         showToast(`Moved “${r.name}” to ${dowLong(to)} — the rest of the week re-planned around it.`);
       }}
@@ -320,10 +330,10 @@ export function WeekPage() {
         ftp={app.ftp}
         progression={app.progression}
         weightKg={app.profile?.weightKg ?? null}
-        onPick={(id, dur, level) => setDay(app.asOf, { ...(week.days[app.asOf] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: id, durationMin: dur, level } })}
+        onPick={(id, dur, level, exact) => setDay(app.asOf, { ...(week.days[app.asOf] ?? { maxMinutes: null }), status: 'pinned', pinned: { workoutId: id, durationMin: dur, level, ...(exact ? { exact } : {}) } })}
         onLessTime={(m) => {
           const cur = week.days[app.asOf] ?? { status: 'available' as const, maxMinutes: null };
-          setDay(app.asOf, cur.status === 'pinned' && cur.pinned ? { ...cur, maxMinutes: m, pinned: { ...cur.pinned, durationMin: Math.min(cur.pinned.durationMin, m) } } : { ...cur, maxMinutes: m });
+          setDay(app.asOf, cur.status === 'pinned' && cur.pinned ? { ...cur, maxMinutes: m, pinned: { ...cur.pinned, durationMin: m, exact: true } } : { ...cur, maxMinutes: m });
           showToast(`Today is now ${fmtMinutes(m)} at most — the workout and the rest of the week re-planned.`);
         }}
         onToast={showToast}
