@@ -92,7 +92,7 @@ export function LiftEditor({ activity: a }: { activity: Activity }) {
               <th>Sets</th>
               <th>Reps</th>
               <th>kg</th>
-              <th />
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>

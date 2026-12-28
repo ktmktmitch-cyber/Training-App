@@ -113,7 +113,7 @@ export function LibraryPage() {
       {!building && (
         <div className="card stack make-own" aria-label="Make your own workout">
           <div className="row" style={{ alignItems: 'baseline' }}>
-            <h3 style={{ margin: 0 }}>Make your own workout</h3>
+            <h2 className="as-h3" style={{ margin: 0 }}>Make your own workout</h2>
             <span className="tiny muted">Describe one workout — or paste a whole week (Mon- …, Tues- …) — in your own words, or build it step by step.</span>
           </div>
           <textarea

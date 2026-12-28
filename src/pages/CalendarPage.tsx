@@ -241,8 +241,8 @@ export function CalendarPage() {
                     key={d}
                     className={`cal-day ${inMonth ? '' : 'out'} ${d === asOf ? 'today' : ''} ${d === selected ? 'sel' : ''}`}
                     onClick={() => setSelected(d)}
-                    aria-label={fromISO(d).toDateString()}
                   >
+                    <span className="sr-only">{fromISO(d).toDateString()}: </span>
                     <span className="cal-dom">
                       {fromISO(d).getDate()}
                       {c && c.color !== 'rest' && c.color !== 'pending' && (

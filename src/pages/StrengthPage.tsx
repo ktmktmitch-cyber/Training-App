@@ -29,7 +29,7 @@ export function StrengthPage() {
       <div className="card stack-lg">
         <div className="grid-2">
           <div className="stack">
-            <h3>Goal</h3>
+            <h2 className="as-h3">Goal</h2>
             <Seg<StrengthGoal>
               value={st.goal ?? 'build'}
               onChange={(v) => set({ goal: v })}
@@ -46,7 +46,7 @@ export function StrengthPage() {
             </p>
           </div>
           <div className="stack">
-            <h3>Sessions per week</h3>
+            <h2 className="as-h3">Sessions per week</h2>
             <Seg<0 | 1 | 2 | 3>
               value={st.frequency}
               onChange={(v) => set({ frequency: v })}
@@ -63,7 +63,7 @@ export function StrengthPage() {
             </label>
           </div>
           <div className="stack">
-            <h3>Equipment</h3>
+            <h2 className="as-h3">Equipment</h2>
             <Seg<Equipment>
               value={st.equipment}
               onChange={(v) => set({ equipment: v })}
@@ -76,7 +76,7 @@ export function StrengthPage() {
             />
           </div>
           <div className="stack">
-            <h3>Lifting experience</h3>
+            <h2 className="as-h3">Lifting experience</h2>
             <Seg<Experience>
               value={st.experience}
               onChange={(v) => set({ experience: v })}
@@ -88,7 +88,7 @@ export function StrengthPage() {
             />
           </div>
           <div className="stack">
-            <h3>Which days?</h3>
+            <h2 className="as-h3">Which days?</h2>
             <Seg<LiftPlacement>
               value={st.placement}
               onChange={(v) => set({ placement: v })}

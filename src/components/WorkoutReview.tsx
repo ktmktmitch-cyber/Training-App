@@ -139,7 +139,7 @@ export function WorkoutReview({ activity: a }: { activity: Activity }) {
         <table className="steps review-table">
           <thead>
             <tr>
-              <th />
+              <th><span className="sr-only">Measure</span></th>
               <th className="num">Planned</th>
               <th className="num">Actual</th>
               <th className="num">Difference</th>
@@ -196,7 +196,7 @@ export function WorkoutReview({ activity: a }: { activity: Activity }) {
                   <th className="num">Actual</th>
                   <th className="num">HR</th>
                   <th className="num">Cad</th>
-                  <th />
+                  <th><span className="sr-only">Notes</span></th>
                 </tr>
               </thead>
               <tbody>

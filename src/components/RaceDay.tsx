@@ -131,7 +131,7 @@ export function RaceResultsCard() {
               <th className="num">Fitness</th>
               <th>Form</th>
               <th>Ride</th>
-              <th />
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>

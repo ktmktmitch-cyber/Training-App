@@ -73,7 +73,7 @@ export function RacesCard() {
                 <th>Race</th>
                 <th>Date</th>
                 <th className="num">Length</th>
-                <th></th>
+                <th><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>

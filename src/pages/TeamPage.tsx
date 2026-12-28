@@ -312,7 +312,7 @@ export function TeamPage() {
           <table className="data team-table">
             <thead>
               <tr>
-                <th className="sticky-col" />
+                <th className="sticky-col"><span className="sr-only">Rider</span></th>
                 <th className="group" colSpan={5}>
                   Volume (rides, runs, swims)
                 </th>

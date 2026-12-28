@@ -66,7 +66,7 @@ export function WeekDropStrip({ armed, onPlaced }: { armed: DragWorkout | null; 
               role="button"
               tabIndex={0}
               className={`drop-day ${over === d ? 'over' : ''} ${l.mine ? 'mine' : ''} ${l.coach ? 'coach' : ''} ${armed ? 'armed' : ''} ${d === app.asOf ? 'today' : ''}`}
-              aria-label={`${fromISO(d).toDateString()}: ${l.coach ? 'from your coach: ' : ''}${l.text || 'nothing planned'}${armed ? ' — tap to place the open workout here' : ''}`}
+              aria-description={`${fromISO(d).toDateString()}${l.coach ? ', from your coach' : ''}${armed ? '. Press to place the open workout here' : ''}`}
               onDragOver={(e) => {
                 if (e.dataTransfer.types.includes(DRAG_TYPE)) {
                   e.preventDefault();
