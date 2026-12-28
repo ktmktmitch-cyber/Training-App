@@ -11,6 +11,8 @@ import type {
   MacroPlan,
   MacroWeek,
   Phase,
+  PlanStructure,
+  Wellness,
   StrengthPhase,
   WeekType,
 } from './types';
@@ -102,7 +104,65 @@ export function taperDaysFor(type: EventType, durationH: number): number {
   }
 }
 
-const cycleLength = (p: GoalSettings['loadPattern']) => (p === '2:1' ? 3 : p === '4:1' ? 5 : 4);
+const LONG_EVENTS: EventType[] = ['gran_fondo', 'gravel', 'ultra', 'stage_race', 'tri_70_3', 'tri_ironman', 'run_marathon', 'run_ultra'];
+
+export interface StructureContext {
+  asOf?: ISODate;
+  birthYear?: number | null;
+  wellness?: Wellness[];
+}
+
+/**
+ * Resolve Auto periodization and loading pattern. It only looks at things that change slowly
+ * (usual weekly hours, the event, age, whether you record HRV), so the choice doesn't flip
+ * from week to week as the race gets closer.
+ */
+export function resolveStructure(goal: Pick<GoalSettings, 'model' | 'loadPattern' | 'typicalWeeklyHours' | 'eventType' | 'eventDurationHours'>, ctx: StructureContext = {}): PlanStructure {
+  const hours = goal.typicalWeeklyHours || 8;
+  const why: string[] = [];
+  const asOf = ctx.asOf;
+  const hrvNights = asOf && ctx.wellness ? ctx.wellness.filter((w) => w.hrv != null && w.date <= asOf && diffDays(asOf, w.date) < 28).length : 0;
+  const age = ctx.birthYear && asOf ? Number(asOf.slice(0, 4)) - ctx.birthYear : null;
+  const autoModel = !goal.model || goal.model === 'auto';
+  const autoLoad = !goal.loadPattern || goal.loadPattern === 'auto';
+
+  let model: PlanStructure['model'];
+  let hrvFlex = goal.model === 'hrv_flex';
+  if (!autoModel) model = goal.model === 'block' || goal.model === 'reverse' ? goal.model : 'linear';
+  else {
+    const long = LONG_EVENTS.includes(goal.eventType) || goal.eventDurationHours >= 4;
+    if (goal.eventType !== 'fitness' && hours >= 10) {
+      model = 'block';
+      why.push(`Block periodization: at ${hours} h a week you can absorb concentrated blocks, which give trained riders the biggest gains.`);
+    } else if (goal.eventType !== 'fitness' && long && hours < 7) {
+      model = 'reverse';
+      why.push(`Reverse periodization: a long event on under 7 h a week — intensity first while hours are short, then volume and long race-like rides as the event nears.`);
+    } else {
+      model = 'linear';
+      why.push(`Traditional (base → build → peak): the best fit for ${hours} h a week${goal.eventType === 'fitness' ? ' and general fitness' : ''}.`);
+    }
+    if (hrvNights >= 20) {
+      hrvFlex = true;
+      why.push('HRV-guided on top: you record HRV most nights, so hard days turn easy when it drops below your normal range.');
+    }
+  }
+
+  let loadPattern: PlanStructure['loadPattern'];
+  if (!autoLoad) loadPattern = goal.loadPattern as PlanStructure['loadPattern'];
+  else if (age != null && age >= 45 && hours >= 6) {
+    loadPattern = '2:1';
+    why.push(`2:1 loading (two build weeks, one recovery): recovery takes longer from about 45, so recovery weeks come more often.`);
+  } else if (hours < 6) {
+    loadPattern = '4:1';
+    why.push(`4:1 loading: under 6 h a week builds fatigue slowly, so recovery weeks can be further apart.`);
+  } else {
+    loadPattern = '3:1';
+    why.push('3:1 loading (three build weeks, one recovery): the standard that suits most riders.');
+  }
+  return { model, hrvFlex, loadPattern, autoModel, autoLoad, why };
+}
+
+const cycleLength = (p: PlanStructure['loadPattern']) => (p === '2:1' ? 3 : p === '4:1' ? 5 : 4);
 
 /** Split n weeks into k ≈ equal cycles (each ends with a recovery week). */
 function cycles(n: number, cycleLen: number): number[] {
@@ -118,7 +178,7 @@ interface Seg {
   weeks: number;
 }
 
-function allocate(goal: GoalSettings, n: number, taperWeeks: number): Seg[] {
+function allocate(goal: { model: PlanStructure['model'] }, n: number, taperWeeks: number): Seg[] {
   const remaining = n - 1 - taperWeeks; // minus race week
   const tail: Seg[] = [];
   if (taperWeeks) tail.push({ phase: 'taper', weeks: taperWeeks });
@@ -562,9 +622,10 @@ export function restOverdue(l: LastRest | null): boolean {
   return l.week ? (l.weeksAgo ?? 0) >= 6 : l.span >= 6;
 }
 
-export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate, activities?: Activity[]): MacroPlan {
+export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate, activities?: Activity[], ctx: StructureContext = {}): MacroPlan {
   const { date: goalDate, name, priority } = resolveGoalDate(goal, events, asOf);
-  const cycleLen = cycleLength(goal.loadPattern);
+  const structure = resolveStructure(goal, { ...ctx, asOf });
+  const cycleLen = cycleLength(structure.loadPattern);
   const currentMonday = mondayOf(addDays(asOf, 1));
   let start = mondayOf(goal.planStart ?? currentMonday);
   // Once a goal race is behind you, the next block starts the week after it (with a recovery week first)
@@ -603,7 +664,7 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
     if (priority === 'B') taperDays = Math.min(taperDays, 4);
     const raceOffset = (diffDays(goalDate, raceMonday) + 7) % 7;
     const taperWeeks = n >= 2 && taperDays - raceOffset > 2 ? 1 : 0;
-    segs = allocate(goal, n, taperWeeks);
+    segs = allocate(structure, n, taperWeeks);
     const weeksLeft = Math.floor(diffDays(raceMonday, currentMonday) / 7) + 1;
     summary.push(
       `${weeksLeft} week${weeksLeft === 1 ? '' : 's'} to ${name} (${fmtShort(goalDate)}). Plan: ${segs
@@ -707,7 +768,7 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
   applyCamps(weeks, goal.camps ?? [], goal.typicalWeeklyHours || 8, cycleLen, segs[0]?.phase ?? null);
   for (const c of (goal.camps ?? []).filter((x) => diffDays(x.end, asOf) >= 0))
     summary.push(`${c.name} (${c.start} → ${c.end}): camp weeks are big Zone 2 loading weeks; a planned recovery week just before is moved, and the week after is a recovery week so the gains land — the loading cycle restarts from there.`);
-  return { weeks, goalDate, taperDays, summary };
+  return { weeks, goalDate, taperDays, summary, structure };
 }
 
 /**

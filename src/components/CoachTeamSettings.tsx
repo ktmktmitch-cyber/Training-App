@@ -7,10 +7,10 @@ import { CampForm } from './CampsCard';
 import { addRiderRace, coachError, readRiderSettings, removeRiderRace, updateRiderSettings } from '../lib/coach';
 import { useApp } from '../lib/store';
 
-const MODEL_LABEL: Record<PeriodizationModel, string> = { linear: 'Traditional', block: 'Block', reverse: 'Reverse', hrv_flex: 'HRV-guided' };
+const MODEL_LABEL: Record<PeriodizationModel, string> = { auto: 'Auto', linear: 'Traditional', block: 'Block', reverse: 'Reverse', hrv_flex: 'HRV-guided' };
 const INTENSITY_LABEL: Record<IntensityModel, string> = { auto: 'Auto', polarized: 'Polarized', pyramidal: 'Pyramidal', sweetspot: 'Sweet spot' };
 const STRENGTH_LABEL: Record<StrengthGoal, string> = { build: 'Build', maintain: 'Maintain' };
-const PATTERNS: LoadPattern[] = ['2:1', '3:1', '4:1'];
+const PATTERNS: LoadPattern[] = ['auto', '2:1', '3:1', '4:1'];
 
 interface RiderRow {
   strengthGoal: StrengthGoal;
@@ -45,9 +45,9 @@ function rowFrom(s: Record<string, unknown>, savedAt: number | null): RiderRow {
   const strength = (s.strength ?? {}) as { goal?: StrengthGoal };
   return {
     strengthGoal: strength.goal ?? 'build',
-    model: goal.model ?? 'linear',
+    model: goal.model ?? 'auto',
     intensity: goal.intensity ?? 'auto',
-    loadPattern: goal.loadPattern ?? '3:1',
+    loadPattern: goal.loadPattern ?? 'auto',
     restWeeks: [...(goal.restWeeks ?? [])].sort(),
     camps: goal.camps ?? [],
     eventName: goal.eventName ?? '',
@@ -479,7 +479,7 @@ export function CoachTeamSettings({ riders, onToast }: { riders: TeamRider[]; on
             <option value="keep">{keepLabel('loadPattern', (v) => v)}</option>
             {PATTERNS.map((k) => (
               <option key={k} value={k}>
-                {k}
+                {k === 'auto' ? 'Auto' : k}
               </option>
             ))}
           </select>

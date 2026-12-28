@@ -161,9 +161,9 @@ export type EventType =
   | 'run_ultra'
   | 'fitness';
 
-export type PeriodizationModel = 'linear' | 'block' | 'reverse' | 'hrv_flex';
+export type PeriodizationModel = 'auto' | 'linear' | 'block' | 'reverse' | 'hrv_flex';
 export type IntensityModel = 'auto' | 'polarized' | 'pyramidal' | 'sweetspot';
-export type LoadPattern = '2:1' | '3:1' | '4:1';
+export type LoadPattern = 'auto' | '2:1' | '3:1' | '4:1';
 
 export interface GoalSettings {
   eventName: string;
@@ -475,6 +475,18 @@ export interface MacroPlan {
   goalDate: ISODate | null;
   taperDays: number;
   summary: string[];
+  /** the structure actually used (what Auto picked, or your choice) */
+  structure?: PlanStructure;
+}
+
+/** Periodization and loading pattern after Auto is resolved. */
+export interface PlanStructure {
+  model: 'linear' | 'block' | 'reverse';
+  hrvFlex: boolean;
+  loadPattern: '2:1' | '3:1' | '4:1';
+  autoModel: boolean;
+  autoLoad: boolean;
+  why: string[];
 }
 
 // ---------- Readiness & trends ----------

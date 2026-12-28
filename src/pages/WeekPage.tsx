@@ -32,7 +32,7 @@ export function WeekPage() {
   const readinessWeek = useMemo(
     () =>
       range(addDays(app.asOf, -6), 7).map((d) =>
-        d === app.asOf ? { date: d, score: app.readiness.score } : { date: d, score: assessReadiness(app.data.wellness, d, { model: settings.goal.model, effects: app.effects, activities: app.data.activities }).score },
+        d === app.asOf ? { date: d, score: app.readiness.score } : { date: d, score: assessReadiness(app.data.wellness, d, { model: app.macro.structure?.hrvFlex ? 'hrv_flex' : settings.goal.model, effects: app.effects, activities: app.data.activities }).score },
       ),
     [app.asOf, app.readiness.score, app.data.wellness, app.data.activities, app.effects, settings.goal.model],
   );
