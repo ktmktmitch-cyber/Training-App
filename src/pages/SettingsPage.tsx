@@ -10,6 +10,7 @@ import { useApp } from '../lib/store';
 import { stravaDisconnect } from '../lib/strava';
 import { remove } from '../lib/storage';
 import { DEFAULT_TEAM_URL, K_TEAM_META, type TeamMeta } from '../lib/team';
+import { RemoveDataCard } from './PrivacyPage';
 import { load } from '../lib/storage';
 import { demoLink, setDemoMode } from '../lib/demoMode';
 
@@ -402,9 +403,12 @@ export function SettingsPage() {
             Reset everything
           </button>
         </div>
-        <p className="tiny muted">Everything is stored in this browser only. Exported settings never include your API key.</p>
+        <p className="tiny muted">
+          Stored in this browser, with your settings also synced through a hidden note in your intervals.icu calendar. Exported settings never include your API key. <a href="#/privacy">Privacy & terms</a>
+        </p>
       </div>
       )}
+      <RemoveDataCard />
       {toast}
     </>
   );

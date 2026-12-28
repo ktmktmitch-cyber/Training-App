@@ -1643,11 +1643,11 @@ button.tl-week:focus-visible { outline: 2px solid var(--accent); outline-offset:
   --serif: 'Newsreader Variable', 'Iowan Old Style', Georgia, serif;
   --dots: 'Doto', ui-monospace, monospace;
   /* intensity gradients (hero cards, day accents) */
-  --int-rest: linear-gradient(140deg, #6e665b 0%, #9b917f 100%);
-  --int-easy: linear-gradient(140deg, #1f4f9e 0%, #3d78cf 55%, #6aa0e6 100%);
-  --int-tempo: linear-gradient(140deg, #14624a 0%, #23845f 55%, #4cae80 100%);
-  --int-threshold: linear-gradient(140deg, #a8420f 0%, #d36a1c 55%, #ee9a3c 100%);
-  --int-vo2: linear-gradient(140deg, #7c1424 0%, #b52a32 55%, #e0573f 100%);
+  --int-rest: linear-gradient(140deg, #4f4a42 0%, #6b6357 100%);
+  --int-easy: linear-gradient(140deg, #173f86 0%, #2a5cb0 55%, #3566bb 100%);
+  --int-tempo: linear-gradient(140deg, #0e4c37 0%, #17654a 55%, #1f7553 100%);
+  --int-threshold: linear-gradient(140deg, #7f300a 0%, #96400d 55%, #a64b10 100%);
+  --int-vo2: linear-gradient(140deg, #6a1020 0%, #8e1f2a 55%, #a8302e 100%);
   --int-strength: linear-gradient(140deg, #4a2f86 0%, #6d4bb5 100%);
   --int-easy-solid: #3d78cf;
   --int-tempo-solid: #23845f;
@@ -1771,7 +1771,7 @@ h3 {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(120% 80% at 100% 0%, rgba(255, 255, 255, 0.18), transparent 55%);
+  background: radial-gradient(120% 80% at 100% 0%, rgba(255, 255, 255, 0.06), transparent 55%);
 }
 .hero2 > * {
   position: relative;
@@ -1800,7 +1800,7 @@ h3 {
 .hero2 .tiny,
 .hero2 .small,
 .hero2 .ink2 {
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.9);
 }
 .hero2 .hero-title {
   font-size: 34px;
@@ -1846,7 +1846,7 @@ h3 {
 .hero-tabs button {
   border: none;
   background: none;
-  color: rgba(255, 255, 255, 0.82);
+  color: rgba(255, 255, 255, 0.92);
   font-size: 12.5px;
   font-weight: 600;
   padding: 5px 12px;
@@ -1882,7 +1882,7 @@ h3 {
 }
 .hero-big span {
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.75);
+  color: rgba(255, 255, 255, 0.9);
   margin-top: 4px;
 }
 .hero-profile {
@@ -1902,7 +1902,7 @@ h3 {
   flex-wrap: wrap;
   gap: 4px 14px;
   font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(255, 255, 255, 0.9);
   margin-top: 8px;
 }
 .hero-minor b {
@@ -1930,7 +1930,7 @@ h3 {
   min-width: 0;
 }
 .ready-hero .eyebrow {
-  color: rgba(246, 241, 230, 0.66);
+  color: rgba(246, 241, 230, 0.8);
   grid-column: 1 / -1;
 }
 .ready-num {
@@ -1980,7 +1980,7 @@ h3 {
 }
 .ready-bars span {
   font-size: 10px;
-  color: rgba(246, 241, 230, 0.6);
+  color: rgba(246, 241, 230, 0.78);
 }
 @media (max-width: 520px) {
   .ready-num {

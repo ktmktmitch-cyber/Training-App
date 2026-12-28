@@ -97,6 +97,7 @@ export function GuidePage() {
           <li><b>Fuelling:</b> rides that need it show a 🍌 chip with carbs and bottles; the numbers are also at the top of the workout’s fuelling note.</li>
           <li><b>FTP test reminder:</b> when your FTP looks out of date, a card on the Week tab offers to schedule a test on a fresh day.</li>
           <li><b>Rest weeks:</b> <a href="#/progress">Progress</a> → Training load shows when your last rest week was, and flags it if one is overdue. Any 7 easy days in a row count (say Thursday to Wednesday), not just a Monday–Sunday week, and the plan restarts its loading cycle from them.</li>
+          <li><b>Privacy:</b> see <a href="#/privacy">Privacy & terms</a> for what’s stored where and who sees it. Settings → Remove my app data clears the app’s data from this browser and your intervals.icu calendar.</li>
           <li><b>Showing the app to someone:</b> <a href="#/settings">Settings</a> → Demo mode opens an example rider and team in this tab, or copy the demo link to share. Your own data and keys aren’t loaded and nothing is sent to intervals.icu; press Exit demo to go back.</li>
           <li><b>Questions about your plan:</b> every workout on intervals.icu ends with a “Why:” line explaining the plan’s choice, so Claude (with the intervals.icu connector) can answer questions about it.</li>
         </ul>
@@ -166,10 +167,10 @@ export function GuidePage() {
           <li><b>Staleness</b> is the classic term for the flat, overreached state that precedes overtraining. Foster showed that monotonous loading (high mean ÷ SD of daily load) multiplied by load (“strain”) precedes illness and staleness. The score adds chronically deep fatigue, no top-end stimulus for 3+ weeks, inactivity, stalled power despite rising load, and suppressed HRV / elevated resting HR. From team.json alone, daily load is back-calculated exactly from the fatigue (ATL) series.</li>
         </ul>
 
-        <h2>Accounts & privacy</h2>
+        <h2>Privacy</h2>
         <ul>
-          <li>On a shared server, everyone logs in with their own intervals.icu account (API key, or “Log in with intervals.icu”). Your plan, numbers, journal and settings belong to your account and follow you between devices. Only your coach and teammates see your team’s standings.</li>
-          <li>Your intervals.icu credential is stored encrypted on the server and never returned to the browser. Only coaches can load other riders’ detailed health data (HRV, readiness). You can log out everywhere or delete your account in Settings.</li>
+          <li>Your data stays in this browser and your own intervals.icu account; the app has no database, analytics or tracking. Your coach sees what intervals.icu shares with coaches, and teammates see the team standings (not your HRV, sleep, readiness or journal).</li>
+          <li>Settings → Remove my app data deletes what the app saved. Full details, and the terms of use (the app isn’t medical advice), are on <a href="#/privacy">Privacy & terms</a>.</li>
         </ul>
 
         <h2>Macro periodization options</h2>
