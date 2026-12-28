@@ -320,7 +320,7 @@ function BlockEditor({ block: b, onChange, sport, ftp, clip, setClip, tools }: {
               <th>Ramp</th>
               {sport === 'ride' && <th>Cadence</th>}
               {sport === 'ride' && <th className="num">Watts</th>}
-              <th />
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>

@@ -2184,3 +2184,63 @@ h3 {
   margin-right: 4px;
   vertical-align: -1px;
 }
+
+
+/* =====================================================================
+   Accessibility: text contrast (WCAG AA 4.5:1) and helpers
+   ===================================================================== */
+:root {
+  --accent: #2068c2;
+  --accent-fill: #2068c2; /* backgrounds with white text */
+  --accent-text: #1b5aa6; /* accent text on tinted backgrounds */
+  --muted: #686359;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --accent: #5d9ef0;
+    --accent-fill: #2a6cc6;
+    --accent-text: #5d9ef0;
+    --good-ink: #22b822;
+  }
+}
+:root[data-theme='dark'] {
+  --accent: #5d9ef0;
+  --accent-fill: #2a6cc6;
+  --accent-text: #5d9ef0;
+  --good-ink: #22b822;
+}
+.btn.primary,
+.tagchip.on,
+.chip.pri-A,
+.demo-bar {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: #fff;
+}
+.hero2 .btn.primary { background: #fff; color: #15130f; border-color: #fff; }
+.demo-bar .btn { background: rgba(0, 0, 0, 0.22); color: #fff; border-color: rgba(255, 255, 255, 0.6); }
+.form-fresh { --fi: var(--accent-text); }
+.form-badge .form-label { opacity: 1; }
+.cal-day.out { opacity: 1; background: transparent; border-style: dashed; }
+.cal-day.out .cal-dom { color: var(--muted); }
+.as-h3 { font-family: var(--font); font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+/* a visible keyboard focus ring everywhere */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.hero2 :where(a, button):focus-visible { outline-color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
