@@ -289,6 +289,8 @@ interface Ctx {
   syncError: string | null;
   sync: () => Promise<void>;
   test: () => Promise<string>;
+  /** how to reach intervals.icu (key, proxy or signed-in server) */
+  icuConnection: () => Connection;
   asOf: ISODate;
   startDate: ISODate;
   week: WeekConfig;
@@ -1266,6 +1268,7 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
     syncError,
     sync,
     test,
+    icuConnection: connection,
     asOf,
     startDate,
     week,

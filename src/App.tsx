@@ -14,6 +14,7 @@ import { StrengthPage } from './pages/StrengthPage';
 import { TeamPage } from './pages/TeamPage';
 import { TrendsPage } from './pages/TrendsPage';
 import { WeekPage } from './pages/WeekPage';
+import { PrivacyPage } from './pages/PrivacyPage';
 
 function MorePage() {
   return (
@@ -26,6 +27,7 @@ function MorePage() {
           { id: 'strength', label: 'Strength', icon: 'strength' as const },
           { id: 'settings', label: 'Settings', icon: 'settings' as const },
           { id: 'guide', label: 'Guide & science', icon: 'guide' as const },
+          { id: 'privacy', label: 'Privacy & terms', icon: 'guide' as const },
         ].map((x) => (
           <a key={x.id} className="card" href={`#/${x.id}`}>
             <Icon name={x.icon} size={20} />
@@ -47,6 +49,7 @@ const ROUTES = [
   { id: 'strength', label: 'Strength', icon: 'strength' as const, el: <StrengthPage />, mobile: false },
   { id: 'settings', label: 'Settings', icon: 'settings' as const, el: <SettingsPage />, mobile: false },
   { id: 'guide', label: 'Guide', icon: 'guide' as const, el: <GuidePage />, mobile: false },
+  { id: 'privacy', label: 'Privacy', icon: 'guide' as const, el: <PrivacyPage />, mobile: false, hidden: true },
   { id: 'more', label: 'More', icon: 'more' as const, el: <MorePage />, mobile: true, hidden: true },
 ];
 
@@ -68,7 +71,7 @@ function Shell() {
   const route = useRoute();
   const app = useApp();
   const current = ROUTES.find((x) => x.id === (route === 'trends' ? 'progress' : route)) ?? ROUTES[0];
-  const moreActive = ['season', 'strength', 'settings', 'guide', 'library', 'more'].includes(current.id);
+  const moreActive = ['season', 'strength', 'settings', 'guide', 'library', 'privacy', 'more'].includes(current.id);
   return (
     <div className="app">
       {app.settings.demo && (
