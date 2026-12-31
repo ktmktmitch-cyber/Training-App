@@ -70,7 +70,7 @@ export function pastRaces(goal: GoalSettings, events: CalendarEvent[], asOf: ISO
     if (!out.has(k)) out.set(k, { key: k, date, name, priority });
   };
   for (const r of goal.races ?? []) add(r.date, r.name, r.priority);
-  if (goal.eventDate && goal.eventType !== 'fitness') add(goal.eventDate, goal.eventName || 'Goal event', 'A');
+  if (goal.eventDate && goal.eventType !== 'fitness' && goal.eventType !== 'maintain') add(goal.eventDate, goal.eventName || 'Goal event', 'A');
   for (const e of events)
     if (e.category.startsWith('RACE_') && !isAppRace(e) && !(e.externalId ?? '').startsWith('trainingapp-race-')) add(e.date, e.name, e.category.slice(5) as RacePriority);
   return [...out.values()].sort((a, b) => b.date.localeCompare(a.date));

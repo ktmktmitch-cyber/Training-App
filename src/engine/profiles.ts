@@ -27,6 +27,7 @@ const EVENT_SPECIFIC: Record<EventType, { slots: string[][]; long: string[] }> =
   stage_race: { slots: [['threshold', 'over_under'], ['vo2_long', 'thr_surges']], long: ['durability'] },
   ultra: { slots: [['sweetspot', 'tempo'], ['threshold']], long: ['durability'] },
   fitness: { slots: [['sweetspot', 'threshold'], ['vo2_long', 'vo2_3015']], long: ['endurance'] },
+  maintain: { slots: [['threshold', 'sweetspot'], ['vo2_long', 'vo2_3015']], long: ['endurance'] },
   // Non-drafting triathlon: steady power at/below threshold; longer races ride at tempo / sweet spot
   tri_sprint: { slots: [['threshold', 'tt_sim'], ['vo2_long', 'over_under']], long: ['endurance'] },
   tri_olympic: { slots: [['tt_sim', 'threshold'], ['vo2_long', 'over_under']], long: ['endurance'] },

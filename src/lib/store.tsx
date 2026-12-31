@@ -26,7 +26,8 @@ import { buildMacroPlan, macroWeekFor, withAppRaces, withAwayWeeks, type LastRes
 import { deviceName, flatten, mergeDocs, readDoc, restamp, syncRaces, trim, unflatten, writeDoc, type SyncState } from './cloudSync';
 import { coachWorkoutName, isHard, isReplacedCoachNote, planWeek } from '../engine/planner';
 import { applySecondSessions, applySports, bikeHoursFor } from '../engine/multisport';
-import { goalRacePace } from '../engine/goalTime';
+import { checkGoalTime, goalRacePace, logPrediction } from '../engine/goalTime';
+import { effortCap, type EffortCap } from '../engine/effort';
 import { targetsLabel, type ExportTargets } from '../engine/targets';
 import { assessReadiness } from '../engine/readiness';
 import { computeTrends } from '../engine/trends';
@@ -294,6 +295,8 @@ interface Ctx {
   test: () => Promise<string>;
   /** how to reach intervals.icu (key, proxy or signed-in server) */
   icuConnection: () => Connection;
+  /** minimum effort / maintain: the most hours a week the plan uses, and why (null = all your hours) */
+  effort: EffortCap | null;
   asOf: ISODate;
   startDate: ISODate;
   week: WeekConfig;
@@ -907,14 +910,33 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
     const wk = at(addDays(startDate, -1));
     return { ctl, atl, from, weekStartCtl: wk && startDate <= from ? (wk.ctl as number) : ctl, today: from === asOf ? { date: asOf, load: doneLoad(asOf) } : undefined };
   }, [data.wellness, data.activities, startDate, asOf]);
+  // Minimum effort / maintain: the most hours a week the plan uses (null = all the hours you have)
+  const recentWeeklyHours = useMemo(() => {
+    const since = addDays(asOf, -56);
+    const acts = data.activities.filter((a) => !a.isStrength && a.date >= since && a.date < asOf);
+    if (acts.length < 3) return null; // too little history to go on
+    return Math.round((acts.reduce((t, a) => t + a.movingSec, 0) / 3600 / 8) * 10) / 10;
+  }, [data.activities, asOf]);
+  const goalCheck = useMemo(
+    () => checkGoalTime({ goal: settings.goal, runThresholdMps: settings.prefs.runPaceMps ?? effProfile?.runThresholdMps ?? null, swimCssMps: settings.prefs.swimCssMps ?? effProfile?.swimCssMps ?? null, activities: data.activities, asOf }),
+    [settings.goal, settings.prefs.runPaceMps, settings.prefs.swimCssMps, effProfile, data.activities, asOf],
+  );
+  const effort = useMemo(() => effortCap(settings.goal, { recentWeeklyHours, check: goalCheck }), [settings.goal, recentWeeklyHours, goalCheck]);
+  // Save your predicted time about once a week, to see how fast you're improving (not in demo mode)
+  useEffect(() => {
+    if (settings.demo || !goalCheck?.predictedSum) return;
+    const next = logPrediction(settings.goal.goalLog, settings.goal.eventType, goalCheck.predictedSum, asOf);
+    if (next) updateSettings((s) => ({ ...s, goal: { ...s.goal, goalLog: next } }));
+  }, [goalCheck?.predictedSum, asOf, settings.demo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const capH = useCallback((h: number) => (effort ? Math.min(h, effort.hours) : h), [effort]);
   // For a mixed-sport plan the bike share of each week's hours
   const bikeWeek = useCallback(
     (w: WeekConfig): WeekConfig => ({
       ...w,
-      hours: bikeHoursFor(sport, w.hours, settings.goal.eventType),
-      ...(w.hoursByWeek ? { hoursByWeek: Object.fromEntries(Object.entries(w.hoursByWeek).map(([m, h]) => [m, bikeHoursFor(sport, h, settings.goal.eventType)])) } : {}),
+      hours: bikeHoursFor(sport, capH(w.hours), settings.goal.eventType),
+      ...(w.hoursByWeek ? { hoursByWeek: Object.fromEntries(Object.entries(w.hoursByWeek).map(([m, h]) => [m, bikeHoursFor(sport, capH(h), settings.goal.eventType)])) } : {}),
     }),
-    [sport, settings.goal.eventType],
+    [sport, settings.goal.eventType, capH],
   );
   // Riding already done this calendar week before the plan starts (the rest of the week is planned from
   // what's left of its hours), and the hard sessions of the last 6 days (a ride the plan had as a quality
@@ -1015,7 +1037,7 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
       applySports({
         plan: { ...basePlan, days: basePlan.days.map((d) => (d.date in recByDate ? { ...d, recommended: recByDate[d.date] } : d)) },
         sport,
-        hours: week.hours,
+        hours: capH(week.hours),
         macroWeek: basePlan.macroWeek,
         readiness,
         activities: data.activities,
@@ -1025,9 +1047,12 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
         event: settings.goal.eventType,
         goalPace,
       }),
-    [basePlan, recByDate, sport, week.hours, readiness, data.activities, asOf, effProfile, settings.prefs.minRestDays, settings.goal.eventType, goalPace],
+    [basePlan, recByDate, sport, week.hours, capH, readiness, data.activities, asOf, effProfile, settings.prefs.minRestDays, settings.goal.eventType, goalPace],
   );
-  const plan = useMemo(() => applySecondSessions(sportsPlan, (d) => week.days[d], effProfile?.weightKg ?? null, readiness), [sportsPlan, week.days, effProfile, readiness]);
+  const plan = useMemo(() => {
+    const p = applySecondSessions(sportsPlan, (d) => week.days[d], effProfile?.weightKg ?? null, readiness);
+    return effort && effort.hours < week.hours ? { ...p, summary: [`${effort.why} (You have ${week.hours} h available this week.)`, ...p.summary] } : effort && settings.goal.eventType === 'maintain' ? { ...p, summary: [effort.why, ...p.summary] } : p;
+  }, [sportsPlan, week.days, week.hours, effProfile, readiness, effort, settings.goal.eventType]);
 
   // The following 7 days, so the whole of next week is always visible (and editable). Today's recovery
   // markers don't reach that far, so it's planned from neutral readiness; it re-plans as the days come.
@@ -1045,9 +1070,9 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
       // next week starts where this week is projected to end
       load: plan.projectedCtl != null && plan.projectedAtl != null ? { ctl: plan.projectedCtl, atl: plan.projectedAtl, from: start2, weekStartCtl: plan.projectedCtl } : undefined };
     const p2 = planWeek(input2);
-    const sp = applySports({ plan: p2, sport, hours: w2.hours, macroWeek: p2.macroWeek, readiness: neutral, activities: data.activities, asOf, weightKg: effProfile?.weightKg ?? null, minRestDays: settings.prefs.minRestDays, event: settings.goal.eventType, goalPace });
+    const sp = applySports({ plan: p2, sport, hours: capH(w2.hours), macroWeek: p2.macroWeek, readiness: neutral, activities: data.activities, asOf, weightKg: effProfile?.weightKg ?? null, minRestDays: settings.prefs.minRestDays, event: settings.goal.eventType, goalPace });
     return applySecondSessions(sp, (d) => week.days[d], effProfile?.weightKg ?? null, neutral);
-  }, [plan.days, bikeWeek, plan.projectedCtl, plan.projectedAtl, startDate, effProfile, readiness, week, weeks, usual, planInput, sport, settings.goal.eventType, data.activities, asOf, settings.prefs.minRestDays, goalPace]);
+  }, [plan.days, bikeWeek, plan.projectedCtl, plan.projectedAtl, startDate, effProfile, readiness, week, weeks, usual, planInput, sport, settings.goal.eventType, data.activities, asOf, settings.prefs.minRestDays, goalPace, capH]);
 
   // Today, once you've ridden: what you did is set, so the plan's later re-planning doesn't rewrite it
   const doneToday = useMemo(
@@ -1288,6 +1313,7 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
     sync,
     test,
     icuConnection: connection,
+    effort,
     asOf,
     startDate,
     week,

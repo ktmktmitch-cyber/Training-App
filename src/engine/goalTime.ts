@@ -35,7 +35,7 @@ const TRI_TRANSITIONS: Partial<Record<EventType, number>> = { tri_sprint: 180, t
 
 /** What kind of goal time this event takes: a single time (run or bike), splits (tri) or none. */
 export function goalTimeKind(t: EventType): 'run' | 'bike' | 'tri' | null {
-  if (t === 'fitness') return null;
+  if (t === 'fitness' || t === 'maintain') return null;
   const ev = eventProfile(t);
   return ev ? ev.kind : 'bike';
 }
@@ -113,6 +113,14 @@ export interface LegCheck {
 
 export interface GoalCheck {
   kind: 'run' | 'bike' | 'tri';
+  /** how much faster you need to get (fraction of time, worst leg with a goal and a prediction; < 0 = ahead) */
+  gap: number | null;
+  /** predicted time of the legs we can predict (run, or tri swim + run), for tracking progress */
+  predictedSum: number | null;
+  /** improvement needed per week to reach the goal by race day (fraction) */
+  neededPerWeek: number | null;
+  /** how fast your predicted time has been improving per week (fraction), from the saved predictions */
+  progress: Progress | null;
   totalSec: number | null;
   /** the splits add up to this (tri, when swim, bike and run are all set) */
   splitsTotal: number | null;
@@ -286,7 +294,48 @@ export function checkGoalTime(inp: GoalCheckInput): GoalCheck | null {
     status === 'close' ? `Close${label ? ` (${label})` : ''}: a little to find` :
     status === 'behind' ? `Behind${label ? ` (${label})` : ''}: the goal needs more fitness than you have now` :
     kind === 'bike' ? 'Goal set' : 'Not enough data to check yet';
-  return { kind, totalSec, splitsTotal, status, headline, legs, notes, weeks };
+  const gaps = legs.filter((l) => l.goalSec && l.predictedSec).map((l) => l.predictedSec! / l.goalSec! - 1);
+  const gap = gaps.length ? Math.max(...gaps) : null;
+  const preds = legs.filter((l) => l.leg !== 'bike' && l.predictedSec);
+  const predictedSum = preds.length ? Math.round(preds.reduce((t, l) => t + l.predictedSec!, 0)) : null;
+  const neededPerWeek = gap != null && gap > 0 && weeks ? gap / Math.max(1, weeks) : gap != null && gap <= 0 ? 0 : null;
+  const progress = progressRate(g.goalLog?.event === t ? g.goalLog.points : [], inp.asOf);
+  if (progress && neededPerWeek != null && neededPerWeek > 0) {
+    const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+    notes.push(
+      progress.perWeek >= neededPerWeek
+        ? `Improving fast enough: your predicted time has dropped ${fmtClock(progress.deltaSec)} in ${progress.weeks} weeks (≈${pct(progress.perWeek)} a week; the goal needs ${pct(neededPerWeek)}).`
+        : `Improving more slowly than the goal needs: ${progress.deltaSec > 0 ? `${fmtClock(progress.deltaSec)} faster` : 'no faster'} in ${progress.weeks} weeks (≈${pct(Math.max(0, progress.perWeek))} a week; the goal needs ${pct(neededPerWeek)}).`,
+    );
+  } else if (progress && progress.deltaSec > 0) notes.push(`Your predicted time has dropped ${fmtClock(progress.deltaSec)} in the last ${progress.weeks} weeks.`);
+  return { kind, totalSec, splitsTotal, status, headline, legs, notes, weeks, gap, predictedSum, neededPerWeek, progress };
+}
+
+export interface Progress {
+  /** fractional speed gain per week (time ratio); negative = getting slower */
+  perWeek: number;
+  weeks: number;
+  /** seconds faster now than at the start of the window */
+  deltaSec: number;
+}
+
+/** How fast your predicted time has been improving, from saved predictions over the last ~8 weeks (needs 3+ weeks). */
+export function progressRate(points: { date: ISODate; sec: number }[], asOf: ISODate): Progress | null {
+  const recent = points.filter((p) => diffDays(asOf, p.date) <= 63 && diffDays(asOf, p.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
+  if (recent.length < 2) return null;
+  const first = recent[0];
+  const last = recent[recent.length - 1];
+  const weeks = Math.round(diffDays(last.date, first.date) / 7);
+  if (weeks < 3) return null;
+  return { perWeek: (first.sec / last.sec - 1) / weeks, weeks, deltaSec: Math.round(first.sec - last.sec) };
+}
+
+/** Add this week's predicted time to the log (at most one point every 6 days; restarts when the event changes). */
+export function logPrediction(log: GoalSettings['goalLog'], event: EventType, sec: number, asOf: ISODate): GoalSettings['goalLog'] | null {
+  const pts = log?.event === event ? log.points : [];
+  const last = pts[pts.length - 1];
+  if (last && diffDays(asOf, last.date) < 6) return null;
+  return { event, points: [...pts.filter((p) => diffDays(asOf, p.date) <= 120), { date: asOf, sec: Math.round(sec) }] };
 }
 
 /**
