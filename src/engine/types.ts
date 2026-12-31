@@ -159,7 +159,8 @@ export type EventType =
   | 'run_half'
   | 'run_marathon'
   | 'run_ultra'
-  | 'fitness';
+  | 'fitness'
+  | 'maintain';
 
 export type PeriodizationModel = 'auto' | 'linear' | 'block' | 'reverse' | 'hrv_flex';
 export type IntensityModel = 'auto' | 'polarized' | 'pyramidal' | 'sweetspot';
@@ -180,6 +181,10 @@ export interface GoalSettings {
   targetFtp?: number | null;
   /** an optional finishing time for the goal event (and triathlon splits) */
   goalTime?: GoalTime | null;
+  /** best result (use the hours you have) or minimum effort (the least training that gets you there) */
+  approach?: 'best' | 'minimum';
+  /** your predicted finishing time, saved about once a week, to see how fast you're improving */
+  goalLog?: { event: EventType; points: { date: ISODate; sec: number }[] } | null;
   restWeeks?: ISODate[]; // Mondays of weeks you chose to make rest weeks
   /** Mondays of planned recovery weeks you chose to train through (the recovery moves a week later) */
   skipRestWeeks?: ISODate[];

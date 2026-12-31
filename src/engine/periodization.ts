@@ -43,6 +43,7 @@ export const EVENT_LABELS: Record<EventType, string> = {
   run_marathon: 'Marathon',
   run_ultra: 'Ultra / trail run',
   fitness: 'General fitness (no event)',
+  maintain: 'Maintain fitness (minimum effort)',
 };
 
 /** Race / event lengths offered in the app (minutes), down to a single short lap like a qualifying run. */
@@ -98,11 +99,15 @@ export function taperDaysFor(type: EventType, durationH: number): number {
     case 'gravel':
       return durationH > 5 ? 14 : 10;
     case 'fitness':
+    case 'maintain':
       return 0;
     default:
       return 10;
   }
 }
+
+/** No event to build toward: general fitness or maintaining. */
+export const isNoEvent = (t: EventType | null | undefined) => t === 'fitness' || t === 'maintain';
 
 const LONG_EVENTS: EventType[] = ['gran_fondo', 'gravel', 'ultra', 'stage_race', 'tri_70_3', 'tri_ironman', 'run_marathon', 'run_ultra'];
 
@@ -131,10 +136,10 @@ export function resolveStructure(goal: Pick<GoalSettings, 'model' | 'loadPattern
   if (!autoModel) model = goal.model === 'block' || goal.model === 'reverse' ? goal.model : 'linear';
   else {
     const long = LONG_EVENTS.includes(goal.eventType) || goal.eventDurationHours >= 4;
-    if (goal.eventType !== 'fitness' && hours >= 10) {
+    if (!isNoEvent(goal.eventType) && hours >= 10) {
       model = 'block';
       why.push(`Block periodization: at ${hours} h a week you can absorb concentrated blocks, which give trained riders the biggest gains.`);
-    } else if (goal.eventType !== 'fitness' && long && hours < 7) {
+    } else if (!isNoEvent(goal.eventType) && long && hours < 7) {
       model = 'reverse';
       why.push(`Reverse periodization: a long event on under 7 h a week — intensity first while hours are short, then volume and long race-like rides as the event nears.`);
     } else {
@@ -364,6 +369,8 @@ export function withAppRaces(events: CalendarEvent[], races: PlannedRace[] = [])
  * B race (a smaller build with a short taper), and with no races left, general fitness.
  */
 export function resolveGoalDate(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate): { date: ISODate | null; name: string; priority?: 'A' | 'B' } {
+  // Maintaining: no build toward races, whatever's on the calendar
+  if (goal.eventType === 'maintain') return { date: null, name: 'Maintain fitness' };
   if (goal.eventDate && goal.eventType !== 'fitness' && diffDays(goal.eventDate, asOf) >= 0) return { date: goal.eventDate, name: goal.eventName || 'Goal event', priority: 'A' };
   const next = (cat: string, pred: (e: CalendarEvent) => boolean) =>
     events.filter((e) => e.category === cat && diffDays(e.date, asOf) >= 0 && pred(e)).sort((x, y) => x.date.localeCompare(y.date))[0];
@@ -383,7 +390,7 @@ export function resolveGoalDate(goal: GoalSettings, events: CalendarEvent[], asO
 function lastGoalRace(goal: GoalSettings, events: CalendarEvent[], asOf: ISODate): { date: ISODate; name: string } | null {
   const since = goal.planStart ?? '0000-01-01';
   const past: { date: ISODate; name: string }[] = [];
-  if (goal.eventDate && goal.eventType !== 'fitness' && goal.eventDate < asOf && goal.eventDate >= since) past.push({ date: goal.eventDate, name: goal.eventName || 'your goal event' });
+  if (goal.eventDate && !isNoEvent(goal.eventType) && goal.eventDate < asOf && goal.eventDate >= since) past.push({ date: goal.eventDate, name: goal.eventName || 'your goal event' });
   for (const e of events)
     if (e.category === 'RACE_A' && e.date < asOf && e.date >= since && (isAppRace(e) || goal.useCalendarRaces)) past.push({ date: e.date, name: e.name || 'your A race' });
   return past.sort((x, y) => y.date.localeCompare(x.date))[0] ?? null;
@@ -636,7 +643,12 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
 
   let segs: Seg[];
   let taperDays = 0;
-  if (!goalDate) {
+  if (!goalDate && goal.eventType === 'maintain') {
+    // Maintaining: the same steady week, indefinitely (no build, no recovery weeks needed at this load)
+    start = currentMonday;
+    segs = [{ phase: 'maintain', weeks: 52 }];
+    summary.push('Maintaining fitness: the same steady week indefinitely, about 40% of your recent training with the intensity kept. Fitness holds for months like this; add a goal event any time to build again.');
+  } else if (!goalDate) {
     // Rolling cycles anchored at plan start: base 8 → build 8, repeating
     if (diffDays(start, currentMonday) > 0) start = currentMonday;
     const elapsed = Math.max(0, Math.floor(diffDays(currentMonday, start) / 7));
@@ -679,7 +691,7 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
   segs.forEach((seg, segIdx) => {
     const types: WeekType[] = [];
     const steps: number[] = [];
-    const noRecovery = ['peak', 'taper', 'race', 'realization', 'specific'].includes(seg.phase);
+    const noRecovery = ['peak', 'taper', 'race', 'realization', 'specific'].includes(seg.phase) || goal.eventType === 'maintain';
     if (noRecovery) {
       for (let i = 0; i < seg.weeks; i++) {
         types.push(seg.phase === 'taper' ? 'taper' : seg.phase === 'race' ? 'race' : 'load');
@@ -704,7 +716,7 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
     }
     for (let i = 0; i < seg.weeks; i++) {
       const weekType = types[i];
-      const loadStep = steps[i];
+      let loadStep = steps[i];
       let volumeFactor: number;
       if (weekType === 'recovery') volumeFactor = 0.6;
       else if (weekType === 'hit_block') volumeFactor = 0.85;
@@ -724,6 +736,13 @@ export function buildMacroPlan(goal: GoalSettings, events: CalendarEvent[], asOf
         races.push({ id: 'goal', date: goalDate, category: priority === 'B' ? 'RACE_B' : 'RACE_A', name });
       }
       let focus = FOCUS[seg.phase];
+      // Maintaining: the same week every week (the hours are already cut to a maintenance dose)
+      const maintaining = goal.eventType === 'maintain';
+      if (maintaining) {
+        loadStep = 2;
+        volumeFactor = 1;
+        focus = 'Maintain fitness — the same steady week: short, with the intensity kept';
+      }
       if (weekType === 'recovery') focus = 'Recovery week — ~40% less volume, light intensity, absorb the block';
       if (weekType === 'hit_block') focus = 'HIT block — 4-5 VO2max sessions this week, everything else very easy';
       weeks.push({
