@@ -5,6 +5,7 @@ import { projectSeason } from '../engine/projection';
 import type { EventType, GoalSettings, IntensityModel, LoadPattern, Phase, PeriodizationModel } from '../engine/types';
 import { LineChart } from '../components/charts';
 import { Field, Seg, NumberInput } from '../components/ui';
+import { GoalTimeFields, GoalTimeStatus } from '../components/GoalTime';
 import { toggleIgnoreDetectedRest, toggleRestWeek, toggleSkipRest } from '../lib/restWeeks';
 import { RacesCard } from '../components/RacesCard';
 import { WeeksOffCard } from '../components/WeeksOffCard';
@@ -133,6 +134,8 @@ export function SeasonPage() {
             </div>
           </Field>
         </div>
+        <GoalTimeFields goal={g} set={set} />
+        <GoalTimeStatus />
         {evp && (
           <div className="callout goal-plan">
             <div className="row" style={{ alignItems: 'baseline' }}>

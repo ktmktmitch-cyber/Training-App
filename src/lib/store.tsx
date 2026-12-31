@@ -26,6 +26,7 @@ import { buildMacroPlan, macroWeekFor, withAppRaces, withAwayWeeks, type LastRes
 import { deviceName, flatten, mergeDocs, readDoc, restamp, syncRaces, trim, unflatten, writeDoc, type SyncState } from './cloudSync';
 import { coachWorkoutName, isHard, isReplacedCoachNote, planWeek } from '../engine/planner';
 import { applySecondSessions, applySports, bikeHoursFor } from '../engine/multisport';
+import { goalRacePace } from '../engine/goalTime';
 import { targetsLabel, type ExportTargets } from '../engine/targets';
 import { assessReadiness } from '../engine/readiness';
 import { computeTrends } from '../engine/trends';
@@ -1007,6 +1008,8 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
     return out;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [basePlan, planInput, asOf, lockKey]);
+  const runThr = settings.prefs.runPaceMps ?? effProfile?.runThresholdMps ?? null;
+  const goalPace = useMemo(() => goalRacePace(settings.goal, runThr), [settings.goal, runThr]);
   const sportsPlan = useMemo(
     () =>
       applySports({
@@ -1020,8 +1023,9 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
         weightKg: effProfile?.weightKg ?? null,
         minRestDays: settings.prefs.minRestDays,
         event: settings.goal.eventType,
+        goalPace,
       }),
-    [basePlan, recByDate, sport, week.hours, readiness, data.activities, asOf, effProfile, settings.prefs.minRestDays, settings.goal.eventType],
+    [basePlan, recByDate, sport, week.hours, readiness, data.activities, asOf, effProfile, settings.prefs.minRestDays, settings.goal.eventType, goalPace],
   );
   const plan = useMemo(() => applySecondSessions(sportsPlan, (d) => week.days[d], effProfile?.weightKg ?? null, readiness), [sportsPlan, week.days, effProfile, readiness]);
 
@@ -1041,9 +1045,9 @@ export function AppProvider({ children, demoMode = false }: { children: ReactNod
       // next week starts where this week is projected to end
       load: plan.projectedCtl != null && plan.projectedAtl != null ? { ctl: plan.projectedCtl, atl: plan.projectedAtl, from: start2, weekStartCtl: plan.projectedCtl } : undefined };
     const p2 = planWeek(input2);
-    const sp = applySports({ plan: p2, sport, hours: w2.hours, macroWeek: p2.macroWeek, readiness: neutral, activities: data.activities, asOf, weightKg: effProfile?.weightKg ?? null, minRestDays: settings.prefs.minRestDays, event: settings.goal.eventType });
+    const sp = applySports({ plan: p2, sport, hours: w2.hours, macroWeek: p2.macroWeek, readiness: neutral, activities: data.activities, asOf, weightKg: effProfile?.weightKg ?? null, minRestDays: settings.prefs.minRestDays, event: settings.goal.eventType, goalPace });
     return applySecondSessions(sp, (d) => week.days[d], effProfile?.weightKg ?? null, neutral);
-  }, [plan.days, bikeWeek, plan.projectedCtl, plan.projectedAtl, startDate, effProfile, readiness, week, weeks, usual, planInput, sport, settings.goal.eventType, data.activities, asOf, settings.prefs.minRestDays]);
+  }, [plan.days, bikeWeek, plan.projectedCtl, plan.projectedAtl, startDate, effProfile, readiness, week, weeks, usual, planInput, sport, settings.goal.eventType, data.activities, asOf, settings.prefs.minRestDays, goalPace]);
 
   // Today, once you've ridden: what you did is set, so the plan's later re-planning doesn't rewrite it
   const doneToday = useMemo(
