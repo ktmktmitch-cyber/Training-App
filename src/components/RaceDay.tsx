@@ -5,6 +5,37 @@ import { fmtTime } from '../engine/teamEvents';
 import type { ISODate, RaceResult } from '../engine/types';
 import { useApp } from '../lib/store';
 import { FormBadge } from './FormBadge';
+import { fmtClock, goalTimeKind, legDistances } from '../engine/goalTime';
+import { formatPace } from '../engine/runswim';
+
+/** Your goal time and the pace or splits it needs, on the goal event's day. */
+function GoalPacing() {
+  const app = useApp();
+  const g = app.settings.goal;
+  const gt = g.goalTime;
+  const kind = goalTimeKind(g.eventType);
+  if (!gt || !kind) return null;
+  const d = legDistances(g.eventType, gt.distanceKm);
+  const sp = gt.splits ?? {};
+  const pace = (km: number | undefined, sec: number | null | undefined, sport: 'run' | 'swim' | 'bike') =>
+    !km || !sec ? '' : sport === 'bike' ? ` (${((km / sec) * 3600).toFixed(1)} km/h)` : ` (${formatPace((km * 1000) / sec, sport)}${sport === 'swim' ? '/100 m' : '/km'})`;
+  const parts: string[] = [];
+  if (kind === 'tri') {
+    if (sp.swim) parts.push(`Swim ${fmtClock(sp.swim)}${pace(d.swim, sp.swim, 'swim')}`);
+    if (sp.t1) parts.push(`T1 ${fmtClock(sp.t1)}`);
+    if (sp.bike) parts.push(`Bike ${fmtClock(sp.bike)}${pace(d.bike, sp.bike, 'bike')}`);
+    if (sp.t2) parts.push(`T2 ${fmtClock(sp.t2)}`);
+    if (sp.run) parts.push(`Run ${fmtClock(sp.run)}${pace(d.run, sp.run, 'run')}`);
+  }
+  const total = gt.totalSec ?? (sp.swim && sp.bike && sp.run ? sp.swim + sp.bike + sp.run + (sp.t1 ?? 0) + (sp.t2 ?? 0) : null);
+  if (!total && !parts.length) return null;
+  const main = total ? `Goal ${fmtClock(total)}${kind === 'run' ? pace(d.run, total, 'run') : kind === 'bike' ? pace(d.bike, total, 'bike') : ''}` : '';
+  return (
+    <p className="small">
+      <b>Pacing:</b> {[main, ...parts].filter(Boolean).join(' · ')}.{kind === 'run' ? ' Start the first km a few seconds slower than goal pace, then settle in.' : ''}
+    </p>
+  );
+}
 
 const fmtOffset = (m: number) => (m === 0 ? 'Start' : m < 0 ? `${m >= -60 ? `${-m} min` : `${Math.floor(-m / 60)}h${-m % 60 ? String(-m % 60).padStart(2, '0') : ''}`} before` : `${m} min after`);
 
@@ -29,6 +60,7 @@ export function RaceDayPlan({ date, name, rideMin, startTime }: { date: ISODate;
           </li>
         ))}
       </ol>
+      {date === app.settings.goal.eventDate && <GoalPacing />}
       {done && <RaceResultForm race={{ key: raceKey(date, race?.name ?? name), date, name: race?.name ?? name, priority: race?.priority ?? null }} />}
     </div>
   );

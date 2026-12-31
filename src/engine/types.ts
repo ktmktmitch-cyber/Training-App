@@ -178,6 +178,8 @@ export interface GoalSettings {
   useCalendarRaces: boolean; // read RACE_A/B/C from intervals.icu
   /** an FTP you're aiming for (shown on Progress) */
   targetFtp?: number | null;
+  /** an optional finishing time for the goal event (and triathlon splits) */
+  goalTime?: GoalTime | null;
   restWeeks?: ISODate[]; // Mondays of weeks you chose to make rest weeks
   /** Mondays of planned recovery weeks you chose to train through (the recovery moves a week later) */
   skipRestWeeks?: ISODate[];
@@ -190,6 +192,15 @@ export interface GoalSettings {
   results?: RaceResult[];
   /** training camps (e.g. a winter base trip): high-volume Zone 2 days, an easy run-in and recovery after */
   camps?: TrainingCamp[];
+}
+
+/** Goal finishing time, all optional (seconds). */
+export interface GoalTime {
+  totalSec?: number | null;
+  /** distance for cycling events and ultras (km) */
+  distanceKm?: number | null;
+  /** triathlon splits */
+  splits?: { swim?: number | null; t1?: number | null; bike?: number | null; t2?: number | null; run?: number | null };
 }
 
 export type RacePriority = 'A' | 'B' | 'C';

@@ -64,6 +64,26 @@ export interface SportsInput {
   minRestDays: number;
   /** the season goal's event type (distance-specific long sessions and key sessions) */
   event?: EventType | null;
+  /** race pace from your goal time (% of threshold speed), for race-pace runs */
+  goalPace?: { pct: number; pace: string; note: string } | null;
+}
+
+const RACE_PACE_BLOCKS = new Set(['Race pace', 'Race effort']);
+const LONG_EVENTS: EventType[] = ['run_half', 'run_marathon', 'tri_70_3', 'tri_ironman'];
+
+/** Point race-pace work in running sessions at the pace your goal time needs. */
+export function applyGoalPace(w: PlannedWorkout, gp: { pct: number; pace: string; note: string }, event: EventType | null | undefined): PlannedWorkout {
+  if ((w.sport ?? 'ride') !== 'run') return w;
+  let hit = false;
+  const blocks = w.blocks.map((b) => {
+    const isRace = RACE_PACE_BLOCKS.has(b.name ?? '') || (b.name === 'Fast finish' && !!event && LONG_EVENTS.includes(event));
+    if (!isRace) return b;
+    hit = true;
+    // the work step of each rep (the first); recoveries stay as they are
+    return { ...b, steps: b.steps.map((st, i) => (i === 0 ? { ...st, low: gp.pct - 1, high: gp.pct + 1, ramp: false, label: `goal race pace ${gp.pace}` } : st)) };
+  });
+  if (!hit) return w;
+  return { ...w, blocks, why: [...w.why.filter((x) => !x.startsWith('Race-pace reps')), gp.note] };
 }
 
 const isRun = (a: Activity) => /run/i.test(a.type) && !/ride/i.test(a.type);
@@ -184,6 +204,13 @@ export function applySports(inp: SportsInput): WeekPlan {
     else summary.push(line);
     const j = summary.findIndex((x) => /riding \(/.test(x));
     if (j >= 0) summary[j] = `${fmtMinutes(totalMin)} training across sports · ~${totalTss} TSS.`;
+  }
+  if (inp.goalPace) {
+    const gp = inp.goalPace;
+    for (const d of days) {
+      if (d.ride) d.ride = applyGoalPace(d.ride, gp, inp.event);
+      if (d.extras) d.extras = d.extras.map((x) => applyGoalPace(x, gp, inp.event));
+    }
   }
   return { ...inp.plan, days, totalMin, totalTss, summary, warnings, projectedCtl, projectedTsb, projectedAtl };
 }

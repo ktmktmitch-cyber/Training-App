@@ -13,6 +13,7 @@ import { TAG_BY_KEY } from '../engine/journal';
 import { HeatCard } from '../components/HeatCard';
 import { LastRestCard } from '../components/RestWeek';
 import { DataGapNotes } from '../components/EmptyStates';
+import { GoalTimeStatus } from '../components/GoalTime';
 import { ConsistencyDots, DurabilityCard, FtpHistoryCard, GoalCard, ZoneTimeCard } from '../components/ProgressCards';
 import { ftpTestAdvice } from '../engine/ftpTest';
 import { useApp } from '../lib/store';
@@ -242,6 +243,7 @@ export function TrendsPage() {
       />
       {tab === 'performance' && (
         <>
+          {self && <GoalTimeStatus card />}
           {self && (
             <GoalCard
               asOf={asOf}
